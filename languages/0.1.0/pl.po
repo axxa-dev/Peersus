@@ -1719,11 +1719,14 @@ msgstr "Zamknij okno"
 msgid "Diagnostics"
 msgstr "Diagnostyka"
 
+msgid "Crash capture"
+msgstr "Przechwytywanie awarii"
+
 msgid "Capture crashes"
 msgstr "Rejestruj awarie"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "Gdy Peersus lub jedno z jego okien ulegnie awarii, mały program pomocniczy zapisze raport o awarii (minidump) w folderze diagnostycznym na tym urządzeniu. Nic nie jest nigdzie wysyłane. Raport zawiera to, co program miał w pamięci, więc udostępniaj go tylko osobom, którym ufasz. Wyłączone: nic nie monitoruje Peersus."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "W systemie Linux przechwytywanie zapisuje lokalny minidump, jeśli Peersus lub to okno ulegnie awarii. Minidumpy zawierają pamięć procesu; udostępniaj je tylko osobie, której ufasz. Tekstowe raporty deweloperskie są niezależne od tego przełącznika."
 
 msgid "Peersus core"
 msgstr "Rdzeń Peersus"
@@ -1755,11 +1758,14 @@ msgstr "Raporty o awariach"
 msgid "No crash reports."
 msgstr "Brak raportów o awariach."
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "Raporty pozostają na tym urządzeniu, dopóki ich nie usuniesz. Zachowywanych jest dziesięć najnowszych."
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "Raporty pozostają na tym urządzeniu. Starsze raporty są usuwane automatycznie."
 
 msgid "Open folder"
 msgstr "Otwórz folder"
+
+msgid "Refresh reports"
+msgstr "Odśwież raporty"
 
 msgid "Delete reports"
 msgstr "Usuń raporty"
@@ -2669,9 +2675,6 @@ msgstr "Brakuje wymaganego uprawnienia"
 msgid "Action arguments are invalid"
 msgstr "Nieprawidłowe argumenty akcji"
 
-msgid "Action context is invalid"
-msgstr "Nieprawidłowy kontekst akcji"
-
 msgid "Action is not permitted for this device"
 msgstr "Ta akcja jest niedozwolona dla tego urządzenia"
 
@@ -2875,6 +2878,9 @@ msgstr "Ta akcja nie przyjmuje zaznaczonych danych"
 
 msgid "This action does not accept shared text"
 msgstr "Ta akcja nie przyjmuje udostępnianego tekstu"
+
+msgid "This action does not accept this type of file"
+msgstr "Ta akcja nie przyjmuje tego typu pliku"
 
 msgid "This action does not use a device"
 msgstr "Ta akcja nie korzysta z urządzenia"
@@ -3599,6 +3605,9 @@ msgstr "Wpisz klucz API"
 msgid "Selected file is unavailable"
 msgstr "Wybrany plik jest niedostępny"
 
+msgid "Invalid selected filename"
+msgstr "Nieprawidłowa nazwa wybranego pliku"
+
 msgid "Selection was cancelled"
 msgstr "Wybór został anulowany"
 
@@ -4124,14 +4133,17 @@ msgstr "Diagnostyka lokalna"
 msgid "Session timeline"
 msgstr "Oś czasu sesji"
 
+msgid "No session events yet."
+msgstr "Brak zdarzeń sesji."
+
 msgid "Copy diagnostic summary"
 msgstr "Skopiuj podsumowanie diagnostyki"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "Oś czasu zawiera wyłącznie typy zdarzeń aplikacji i czasy, jakie upłynęły. Nie zawiera komunikatów rozszerzeń, nazw procesów, ścieżek ani danych uwierzytelniających. Nic nie jest wysyłane automatycznie."
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "Podsumowanie zawiera wersję, renderer, stan rejestrowania awarii, raporty o awariach i oś czasu."
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "Podsumowanie zawiera szczegóły kompilacji i renderera, stany przechwytywania, liczbę raportów i rozszerzeń oraz oś czasu sesji. Nie zawiera nazw, ścieżek ani danych uwierzytelniających. Nic nie jest wysyłane automatycznie."
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4144,6 +4156,9 @@ msgstr "Platforma: {platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "Renderer: {renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "Renderer: {renderer} (preferencja: {preference})"
 
 msgid "Peersus core: {state}"
 msgstr "Rdzeń Peersus: {state}"

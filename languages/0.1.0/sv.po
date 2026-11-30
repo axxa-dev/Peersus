@@ -1719,11 +1719,14 @@ msgstr "Stäng fönstret"
 msgid "Diagnostics"
 msgstr "Diagnostik"
 
+msgid "Crash capture"
+msgstr "Kraschinsamling"
+
 msgid "Capture crashes"
 msgstr "Registrera krascher"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "När Peersus eller något av dess fönster kraschar sparar ett litet hjälpprogram som körs vid sidan av Peersus en kraschrapport (en minidump) i diagnostikmappen på den här enheten. Inget skickas någonstans. En rapport innehåller det programmet hade i minnet, så dela den bara med någon du litar på. Av: Peersus övervakas inte."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "På Linux sparar insamlingen en lokal minidump om Peersus eller det här fönstret kraschar. Minidumpar innehåller processminne; dela dem bara med någon du litar på. Textrapporter för utveckling är separata från den här inställningen."
 
 msgid "Peersus core"
 msgstr "Peersus kärna"
@@ -1755,11 +1758,14 @@ msgstr "Kraschrapporter"
 msgid "No crash reports."
 msgstr "Inga kraschrapporter."
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "Rapporterna finns kvar på den här enheten tills du tar bort dem. De tio senaste sparas."
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "Rapporter stannar på den här enheten. Äldre rapporter tas bort automatiskt."
 
 msgid "Open folder"
 msgstr "Öppna mappen"
+
+msgid "Refresh reports"
+msgstr "Uppdatera rapporter"
 
 msgid "Delete reports"
 msgstr "Ta bort rapporter"
@@ -2663,9 +2669,6 @@ msgstr "En behörighet som krävs saknas"
 msgid "Action arguments are invalid"
 msgstr "Åtgärdens argument är ogiltiga"
 
-msgid "Action context is invalid"
-msgstr "Åtgärdens kontext är ogiltig"
-
 msgid "Action is not permitted for this device"
 msgstr "Åtgärden är inte tillåten för den här enheten"
 
@@ -2869,6 +2872,9 @@ msgstr "Den här åtgärden tar inte emot valda indata"
 
 msgid "This action does not accept shared text"
 msgstr "Den här åtgärden tar inte emot delad text"
+
+msgid "This action does not accept this type of file"
+msgstr "Den här åtgärden accepterar inte den här filtypen"
 
 msgid "This action does not use a device"
 msgstr "Den här åtgärden använder ingen enhet"
@@ -3593,6 +3599,9 @@ msgstr "Ange en API-nyckel"
 msgid "Selected file is unavailable"
 msgstr "Den valda filen är inte tillgänglig"
 
+msgid "Invalid selected filename"
+msgstr "Ogiltigt valt filnamn"
+
 msgid "Selection was cancelled"
 msgstr "Valet avbröts"
 
@@ -4118,14 +4127,17 @@ msgstr "Lokal diagnostik"
 msgid "Session timeline"
 msgstr "Sessionens tidslinje"
 
+msgid "No session events yet."
+msgstr "Inga sessionshändelser ännu."
+
 msgid "Copy diagnostic summary"
 msgstr "Kopiera diagnostiksammanfattningen"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "Tidslinjen visar bara typer av apphändelser och hur lång tid som har gått. Den innehåller inte meddelanden från tillägg, processnamn, sökvägar eller inloggningsuppgifter. Inget skickas automatiskt."
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "Sammanfattningen visar versionen, renderaren, status för kraschregistreringen, rapporterna och tidslinjen."
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "Sammanfattningen innehåller bygg- och renderarinformation, insamlingslägen, antal rapporter och tillägg samt sessionens tidslinje. Namn, sökvägar och inloggningsuppgifter ingår inte. Inget skickas automatiskt."
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4138,6 +4150,9 @@ msgstr "Plattform: {platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "Renderare: {renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "Renderare: {renderer} (inställning: {preference})"
 
 msgid "Peersus core: {state}"
 msgstr "Peersus kärna: {state}"

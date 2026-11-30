@@ -1719,11 +1719,14 @@ msgstr "Venster sluiten"
 msgid "Diagnostics"
 msgstr "Diagnostiek"
 
+msgid "Crash capture"
+msgstr "Crashregistratie"
+
 msgid "Capture crashes"
 msgstr "Crashes vastleggen"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "Als Peersus of een van zijn vensters crasht, schrijft een klein hulpprogramma dat naast Peersus draait een crashrapport (een minidump) naar de diagnosemap op dit apparaat. Er wordt niets verzonden. Een rapport bevat wat het programma in het geheugen had. Deel het daarom alleen met iemand die je vertrouwt. Uit: Peersus wordt niet bewaakt."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "Op Linux slaat de registratie een lokale minidump op als Peersus of dit venster crasht. Minidumps bevatten procesgeheugen; deel ze alleen met iemand die je vertrouwt. Tekstrapporten voor ontwikkeling staan los van deze schakelaar."
 
 msgid "Peersus core"
 msgstr "Peersus-kern"
@@ -1755,11 +1758,14 @@ msgstr "Crashrapporten"
 msgid "No crash reports."
 msgstr "Geen crashrapporten."
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "Rapporten blijven op dit apparaat totdat je ze verwijdert. De tien nieuwste worden bewaard."
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "Rapporten blijven op dit apparaat. Oudere rapporten worden automatisch verwijderd."
 
 msgid "Open folder"
 msgstr "Map openen"
+
+msgid "Refresh reports"
+msgstr "Rapporten vernieuwen"
 
 msgid "Delete reports"
 msgstr "Rapporten verwijderen"
@@ -2663,9 +2669,6 @@ msgstr "Een vereiste machtiging ontbreekt"
 msgid "Action arguments are invalid"
 msgstr "Actieargumenten zijn ongeldig"
 
-msgid "Action context is invalid"
-msgstr "Actiecontext is ongeldig"
-
 msgid "Action is not permitted for this device"
 msgstr "Actie is niet toegestaan voor dit apparaat"
 
@@ -2869,6 +2872,9 @@ msgstr "Deze actie accepteert geen geselecteerde invoer"
 
 msgid "This action does not accept shared text"
 msgstr "Deze actie accepteert geen gedeelde tekst"
+
+msgid "This action does not accept this type of file"
+msgstr "Deze actie accepteert dit bestandstype niet"
 
 msgid "This action does not use a device"
 msgstr "Deze actie gebruikt geen apparaat"
@@ -3593,6 +3599,9 @@ msgstr "Voer een API-sleutel in"
 msgid "Selected file is unavailable"
 msgstr "Het gekozen bestand is niet beschikbaar"
 
+msgid "Invalid selected filename"
+msgstr "Ongeldige geselecteerde bestandsnaam"
+
 msgid "Selection was cancelled"
 msgstr "De keuze is geannuleerd"
 
@@ -4118,14 +4127,17 @@ msgstr "Lokale diagnostiek"
 msgid "Session timeline"
 msgstr "Sessietijdlijn"
 
+msgid "No session events yet."
+msgstr "Nog geen sessiegebeurtenissen."
+
 msgid "Copy diagnostic summary"
 msgstr "Diagnostisch overzicht kopiëren"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "De tijdlijn bevat alleen typen toepassingsgebeurtenissen en verstreken tijden. Berichten van uitbreidingen, procesnamen, paden en aanmeldgegevens staan er niet in. Er wordt niets automatisch verzonden."
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "Het overzicht vermeldt de versie, de renderer, de status van de crashregistratie, de rapporten en de tijdlijn."
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "De samenvatting bevat build- en renderergegevens, registratiestatus, aantallen rapporten en extensies en de sessietijdlijn. Namen, paden en inloggegevens zijn uitgesloten. Er wordt niets automatisch verzonden."
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4138,6 +4150,9 @@ msgstr "Platform: {platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "Renderer: {renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "Renderer: {renderer} (voorkeur: {preference})"
 
 msgid "Peersus core: {state}"
 msgstr "Peersus-kern: {state}"

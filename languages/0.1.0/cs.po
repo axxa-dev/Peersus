@@ -1719,11 +1719,14 @@ msgstr "Zavřít okno"
 msgid "Diagnostics"
 msgstr "Diagnostika"
 
+msgid "Crash capture"
+msgstr "Zachytávání pádů"
+
 msgid "Capture crashes"
 msgstr "Zaznamenávat pády"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "Při pádu aplikace Peersus nebo některého z jejích oken zapíše malý doprovodný program zprávu o pádu (minidump) do složky diagnostiky na tomto zařízení. Nikam se nic neodesílá. Zpráva obsahuje údaje, které měl program v paměti, proto ji sdílejte jen s někým, komu důvěřujete. Vypnuto: aplikaci Peersus nic nesleduje."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "V Linuxu se při pádu aplikace Peersus nebo tohoto okna uloží místní minidump. Minidumpy obsahují paměť procesu; sdílejte je jen s někým, komu důvěřujete. Textové zprávy pro vývoj jsou na tomto přepínači nezávislé."
 
 msgid "Peersus core"
 msgstr "Jádro Peersus"
@@ -1755,11 +1758,14 @@ msgstr "Zprávy o pádu"
 msgid "No crash reports."
 msgstr "Žádné zprávy o pádu."
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "Zprávy zůstávají na tomto zařízení, dokud je nesmažete. Uchovává se deset nejnovějších."
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "Zprávy zůstávají na tomto zařízení. Starší zprávy se automaticky odstraňují."
 
 msgid "Open folder"
 msgstr "Otevřít složku"
+
+msgid "Refresh reports"
+msgstr "Obnovit zprávy"
 
 msgid "Delete reports"
 msgstr "Smazat zprávy"
@@ -2669,9 +2675,6 @@ msgstr "Chybí požadované oprávnění"
 msgid "Action arguments are invalid"
 msgstr "Argumenty akce jsou neplatné"
 
-msgid "Action context is invalid"
-msgstr "Kontext akce je neplatný"
-
 msgid "Action is not permitted for this device"
 msgstr "Akce není pro toto zařízení povolena"
 
@@ -2875,6 +2878,9 @@ msgstr "Tato akce nepřijímá vybraný vstup"
 
 msgid "This action does not accept shared text"
 msgstr "Tato akce nepřijímá sdílený text"
+
+msgid "This action does not accept this type of file"
+msgstr "Tato akce tento typ souboru nepřijímá"
 
 msgid "This action does not use a device"
 msgstr "Tato akce nepoužívá zařízení"
@@ -3599,6 +3605,9 @@ msgstr "Zadejte klíč API"
 msgid "Selected file is unavailable"
 msgstr "Vybraný soubor není dostupný"
 
+msgid "Invalid selected filename"
+msgstr "Neplatný název vybraného souboru"
+
 msgid "Selection was cancelled"
 msgstr "Výběr byl zrušen"
 
@@ -4124,14 +4133,17 @@ msgstr "Místní diagnostika"
 msgid "Session timeline"
 msgstr "Časová osa relace"
 
+msgid "No session events yet."
+msgstr "Zatím žádné události relace."
+
 msgid "Copy diagnostic summary"
 msgstr "Zkopírovat souhrn diagnostiky"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "Časová osa obsahuje pouze typy událostí aplikace a údaje o uplynulém čase. Neobsahuje zprávy rozšíření, názvy procesů, cesty ani přihlašovací údaje. Nic se neodesílá automaticky."
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "Souhrn uvádí verzi, renderer, stav záznamu pádů, zprávy o pádu a časovou osu."
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "Souhrn obsahuje podrobnosti o sestavení a rendereru, stavy zachytávání, počty zpráv a rozšíření a časovou osu relace. Neobsahuje jména, cesty ani přihlašovací údaje. Nic se neodesílá automaticky."
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4144,6 +4156,9 @@ msgstr "Platforma: {platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "Renderer: {renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "Renderer: {renderer} (předvolba: {preference})"
 
 msgid "Peersus core: {state}"
 msgstr "Jádro Peersus: {state}"

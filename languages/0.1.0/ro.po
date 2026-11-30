@@ -1718,11 +1718,14 @@ msgstr "Închide fereastra"
 msgid "Diagnostics"
 msgstr "Diagnosticare"
 
+msgid "Crash capture"
+msgstr "Captarea blocărilor"
+
 msgid "Capture crashes"
 msgstr "Capturează opririle neașteptate"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "Când Peersus sau una dintre ferestrele sale se închide neașteptat, un mic program aflat lângă Peersus scrie un raport de oprire neașteptată (un minidump) în dosarul de diagnosticare de pe acest dispozitiv. Nu se trimite nimic nicăieri. Raportul conține ce avea programul în memorie, așa că partajează-l doar cu cineva în care ai încredere. Oprit: nimic nu monitorizează Peersus."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "Pe Linux, captarea salvează un minidump local dacă Peersus sau această fereastră se blochează. Minidump-urile conțin memoria procesului; partajează-le doar cu cineva în care ai încredere. Rapoartele text de dezvoltare sunt separate de acest comutator."
 
 msgid "Peersus core"
 msgstr "Nucleul Peersus"
@@ -1754,11 +1757,14 @@ msgstr "Rapoarte de oprire neașteptată"
 msgid "No crash reports."
 msgstr "Nu există rapoarte de oprire neașteptată."
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "Rapoartele rămân pe acest dispozitiv până când le ștergi. Se păstrează cele mai recente zece."
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "Rapoartele rămân pe acest dispozitiv. Rapoartele mai vechi sunt eliminate automat."
 
 msgid "Open folder"
 msgstr "Deschide dosarul"
+
+msgid "Refresh reports"
+msgstr "Reîmprospătează rapoartele"
 
 msgid "Delete reports"
 msgstr "Șterge rapoartele"
@@ -2668,9 +2674,6 @@ msgstr "Lipsește o permisiune necesară"
 msgid "Action arguments are invalid"
 msgstr "Argumentele acțiunii nu sunt valide"
 
-msgid "Action context is invalid"
-msgstr "Contextul acțiunii nu este valid"
-
 msgid "Action is not permitted for this device"
 msgstr "Acțiunea nu este permisă pentru acest dispozitiv"
 
@@ -2874,6 +2877,9 @@ msgstr "Această acțiune nu acceptă elemente selectate"
 
 msgid "This action does not accept shared text"
 msgstr "Această acțiune nu acceptă text partajat"
+
+msgid "This action does not accept this type of file"
+msgstr "Această acțiune nu acceptă acest tip de fișier"
 
 msgid "This action does not use a device"
 msgstr "Această acțiune nu folosește un dispozitiv"
@@ -3598,6 +3604,9 @@ msgstr "Introdu o cheie API"
 msgid "Selected file is unavailable"
 msgstr "Fișierul ales nu este disponibil"
 
+msgid "Invalid selected filename"
+msgstr "Nume de fișier selectat nevalid"
+
 msgid "Selection was cancelled"
 msgstr "Alegerea a fost anulată"
 
@@ -4123,14 +4132,17 @@ msgstr "Diagnosticare locală"
 msgid "Session timeline"
 msgstr "Cronologia sesiunii"
 
+msgid "No session events yet."
+msgstr "Încă nu există evenimente de sesiune."
+
 msgid "Copy diagnostic summary"
 msgstr "Copiază rezumatul de diagnosticare"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "Cronologia conține doar tipurile de evenimente ale aplicației și timpii scurși. Nu include mesaje ale extensiilor, nume de procese, căi sau credențiale. Nimic nu se trimite automat."
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "Rezumatul include versiunea, motorul de randare, starea capturării opririlor neașteptate, rapoartele și cronologia."
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "Rezumatul include detalii despre versiune și motorul de randare, stările de captare, numărul de rapoarte și de extensii și cronologia sesiunii. Exclude nume, căi și credențiale. Nimic nu este trimis automat."
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4143,6 +4155,9 @@ msgstr "Platformă: {platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "Motor de randare: {renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "Motor de randare: {renderer} (preferință: {preference})"
 
 msgid "Peersus core: {state}"
 msgstr "Nucleul Peersus: {state}"

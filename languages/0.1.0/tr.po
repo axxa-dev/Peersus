@@ -1719,11 +1719,14 @@ msgstr "Pencereyi kapat"
 msgid "Diagnostics"
 msgstr "Tanılama"
 
+msgid "Crash capture"
+msgstr "Çökme yakalama"
+
 msgid "Capture crashes"
 msgstr "Çökmeleri kaydet"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "Peersus veya pencerelerinden biri çökerse, yanında çalışan küçük bir program bu cihazdaki tanılama klasörüne bir çökme raporu (minidump) yazar. Hiçbir yere hiçbir şey gönderilmez. Rapor, programın belleğinde bulunanları içerir; bu yüzden yalnızca güvendiğiniz kişilerle paylaşın. Kapalı: Peersus izlenmez."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "Linux'ta Peersus veya bu pencere çökerse yakalama yerel bir minidump kaydeder. Minidump dosyaları işlem belleğini içerir; yalnızca güvendiğiniz biriyle paylaşın. Geliştirme metin raporları bu anahtardan bağımsızdır."
 
 msgid "Peersus core"
 msgstr "Peersus çekirdeği"
@@ -1755,11 +1758,14 @@ msgstr "Çökme raporları"
 msgid "No crash reports."
 msgstr "Çökme raporu yok."
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "Raporlar siz silene kadar bu cihazda kalır. En yeni on rapor saklanır."
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "Raporlar bu cihazda kalır. Eski raporlar otomatik olarak silinir."
 
 msgid "Open folder"
 msgstr "Klasörü aç"
+
+msgid "Refresh reports"
+msgstr "Raporları yenile"
 
 msgid "Delete reports"
 msgstr "Raporları sil"
@@ -2657,9 +2663,6 @@ msgstr "Gerekli bir izin eksik"
 msgid "Action arguments are invalid"
 msgstr "Eylem bağımsız değişkenleri geçersiz"
 
-msgid "Action context is invalid"
-msgstr "Eylem bağlamı geçersiz"
-
 msgid "Action is not permitted for this device"
 msgstr "Bu cihaz için işleme izin verilmiyor"
 
@@ -2863,6 +2866,9 @@ msgstr "Bu işlem seçili girdiyi kabul etmiyor"
 
 msgid "This action does not accept shared text"
 msgstr "Bu eylem paylaşılan metni kabul etmiyor"
+
+msgid "This action does not accept this type of file"
+msgstr "Bu eylem bu dosya türünü kabul etmiyor"
 
 msgid "This action does not use a device"
 msgstr "Bu işlem bir cihaz kullanmıyor"
@@ -3587,6 +3593,9 @@ msgstr "Bir API anahtarı girin"
 msgid "Selected file is unavailable"
 msgstr "Seçilen dosya kullanılamıyor"
 
+msgid "Invalid selected filename"
+msgstr "Seçilen dosya adı geçersiz"
+
 msgid "Selection was cancelled"
 msgstr "Seçim iptal edildi"
 
@@ -4112,14 +4121,17 @@ msgstr "Yerel tanılama"
 msgid "Session timeline"
 msgstr "Oturum zaman çizelgesi"
 
+msgid "No session events yet."
+msgstr "Henüz oturum olayı yok."
+
 msgid "Copy diagnostic summary"
 msgstr "Tanılama özetini kopyala"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "Zaman çizelgesi yalnızca uygulama olaylarının türlerini ve geçen süreleri içerir. Uzantı iletilerini, süreç adlarını, dosya yollarını veya kimlik bilgilerini içermez. Hiçbir şey otomatik olarak gönderilmez."
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "Özet sürümü, işleyiciyi, çökme kaydının durumunu, raporları ve zaman çizelgesini gösterir."
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "Özet; derleme ve işleyici ayrıntılarını, yakalama durumlarını, rapor ve uzantı sayılarını ve oturum zaman çizelgesini içerir. Adları, yolları ve kimlik bilgilerini içermez. Hiçbir şey otomatik olarak gönderilmez."
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4132,6 +4144,9 @@ msgstr "Platform: {platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "İşleyici: {renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "İşleyici: {renderer} (tercih: {preference})"
 
 msgid "Peersus core: {state}"
 msgstr "Peersus çekirdeği: {state}"

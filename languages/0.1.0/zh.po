@@ -1719,11 +1719,14 @@ msgstr "关闭窗口"
 msgid "Diagnostics"
 msgstr "诊断"
 
+msgid "Crash capture"
+msgstr "崩溃捕获"
+
 msgid "Capture crashes"
 msgstr "记录崩溃"
 
-msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
-msgstr "当 Peersus 或其任一窗口崩溃时，随附的小型程序会将崩溃报告（小型转储文件，minidump）写入此设备的诊断文件夹。不会向任何地方发送内容。报告包含程序内存中的内容，因此请仅与信任的人分享。关闭时：不会监控 Peersus。"
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgstr "在 Linux 上，如果 Peersus 或此窗口崩溃，捕获功能会在本地保存一个 minidump。Minidump 包含进程内存；请仅与信任的人分享。开发文本报告与此开关无关。"
 
 msgid "Peersus core"
 msgstr "Peersus 核心"
@@ -1755,11 +1758,14 @@ msgstr "崩溃报告"
 msgid "No crash reports."
 msgstr "没有崩溃报告。"
 
-msgid "Reports stay on this device until you delete them. The newest ten are kept."
-msgstr "报告会保留在此设备上，直到你将其删除。只保留最新的十份。"
+msgid "Reports stay on this device. Older reports are removed automatically."
+msgstr "报告保留在此设备上。较旧的报告会被自动删除。"
 
 msgid "Open folder"
 msgstr "打开文件夹"
+
+msgid "Refresh reports"
+msgstr "刷新报告"
 
 msgid "Delete reports"
 msgstr "删除报告"
@@ -2657,9 +2663,6 @@ msgstr "缺少一项必需的权限"
 msgid "Action arguments are invalid"
 msgstr "操作参数无效"
 
-msgid "Action context is invalid"
-msgstr "操作上下文无效"
-
 msgid "Action is not permitted for this device"
 msgstr "此设备不允许执行该操作"
 
@@ -2863,6 +2866,9 @@ msgstr "此操作不接受所选输入"
 
 msgid "This action does not accept shared text"
 msgstr "此操作不接受分享的文本"
+
+msgid "This action does not accept this type of file"
+msgstr "此操作不接受这种类型的文件"
 
 msgid "This action does not use a device"
 msgstr "此操作不使用设备"
@@ -3587,6 +3593,9 @@ msgstr "请输入 API 密钥"
 msgid "Selected file is unavailable"
 msgstr "所选文件不可用"
 
+msgid "Invalid selected filename"
+msgstr "所选文件名无效"
+
 msgid "Selection was cancelled"
 msgstr "选择已取消"
 
@@ -4112,14 +4121,17 @@ msgstr "本地诊断"
 msgid "Session timeline"
 msgstr "会话时间线"
 
+msgid "No session events yet."
+msgstr "暂无会话事件。"
+
 msgid "Copy diagnostic summary"
 msgstr "复制诊断摘要"
 
 msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
 msgstr "时间线仅包含应用事件类型和经过的时间，不包含扩展消息、进程名称、路径或凭据。不会自动发送任何内容。"
 
-msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
-msgstr "摘要列出版本、渲染器、崩溃记录状态、崩溃报告和时间线。"
+msgid "The summary includes build and renderer details, capture states, report and extension counts, and the session timeline. It excludes names, paths and credentials. Nothing is sent automatically."
+msgstr "摘要包括构建和渲染器详情、捕获状态、报告和扩展数量以及会话时间线。不包含名称、路径和凭据。不会自动发送任何内容。"
 
 msgid "Peersus {version}"
 msgstr "Peersus {version}"
@@ -4132,6 +4144,9 @@ msgstr "平台：{platform}"
 
 msgid "Renderer: {renderer}"
 msgstr "渲染器：{renderer}"
+
+msgid "Renderer: {renderer} (preference: {preference})"
+msgstr "渲染器：{renderer}（偏好：{preference}）"
 
 msgid "Peersus core: {state}"
 msgstr "Peersus 核心：{state}"
