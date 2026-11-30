@@ -4220,9 +4220,6 @@ msgstr "Tekst ma własny rozmiar; reszta interfejsu zachowuje rozmiar ustawiony 
 msgid "Text size"
 msgstr "Rozmiar tekstu"
 
-msgid "Paste from clipboard"
-msgstr "Wklej ze schowka"
-
 msgid "Text"
 msgstr "Tekst"
 

@@ -4214,9 +4214,6 @@ msgstr "Die Textgröße wird separat eingestellt; für die übrige Oberfläche g
 msgid "Text size"
 msgstr "Textgröße"
 
-msgid "Paste from clipboard"
-msgstr "Aus der Zwischenablage einfügen"
-
 msgid "Text"
 msgstr "Text"
 

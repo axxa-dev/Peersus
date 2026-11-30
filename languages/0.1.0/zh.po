@@ -4208,9 +4208,6 @@ msgstr "文字使用单独设置的大小；界面的其余部分保持上方设
 msgid "Text size"
 msgstr "文字大小"
 
-msgid "Paste from clipboard"
-msgstr "从剪贴板粘贴"
-
 msgid "Text"
 msgstr "文本"
 

@@ -4219,9 +4219,6 @@ msgstr "Textul are propria dimensiune; restul interfeței păstrează dimensiune
 msgid "Text size"
 msgstr "Dimensiunea textului"
 
-msgid "Paste from clipboard"
-msgstr "Lipește din clipboard"
-
 msgid "Text"
 msgstr "Text"
 

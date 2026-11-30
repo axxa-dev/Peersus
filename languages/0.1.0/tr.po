@@ -4208,9 +4208,6 @@ msgstr "Metin için ayrı bir boyut kullanılır; arayüzün geri kalanı yukar�
 msgid "Text size"
 msgstr "Metin boyutu"
 
-msgid "Paste from clipboard"
-msgstr "Panodan yapıştır"
-
 msgid "Text"
 msgstr "Metin"
 

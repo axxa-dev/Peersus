@@ -4214,9 +4214,6 @@ msgstr "Texten får en egen storlek; resten av gränssnittet behåller storleken
 msgid "Text size"
 msgstr "Textstorlek"
 
-msgid "Paste from clipboard"
-msgstr "Klistra in från urklipp"
-
 msgid "Text"
 msgstr "Text"
 

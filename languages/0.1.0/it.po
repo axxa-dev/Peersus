@@ -4214,9 +4214,6 @@ msgstr "Il testo ha dimensioni proprie; il resto dell’interfaccia mantiene le 
 msgid "Text size"
 msgstr "Dimensioni del testo"
 
-msgid "Paste from clipboard"
-msgstr "Incolla dagli appunti"
-
 msgid "Text"
 msgstr "Testo"
 

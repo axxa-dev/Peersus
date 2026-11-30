@@ -4220,9 +4220,6 @@ msgstr "Text má vlastní velikost; zbytek rozhraní si ponechá velikost nastav
 msgid "Text size"
 msgstr "Velikost textu"
 
-msgid "Paste from clipboard"
-msgstr "Vložit ze schránky"
-
 msgid "Text"
 msgstr "Text"
 

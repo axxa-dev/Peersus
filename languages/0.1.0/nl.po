@@ -4214,9 +4214,6 @@ msgstr "De tekst krijgt een eigen grootte; voor de rest van de interface blijft 
 msgid "Text size"
 msgstr "Tekstgrootte"
 
-msgid "Paste from clipboard"
-msgstr "Plakken vanaf het klembord"
-
 msgid "Text"
 msgstr "Tekst"
 

@@ -4214,9 +4214,6 @@ msgstr "El texto tiene su propio tamaño; el resto de la interfaz mantiene el ta
 msgid "Text size"
 msgstr "Tamaño del texto"
 
-msgid "Paste from clipboard"
-msgstr "Pegar desde el portapapeles"
-
 msgid "Text"
 msgstr "Texto"
 
