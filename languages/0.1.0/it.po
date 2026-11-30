@@ -1,13 +1,16 @@
 msgid ""
 msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
 "Language: it\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "X-Language-Name: Italiano\n"
 "X-Translation: ai\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "Ask you to select a file for this extension; no ambient filesystem access."
 msgstr "Ti chiede di selezionare un file per questa estensione; nessun accesso implicito al file system."
+
+msgid "Ask you where to save one file this extension already holds. It cannot choose a destination by itself."
+msgstr "Ti chiede dove salvare un file che questa estensione ha già. Non può scegliere la destinazione da sola."
 
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Richiede l’approvazione esplicita della destinazione delle richieste HTTPS; le credenziali restano nell’applicazione ospitante."
@@ -27,14 +30,26 @@ msgstr "Riceve una notifica quando cambiano gli appunti di questo dispositivo, s
 msgid "Show you notifications under its name, with its own words and buttons, in the window and outside it."
 msgstr "Ti mostra notifiche con il suo nome, con parole e pulsanti propri, nella finestra e fuori da essa."
 
+msgid "Know where this device is now, as its system finds it. To find it the system may ask an online service of its own with the wireless networks it sees nearby; the extension receives only the position."
+msgstr "Conosce la posizione attuale di questo dispositivo, così come la rileva il sistema. Per rilevarla il sistema può interrogare un proprio servizio online con le reti wireless che vede nelle vicinanze; l’estensione riceve solo la posizione."
+
+msgid "Where this device is now, as its system finds it, behind its own permission."
+msgstr "La posizione attuale di questo dispositivo, così come la rileva il sistema, con un’autorizzazione dedicata."
+
 msgid "Confirm {label}"
 msgstr "Confirm {label}"
 
 msgid "Working…"
 msgstr "Working…"
 
+msgid "Finishing…"
+msgstr "Completamento…"
+
 msgid "Completed"
 msgstr "Completed"
+
+msgid "The action finished, but its result could not be shown. Check what happened before repeating it."
+msgstr "L’azione si è conclusa, ma non è stato possibile mostrarne il risultato. Controlla cosa è successo prima di ripeterla."
 
 msgid "Cancelled. Check any external result before retrying."
 msgstr "Annullato. Controlla eventuali risultati esterni prima di riprovare."
@@ -50,6 +65,18 @@ msgstr "L'azione è scaduta. Controllane il risultato prima di riprovare."
 
 msgid "Another operation is running. Try again when it finishes."
 msgstr "È in corso un'altra operazione. Riprova quando sarà finita."
+
+msgid "The destination's limit was reached. Try again later."
+msgstr "È stato raggiunto il limite della destinazione. Riprova più tardi."
+
+msgid "What was sent is larger than the destination accepts."
+msgstr "I dati inviati superano la dimensione massima accettata dalla destinazione."
+
+msgid "The request was refused"
+msgstr "La richiesta è stata rifiutata"
+
+msgid "The saved credential was not accepted. Save a valid one."
+msgstr "La credenziale salvata non è stata accettata. Salva una credenziale valida."
 
 msgid "The action could not finish. Check the plugin and retry."
 msgstr "Impossibile completare l'azione. Controlla il plugin e riprova."
@@ -72,12 +99,6 @@ msgstr "Questo plugin datato non dichiara le piattaforme supportate."
 msgid "For {name}"
 msgstr "For {name}"
 
-msgid "Install bundled {name}"
-msgstr "Installa {name} incluso"
-
-
-
-
 msgid "It does not support this operating system"
 msgstr "Non supporta questo sistema operativo"
 
@@ -99,8 +120,6 @@ msgstr "Sostieni su Ko-fi (apre il browser)"
 msgid "Could not open a browser. You can open https://ko-fi.com/DarkPhilosophy manually."
 msgstr "Impossibile aprire un browser. Puoi aprire https://ko-fi.com/DarkPhilosophy manualmente."
 
-
-
 msgid "That could not be read: it is gone, or this program may not open it."
 msgstr "Impossibile leggere: non esiste più o l’applicazione non può aprirlo."
 
@@ -112,6 +131,9 @@ msgstr "Non è una cartella né un file, quindi non può essere un pacchetto."
 
 msgid "Send data to a paired device you choose. It cannot see any device's key."
 msgstr "Inviare dati a un dispositivo associato scelto da te. Non può vedere la chiave di alcun dispositivo."
+
+msgid "See this paired device: its name, and whether it is online or asleep. It cannot see the device's key or send it anything."
+msgstr "Vedere questo dispositivo associato: il suo nome e se è online o in sospensione. Non può vedere la chiave del dispositivo né inviargli nulla."
 
 msgid "Interrupt and restart ANY plugin, including ones you did not install for this purpose. It cannot read their data or change what they are allowed to do."
 msgstr "Interrompere e riavviare QUALSIASI estensione, anche quelle non installate per questo scopo. Non può leggere i loro dati né modificarne le autorizzazioni."
@@ -136,6 +158,69 @@ msgstr "Attivare e disattivare i propri stati. Ciò che è attivo viene MOSTRATO
 
 msgid "See which statuses your paired devices show, and be told when they change. What a status says (watching something, being busy) can be personal."
 msgstr "Vedere quali stati mostrano i tuoi dispositivi associati ed essere avvisata quando cambiano. Ciò che dice uno stato (guardare qualcosa, essere occupato) può essere personale."
+
+msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
+msgstr "Vedere il processore di questo dispositivo: il nome, quanti core ha, quanto è veloce, quanto è occupato e quanto è caldo."
+
+msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "Vedere la grafica di questo dispositivo: chi l'ha prodotta, quanto è veloce, quanta della sua memoria è usata, quanto è occupata e quanto è calda."
+
+msgid "See how much memory this device has and how much of it is free."
+msgstr "Vedere quanta memoria ha questo dispositivo e quanta è libera."
+
+msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
+msgstr "Vedere quanto è grande lo spazio della cartella in cui vanno i file ricevuti, quanto ne è libero e il nome che il sistema dà al suo disco. Non vede file né nomi di cartelle."
+
+msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
+msgstr "Vedere quanti byte la rete di questo dispositivo ha ricevuto e inviato dall'avvio. Non vede reti, indirizzi o contenuti."
+
+msgid "See this device's battery: its charge and status, whether it is plugged in, and its estimated time remaining."
+msgstr "Vedere le informazioni sulla batteria di questo dispositivo: livello di carica, stato, collegamento all’alimentazione e autonomia residua stimata."
+
+msgid "See this computer's screens and how your paired desktops are arranged around them."
+msgstr "Vedere gli schermi di questo computer e come sono disposti intorno a essi i desktop associati."
+
+msgid "See which other extensions are installed here and whether each is running. It cannot read their data or permissions."
+msgstr "Vedere quali altre estensioni sono installate qui e se ognuna è in esecuzione. Non può leggerne dati o permessi."
+
+msgid "See which operating system and processor architecture this device has."
+msgstr "Vedere quale sistema operativo e quale architettura di processore ha questo dispositivo."
+
+msgid "See the language you use the application in, to show its own words in it."
+msgstr "Vedere la lingua in cui usi l'applicazione, per mostrarvi i propri testi."
+
+msgid "See the date and time on this device and its time zone, to show when something happened."
+msgstr "Consulta la data e l’ora di questo dispositivo e il suo fuso orario per mostrare quando è successo qualcosa."
+
+msgid "Record from this device's microphone when you start a recording in it."
+msgstr "Registra dal microfono di questo dispositivo quando avvii una registrazione nell’estensione."
+
+msgid "No recording is running"
+msgstr "Nessuna registrazione in corso"
+
+msgid "Nothing was heard"
+msgstr "Non è stato rilevato alcun suono"
+
+msgid "The microphone could not be started"
+msgstr "Impossibile avviare il microfono"
+
+msgid "The microphone did not open"
+msgstr "Impossibile aprire il microfono"
+
+msgid "The microphone did not start"
+msgstr "Il microfono non si è avviato"
+
+msgid "The microphone gives samples in a form not read here"
+msgstr "Il microfono fornisce campioni in un formato non leggibile qui"
+
+msgid "The microphone has no usable setting"
+msgstr "Il microfono non ha una configurazione utilizzabile"
+
+msgid "The microphone is recording for another extension"
+msgstr "Il microfono sta registrando per un’altra estensione"
+
+msgid "This device has no microphone"
+msgstr "Questo dispositivo non ha un microfono"
 
 msgid "No folder chosen. Every file asks where it goes."
 msgstr "Nessuna cartella scelta. Verrà chiesto dove salvare ogni file."
@@ -1091,6 +1176,18 @@ msgstr "Inviati al dispositivo tenuto vicino, con Receive aperto. Ogni file deve
 msgid "{device} is near. Open Receive on it and these files go to it."
 msgstr "{device} è vicino. Apri Receive su di esso e questi file gli vengono inviati."
 
+msgid "PRIVACY"
+msgstr "PRIVACY"
+
+msgid "Private mode"
+msgstr "Modalità privata"
+
+msgid "Off: your paired devices see this device online, with its name, picture and statuses. On: this device stays connected and sees them, but tells them nothing about itself, so they show it as offline, and extensions send nothing on their own. Sending a file to a device, or choosing a device in an extension, shows this device to that one device until a short while after you are done."
+msgstr "Disattivata: i tuoi dispositivi associati vedono questo dispositivo online, con nome, immagine e stati. Attivata: questo dispositivo resta connesso e li vede, ma non comunica nulla di sé, quindi lo mostrano offline, e le estensioni non inviano nulla di propria iniziativa. Inviare un file a un dispositivo, o scegliere un dispositivo in un’estensione, rende visibile questo dispositivo solo a quello, fino a poco dopo che hai finito."
+
+msgid "Private mode is on: nothing is sent to that device until you start something for it"
+msgstr "La modalità privata è attiva: non viene inviato nulla a quel dispositivo finché non avvii qualcosa per esso"
+
 msgid "Send instantly"
 msgstr "Invia subito"
 
@@ -1108,6 +1205,18 @@ msgstr "Disattivo: viene chiesta la destinazione di ogni file. Attivo: i file va
 
 msgid "THEME"
 msgstr "TEMA"
+
+msgid "Window bar position"
+msgstr "Posizione della barra della finestra"
+
+msgid "Choose where the window controls and main navigation appear."
+msgstr "Scegli dove mostrare i controlli della finestra e la navigazione principale."
+
+msgid "Settings heading position"
+msgstr "Posizione dell’intestazione delle Impostazioni"
+
+msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
+msgstr "Scegli dove mostrare il titolo, la ricerca e il pulsante Chiudi delle Impostazioni. Scompaiono quando scorri verso il basso e ricompaiono quando scorri verso l’alto."
 
 msgid "Keep icons when the bar is closed"
 msgstr "Mantieni le icone con la barra chiusa"
@@ -1321,6 +1430,9 @@ msgstr "Aggiorna"
 
 msgid "Updating forgets what the installed version was allowed to do. You decide again afterwards."
 msgstr "L’aggiornamento dimentica ciò che la versione installata poteva fare. Decidi di nuovo dopo."
+
+msgid "Updating keeps what you allowed that the new version still asks for. Anything new it asks for stays off until you allow it."
+msgstr "L’aggiornamento mantiene ciò che hai consentito e che la nuova versione richiede ancora. Tutto ciò che richiede di nuovo resta disattivato finché non lo consenti."
 
 msgid "A newer version than the approved one is installed. Remove it to install the approved version."
 msgstr "È installata una versione più recente di quella approvata. Rimuovila per installare la versione approvata."
@@ -1591,6 +1703,69 @@ msgstr "Controllo per ingrandire la finestra"
 
 msgid "Close window control"
 msgstr "Controllo per chiudere la finestra"
+
+msgid "Minimise window"
+msgstr "Riduci a icona"
+
+msgid "Maximise window"
+msgstr "Massimizza finestra"
+
+msgid "Restore window"
+msgstr "Ripristina finestra"
+
+msgid "Close window"
+msgstr "Chiudi finestra"
+
+msgid "Diagnostics"
+msgstr "Diagnostica"
+
+msgid "Capture crashes"
+msgstr "Acquisisci dati sugli arresti anomali"
+
+msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
+msgstr "Quando Peersus o una delle sue finestre si arresta in modo anomalo, un piccolo programma accanto a Peersus scrive un rapporto sull’arresto anomalo (un minidump) nella cartella di diagnostica di questo dispositivo. Non viene inviato nulla. Il rapporto contiene ciò che il programma aveva in memoria, quindi condividilo solo con una persona di cui ti fidi. Se l’acquisizione è disattivata, Peersus non viene monitorato."
+
+msgid "Peersus core"
+msgstr "Nucleo di Peersus"
+
+msgid "This window"
+msgstr "Questa finestra"
+
+msgid "Starting…"
+msgstr "Avvio…"
+
+msgid "Watching"
+msgstr "Monitoraggio attivo"
+
+msgid "Crash capture is available on Linux only"
+msgstr "L’acquisizione dei dati sugli arresti anomali è disponibile solo su Linux"
+
+msgid "The crash capture program is not installed beside Peersus"
+msgstr "Il programma di acquisizione dei dati sugli arresti anomali non è installato accanto a Peersus"
+
+msgid "The crash capture program did not start"
+msgstr "Il programma di acquisizione dei dati sugli arresti anomali non si è avviato"
+
+msgid "The system does not allow crash capture (ptrace is restricted, or a debugger is attached)"
+msgstr "Il sistema non consente di acquisire dati sugli arresti anomali (ptrace è soggetto a restrizioni o è collegato un debugger)"
+
+msgid "Crash reports"
+msgstr "Rapporti sugli arresti anomali"
+
+msgid "No crash reports."
+msgstr "Nessun rapporto sugli arresti anomali."
+
+msgid "Reports stay on this device until you delete them. The newest ten are kept."
+msgstr "I rapporti rimangono su questo dispositivo finché non li elimini. Vengono conservati i dieci più recenti."
+
+msgid "Open folder"
+msgstr "Apri cartella"
+
+msgid "Delete reports"
+msgstr "Elimina rapporti"
+
+msgid "Crash reports are not kept on this device"
+msgstr "I rapporti sugli arresti anomali non vengono conservati su questo dispositivo"
 
 msgid "Navigation icons"
 msgstr "Icone di navigazione"
@@ -2068,6 +2243,24 @@ msgstr "Salva il modello, traducilo in qualsiasi editor PO, importalo qui per ve
 msgid "{percent}% translated"
 msgstr "{percent}% tradotto"
 
+msgid "Download and use"
+msgstr "Scarica e usa"
+
+msgid "Downloaded"
+msgstr "Scaricato"
+
+msgid "Not downloaded"
+msgstr "Non scaricato"
+
+msgid "AI translated"
+msgstr "Tradotto con IA"
+
+msgid "Imported"
+msgstr "Importato"
+
+msgid "{first} · {second}"
+msgstr "{first} · {second}"
+
 msgid "IN USE"
 msgstr "IN USO"
 
@@ -2233,6 +2426,9 @@ msgstr "Il suo manifest non è valido"
 msgid "Its manifest is too large"
 msgstr "Il suo manifest è troppo grande"
 
+msgid "Its manifest must explicitly declare `execution`"
+msgstr "Il suo manifest deve dichiarare esplicitamente `execution`"
+
 msgid "Its name is not usable"
 msgstr "Il suo nome non è utilizzabile"
 
@@ -2284,6 +2480,60 @@ msgstr "Tempo scaduto per lo sblocco del portachiavi di sistema; identità e abb
 msgid "System keyring unlock was cancelled; existing identity and pairings were not changed"
 msgstr "Sblocco del portachiavi di sistema annullato; identità e abbinamenti esistenti non sono stati modificati"
 
+msgid "Cannot read system identity; existing credentials were not changed"
+msgstr "Impossibile leggere l'identità di sistema; le credenziali esistenti non sono state modificate"
+
+msgid "Cannot read the system keyring; nothing was changed"
+msgstr "Impossibile leggere il portachiavi di sistema; non è stato modificato nulla"
+
+msgid "Cannot remember the choice; nothing was changed"
+msgstr "Impossibile ricordare la scelta; non è stato modificato nulla"
+
+msgid "Cannot save identity in system credential store"
+msgstr "Impossibile salvare l'identità nell'archivio delle credenziali di sistema"
+
+msgid "Cannot verify existing pairings; identity was not replaced"
+msgstr "Impossibile verificare gli abbinamenti esistenti; l'identità non è stata sostituita"
+
+msgid "Cannot verify saved identity; retry reading on next startup"
+msgstr "Impossibile verificare l'identità salvata; la lettura verrà ritentata al prossimo avvio"
+
+msgid "Give at least the first four characters of the record, as `identity-list` shows it"
+msgstr "Indica almeno i primi quattro caratteri del record, come li mostra `identity-list`"
+
+msgid "Stored identity changed during creation; startup refused"
+msgstr "L'identità salvata è cambiata durante la creazione; avvio rifiutato"
+
+msgid "Stored identity is invalid; it has not been replaced. Run `peersus identity-reset --yes` to start with a new identity"
+msgstr "L'identità salvata non è valida; non è stata sostituita. Esegui `peersus identity-reset --yes` per ricominciare con una nuova identità"
+
+msgid "System keyring access was denied or cancelled; existing identity and pairings were not changed"
+msgstr "L'accesso al portachiavi di sistema è stato negato o annullato; identità e abbinamenti esistenti non sono stati modificati"
+
+msgid "System keyring contains multiple matching identity records and none could be read; no identity was selected or changed. Run `peersus identity-list`, then `peersus identity-use <record>` to choose one, or `peersus identity-reset --yes` to start with a new identity"
+msgstr "Il portachiavi di sistema contiene più record di identità corrispondenti e nessuno è stato letto; nessuna identità è stata scelta o modificata. Esegui `peersus identity-list`, poi `peersus identity-use <record>` per sceglierne uno, oppure `peersus identity-reset --yes` per ricominciare con una nuova identità"
+
+msgid "That is not the start of exactly one record; nothing was changed"
+msgstr "Non è l'inizio di esattamente un record; non è stato modificato nulla"
+
+msgid "The identity for existing pairings is unavailable; it was not replaced. If it is gone for good, run `peersus identity-reset --yes` to start with a new identity"
+msgstr "L'identità degli abbinamenti esistenti non è disponibile; non è stata sostituita. Se è persa per sempre, esegui `peersus identity-reset --yes` per ricominciare con una nuova identità"
+
+msgid "The identity was deleted but the pairings could not be put aside"
+msgstr "L'identità è stata eliminata, ma non è stato possibile mettere da parte gli abbinamenti"
+
+msgid "The keyring refused to delete the identity records"
+msgstr "Il portachiavi ha rifiutato di eliminare i record dell'identità"
+
+msgid "Cannot start the interface's executor"
+msgstr "Impossibile avviare l'esecutore dell'interfaccia"
+
+msgid "The application is not running"
+msgstr "L'applicazione non è in esecuzione"
+
+msgid "The application's directory cannot be found"
+msgstr "Impossibile trovare la cartella dell'applicazione"
+
 msgid "The system keyring is locked and its service did not show the password prompt; existing identity and pairings were not changed"
 msgstr "Il portachiavi di sistema è bloccato e il suo servizio non ha mostrato la richiesta della password; identità e abbinamenti esistenti non sono stati modificati"
 
@@ -2295,6 +2545,21 @@ msgstr "Connessione locale non riuscita; l'esito del comando potrebbe essere sco
 
 msgid "Local request timed out; command outcome may be unknown"
 msgstr "La richiesta locale è scaduta; l'esito del comando potrebbe essere sconosciuto"
+
+msgid "Application data directory unavailable"
+msgstr "Cartella dei dati dell’applicazione non disponibile"
+
+msgid "Cannot acquire private application directory"
+msgstr "Impossibile accedere alla cartella privata dell’applicazione"
+
+msgid "Could not connect to the running application"
+msgstr "Impossibile connettersi all’applicazione in esecuzione"
+
+msgid "Could not send a stop request; its outcome may be unknown"
+msgstr "Non è stato possibile inviare la richiesta di arresto; l’esito potrebbe essere sconosciuto"
+
+msgid "The application did not stop in time"
+msgstr "L’applicazione non si è arrestata in tempo"
 
 msgid "Too many windows are attached"
 msgstr "Troppe finestre collegate"
@@ -2377,6 +2642,24 @@ msgstr "Il token del relay salvato è cambiato durante il salvataggio"
 msgid "The saved relay token is not usable; it has not been changed"
 msgstr "Il token del relay salvato non è utilizzabile; non è stato modificato"
 
+msgid "A development replacement needs a package archive"
+msgstr "Per sostituire l’estensione con una versione di sviluppo serve un archivio del pacchetto"
+
+msgid "A device did not acknowledge the bytes sent"
+msgstr "Un dispositivo non ha dato riscontro della ricezione dei byte inviati"
+
+msgid "A device did not confirm receiving the transfer"
+msgstr "Un dispositivo non ha confermato la ricezione del trasferimento"
+
+msgid "A device did not confirm the bytes sent"
+msgstr "Un dispositivo non ha confermato il numero di byte inviati"
+
+msgid "A relative desktop cannot be attached there"
+msgstr "Non è possibile affiancare un desktop in quella posizione"
+
+msgid "A required permission is missing"
+msgstr "Manca un’autorizzazione necessaria"
+
 msgid "Action arguments are invalid"
 msgstr "Gli argomenti dell'azione non sono validi"
 
@@ -2395,17 +2678,11 @@ msgstr "Un'estensione ha fatto troppe richieste troppo in fretta ed è in pausa 
 msgid "An extension needs you to read and accept its licence and notice; open Extensions"
 msgstr "Un'estensione richiede che tu legga e accetti la sua licenza e la sua nota; apri Estensioni"
 
-msgid "An external package cannot replace a bundled plugin"
-msgstr "Un pacchetto esterno non può sostituire un plugin integrato"
-
 msgid "Another extension already carries input between devices. Turn that one off to use this one"
 msgstr "Un'altra estensione trasmette già l'input tra i dispositivi. Disattivala per usare questa"
 
 msgid "Application updates are not available here"
 msgstr "Gli aggiornamenti dell'applicazione non sono disponibili qui"
-
-msgid "Bundled plugins cannot be removed"
-msgstr "I plugin integrati non possono essere rimossi"
 
 msgid "Choose a device for this action"
 msgstr "Scegli un dispositivo per questa azione"
@@ -2434,6 +2711,9 @@ msgstr "Impossibile dimenticare ciò che gli era stato concesso"
 msgid "Could not keep the picture"
 msgstr "Impossibile conservare l'immagine"
 
+msgid "Could not narrow the predecessor's permissions"
+msgstr "Non è stato possibile limitare le autorizzazioni dell’estensione da sostituire"
+
 msgid "Could not open selected folder or device is offline"
 msgstr "Impossibile aprire la cartella selezionata o il dispositivo è offline"
 
@@ -2455,6 +2735,12 @@ msgstr "La selezione dei file non è completamente verificata"
 msgid "Input arguments are invalid"
 msgstr "Gli argomenti di input non sono validi"
 
+msgid "Invalid action permission"
+msgstr "Autorizzazione per l’azione non valida"
+
+msgid "Invalid input permission"
+msgstr "Autorizzazione per l’input non valida"
+
 msgid "Invalid value for this setting"
 msgstr "Valore non valido per questa impostazione"
 
@@ -2472,6 +2758,12 @@ msgstr "Nessun plugin gestisce questa richiesta"
 
 msgid "Nothing was shown for that plugin"
 msgstr "Non è stato mostrato nulla per quel plugin"
+
+msgid "This extension is not managed by the package store"
+msgstr "Questa estensione non è gestita dal negozio dei pacchetti"
+
+msgid "Only one relative desktop can use the same side"
+msgstr "Si può affiancare un solo desktop per lato"
 
 msgid "Permissions could not be applied"
 msgstr "Impossibile applicare i permessi"
@@ -2512,6 +2804,15 @@ msgstr "Quell'azione dell'estensione non è installata"
 msgid "That input was not understood"
 msgstr "Input non compreso"
 
+msgid "Visibility is reported by a window"
+msgstr "Una finestra segnala la propria visibilità"
+
+msgid "Window observation is unavailable"
+msgstr "Il monitoraggio delle finestre non è disponibile"
+
+msgid "Window observation was not accepted"
+msgstr "Il monitoraggio della finestra non è stato accettato"
+
 msgid "That permission cannot be granted to this plugin"
 msgstr "Questa autorizzazione non può essere concessa a questo plugin"
 
@@ -2550,6 +2851,9 @@ msgstr "Il plugin non è quello mostrato; controllalo di nuovo"
 
 msgid "The plugin is sending too much, too fast"
 msgstr "Il plugin sta inviando troppi dati troppo rapidamente"
+
+msgid "The predecessor is no longer installed"
+msgstr "L’estensione da sostituire non è più installata"
 
 msgid "The request could not be sent"
 msgstr "Non è stato possibile inviare la richiesta"
@@ -2596,8 +2900,41 @@ msgstr "Questa piattaforma non offre la funzione richiesta"
 msgid "This setting is not per device"
 msgstr "Questa impostazione non è per dispositivo"
 
+msgid "Turn on to allow downloads from {address}. The server sees the requested resources and this device’s network address. No files, saved credentials or cookies are sent."
+msgstr "Attiva per consentire i download da {address}. Il server vede le risorse richieste e l’indirizzo di rete di questo dispositivo. Non vengono inviati file, credenziali salvate né cookie."
+
+msgid "This setting changed. Review it in Settings before trying again."
+msgstr "Questa impostazione è cambiata. Controllala in Impostazioni prima di riprovare."
+
+msgid "This setting is not available on this platform"
+msgstr "Questa impostazione non è disponibile su questa piattaforma"
+
+msgid "Accept the extension agreement before enabling this setting"
+msgstr "Accetta il contratto dell’estensione prima di attivare questa impostazione"
+
+msgid "This extension does not import Public HTTPS"
+msgstr "Questa estensione non importa HTTPS pubblico"
+
+msgid "Public HTTPS is unavailable"
+msgstr "HTTPS pubblico non è disponibile"
+
+msgid "Unknown public resource setting"
+msgstr "Impostazione della risorsa pubblica sconosciuta"
+
+msgid "Change this public resource in the extension's Settings"
+msgstr "Modifica questa risorsa pubblica nelle Impostazioni dell’estensione"
+
+msgid "Enable this public resource in the extension's settings"
+msgstr "Attiva questa risorsa pubblica nelle impostazioni dell’estensione"
+
+msgid "Download bounded public data, without cookies or credentials, from an HTTPS address you approve."
+msgstr "Scarica dati pubblici limitati, senza cookie né credenziali, da un indirizzo HTTPS che approvi."
+
 msgid "Too many calls"
 msgstr "Troppe chiamate"
+
+msgid "Too many extension destinations are already guarded"
+msgstr "Ci sono già troppe destinazioni riservate alle estensioni"
 
 msgid "Too many operations are pending"
 msgstr "Troppe operazioni in sospeso"
@@ -2661,6 +2998,15 @@ msgstr "Questo tipo di aggiornamento non può essere applicato a questa installa
 
 msgid "Loading…"
 msgstr "Caricamento…"
+
+msgid "This extension draws too much and was paused to keep Peersus responsive."
+msgstr "Questa estensione disegna troppo ed è stata messa in pausa per mantenere Peersus reattivo."
+
+msgid "Resume"
+msgstr "Riprendi"
+
+msgid "This window cannot manage any more extension drawings."
+msgstr "Questa finestra non può gestire altri disegni delle estensioni."
 
 msgid "Another device"
 msgstr "Un altro dispositivo"
@@ -2734,6 +3080,24 @@ msgstr "Tocca lo schermo con due dita per far scendere le Impostazioni dall'alto
 msgid "Two fingers open Settings"
 msgstr "Due dita aprono le Impostazioni"
 
+msgid "Back twice to leave"
+msgstr "Premi Indietro due volte per uscire"
+
+msgid "Leaving with Back takes a second press soon after the first, so that Back pressed by accident does not close Peersus."
+msgstr "Per uscire con Indietro, premilo di nuovo poco dopo la prima volta. Così, se lo premi per sbaglio, Peersus non si chiude."
+
+msgid "Press Back again to leave"
+msgstr "Premi di nuovo Indietro per uscire"
+
+msgid "Nothing to allow"
+msgstr "Nulla da consentire"
+
+msgid "{allowed} of {offered} allowed"
+msgstr "Autorizzazioni concesse: {allowed} su {offered}"
+
+msgid "{allowed} of {offered} allowed, on {devices} devices"
+msgstr "Autorizzazioni concesse: {allowed} su {offered}, su {devices} dispositivi"
+
 msgid "Identity unavailable"
 msgstr "Identità non disponibile"
 
@@ -2791,6 +3155,15 @@ msgstr "ONLINE"
 msgid "SLEEPING"
 msgstr "IN STANDBY"
 
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Online"
+msgstr "Online"
+
+msgid "Sleeping"
+msgstr "In standby"
+
 msgid "An update is already being worked on"
 msgstr "È già in corso un aggiornamento"
 
@@ -2811,6 +3184,72 @@ msgstr "La chiave di aggiornamento dell'applicazione non è valida"
 
 msgid "The downloaded update is not the one that was published"
 msgstr "L'aggiornamento scaricato non è quello pubblicato"
+
+msgid "The update is not the one that was published"
+msgstr "L’aggiornamento non corrisponde a quello pubblicato"
+
+msgid "The update is in place, but its signed list could not be kept"
+msgstr "L’aggiornamento è installato, ma non è stato possibile conservarne l’elenco firmato"
+
+msgid "Only one of the signed list's two files is beside this program; unpack the whole download"
+msgstr "Accanto a questo programma c’è solo uno dei due file dell’elenco firmato; estrai tutto il contenuto del download"
+
+msgid "A staged icon is only allowed for unsigned development installs"
+msgstr "Un’icona preparata è consentita solo per le installazioni di sviluppo non firmate"
+
+msgid "The desktop entry does not start peersus in the way the installer writes it"
+msgstr "La voce del desktop non avvia peersus nel modo previsto dal programma di installazione"
+
+msgid "The existing desktop entry cannot be read"
+msgstr "Impossibile leggere la voce del desktop esistente"
+
+msgid "The existing desktop entry is not managed by this installer; it was left unchanged"
+msgstr "La voce del desktop esistente non è gestita da questo programma di installazione ed è rimasta invariata"
+
+msgid "The installed launcher did not verify"
+msgstr "Il programma di avvio installato non ha superato la verifica"
+
+msgid "The installation folder cannot be named"
+msgstr "Impossibile determinare il percorso della cartella di installazione"
+
+msgid "The installation folder's name is not text a desktop entry can hold"
+msgstr "Il nome della cartella di installazione non si può rappresentare come testo in una voce del desktop"
+
+msgid "The programs written differ from the ones beside this program; the launcher was not changed"
+msgstr "I programmi scritti sono diversi da quelli accanto a questo programma; il programma di avvio non è stato modificato"
+
+msgid "The signed list beside this program cannot be read"
+msgstr "Impossibile leggere l’elenco firmato accanto a questo programma"
+
+msgid "The signed list could not be kept beside the programs"
+msgstr "Non è stato possibile conservare l’elenco firmato accanto ai programmi"
+
+msgid "The signed list names no archive for this system"
+msgstr "L’elenco firmato non indica alcun archivio per questo sistema"
+
+msgid "The signed list names other programs than an installation holds"
+msgstr "L’elenco firmato indica programmi diversi da quelli contenuti in un’installazione"
+
+msgid "The staged desktop icon cannot be read"
+msgstr "Impossibile leggere l’icona del desktop preparata"
+
+msgid "The staged desktop icon differs from its expected SHA-256"
+msgstr "Il valore SHA-256 dell’icona del desktop preparata non corrisponde a quello previsto"
+
+msgid "The staged desktop icon has an invalid size"
+msgstr "L’icona del desktop preparata ha dimensioni non valide"
+
+msgid "The staged desktop icon is missing"
+msgstr "Manca l’icona del desktop preparata"
+
+msgid "This copy of Peersus is kept current by its package; it is not installed again from inside"
+msgstr "Questa copia di Peersus viene tenuta aggiornata dal suo pacchetto; non viene reinstallata dall’applicazione"
+
+msgid "This is the installed copy already; to bring it up to date run `peersus update`"
+msgstr "Questa copia è già installata; esegui `peersus update` per aggiornarla"
+
+msgid "Where this program is cannot be found"
+msgstr "Impossibile trovare la posizione di questo programma"
 
 msgid "The saved update state could not be read"
 msgstr "Impossibile leggere lo stato di aggiornamento salvato"
@@ -2986,23 +3425,29 @@ msgstr "Ci sono troppi plugin installati"
 msgid "The extension store could not be reached"
 msgstr "Impossibile raggiungere lo store delle estensioni"
 
+msgid "GitHub is limiting requests from this network for now; the store will try again later"
+msgstr "GitHub sta limitando temporaneamente le richieste da questa rete; il negozio riproverà più tardi"
+
 msgid "What the store sent is larger than allowed"
 msgstr "I dati inviati dallo store superano il limite consentito"
 
-msgid "Download and use"
-msgstr "Scarica e usa"
+msgid "Desktop arrangement changed elsewhere; reload before saving"
+msgstr "La disposizione dei desktop è cambiata altrove; ricarica prima di salvare"
 
-msgid "Downloaded"
-msgstr "Scaricato"
+msgid "Desktop screens overlap or lie outside the usable plane"
+msgstr "Gli schermi dei desktop si sovrappongono o escono dal piano utilizzabile"
 
-msgid "Not downloaded"
-msgstr "Non scaricato"
+msgid "Invalid desktop arrangement"
+msgstr "Disposizione dei desktop non valida"
 
-msgid "Imported"
-msgstr "Importato"
+msgid "Too many desktops"
+msgstr "Troppi desktop"
 
-msgid "{first} · {second}"
-msgstr "{first} · {second}"
+msgid "Unknown desktop"
+msgstr "Desktop sconosciuto"
+
+msgid "How this device is doing, one part at a time, each behind its own permission: processor, graphics, memory, storage, network and battery, as the operating system publishes them."
+msgstr "Come sta questo dispositivo, una parte alla volta, ciascuna dietro un proprio permesso: processore, grafica, memoria, archiviazione, rete e batteria, come li pubblica il sistema operativo."
 
 msgid "A file name of the package is not usable"
 msgstr "Il nome di un file del pacchetto non è utilizzabile"
@@ -3100,60 +3545,6 @@ msgstr "Un plugin si è fermato prima di completare l’azione"
 msgid "The plugin stopped before it finished. Retry when it runs again."
 msgstr "Il plugin si è fermato prima di finire. Riprova quando sarà di nuovo attivo."
 
-msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
-msgstr "Vedere il processore di questo dispositivo: il nome, quanti core ha, quanto è veloce, quanto è occupato e quanto è caldo."
-
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "Vedere la grafica di questo dispositivo: chi l'ha prodotta, quanto è veloce, quanta della sua memoria è usata, quanto è occupata e quanto è calda."
-
-msgid "See how much memory this device has and how much of it is free."
-msgstr "Vedere quanta memoria ha questo dispositivo e quanta è libera."
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "Vedere quanto è grande lo spazio della cartella in cui vanno i file ricevuti, quanto ne è libero e il nome che il sistema dà al suo disco. Non vede file né nomi di cartelle."
-
-msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
-msgstr "Vedere quanti byte la rete di questo dispositivo ha ricevuto e inviato dall'avvio. Non vede reti, indirizzi o contenuti."
-
-msgid "See this device's battery: its charge and status, whether it is plugged in, and its estimated time remaining."
-msgstr "Vedere le informazioni sulla batteria di questo dispositivo: livello di carica, stato, collegamento all’alimentazione e autonomia residua stimata."
-
-msgid "See this computer's screens and how your paired desktops are arranged around them."
-msgstr "Vedere gli schermi di questo computer e come sono disposti intorno a essi i desktop associati."
-
-msgid "See which other extensions are installed here and whether each is running. It cannot read their data or permissions."
-msgstr "Vedere quali altre estensioni sono installate qui e se ognuna è in esecuzione. Non può leggerne dati o permessi."
-
-msgid "See which operating system and processor architecture this device has."
-msgstr "Vedere quale sistema operativo e quale architettura di processore ha questo dispositivo."
-
-msgid "See the language you use the application in, to show its own words in it."
-msgstr "Vedere la lingua in cui usi l'applicazione, per mostrarvi i propri testi."
-
-msgid "See this paired device: its name, and whether it is online or asleep. It cannot see the device's key or send it anything."
-msgstr "Vedere questo dispositivo associato: il suo nome e se è online o in sospensione. Non può vedere la chiave del dispositivo né inviargli nulla."
-
-msgid "AI translated"
-msgstr "Tradotto con IA"
-
-msgid "Desktop arrangement changed elsewhere; reload before saving"
-msgstr "La disposizione dei desktop è cambiata altrove; ricarica prima di salvare"
-
-msgid "Desktop screens overlap or lie outside the usable plane"
-msgstr "Gli schermi dei desktop si sovrappongono o escono dal piano utilizzabile"
-
-msgid "Invalid desktop arrangement"
-msgstr "Disposizione dei desktop non valida"
-
-msgid "Too many desktops"
-msgstr "Troppi desktop"
-
-msgid "Unknown desktop"
-msgstr "Desktop sconosciuto"
-
-msgid "How this device is doing, one part at a time, each behind its own permission: processor, graphics, memory, storage, network and battery, as the operating system publishes them."
-msgstr "Come sta questo dispositivo, una parte alla volta, ciascuna dietro un proprio permesso: processore, grafica, memoria, archiviazione, rete e batteria, come li pubblica il sistema operativo."
-
 msgid "EXTENSIONS"
 msgstr "ESTENSIONI"
 
@@ -3162,6 +3553,24 @@ msgstr "Pagine delle estensioni in un solo posto"
 
 msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
 msgstr "Le pagine aggiunte dalle estensioni condividono un solo posto nella navigazione, Estensioni, che passa dall'una all'altra. Disattivato, ognuna ha il proprio posto."
+
+msgid "Choose a device"
+msgstr "Scegli un dispositivo"
+
+msgid "No device is paired"
+msgstr "Nessun dispositivo è associato"
+
+msgid "NOT ALLOWED"
+msgstr "NON CONSENTITO"
+
+msgid "NOT READY THERE"
+msgstr "NON PRONTO LÌ"
+
+msgid "NO STATUS"
+msgstr "NESSUNO STATO"
+
+msgid "STATUS NOT ALLOWED"
+msgstr "STATO NON CONSENTITO"
 
 msgid "Another extension dialog is already open"
 msgstr "È già aperta un’altra finestra di dialogo di un’estensione"
@@ -3213,6 +3622,9 @@ msgstr "Questa notifica non ha quel pulsante"
 
 msgid "That notification is no longer shown"
 msgstr "Questa notifica non è più mostrata"
+
+msgid "That notification opens nothing"
+msgstr "Quella notifica non apre nulla"
 
 msgid "That page is being used too fast"
 msgstr "Questa pagina viene usata troppo in fretta"
@@ -3270,153 +3682,6 @@ msgstr "Nascondi dettagli"
 
 msgid "Read the licence and notice"
 msgstr "Leggi la licenza e l’avviso"
-
-msgid "Cannot read system identity; existing credentials were not changed"
-msgstr "Impossibile leggere l'identità di sistema; le credenziali esistenti non sono state modificate"
-
-msgid "Cannot read the system keyring; nothing was changed"
-msgstr "Impossibile leggere il portachiavi di sistema; non è stato modificato nulla"
-
-msgid "Cannot remember the choice; nothing was changed"
-msgstr "Impossibile ricordare la scelta; non è stato modificato nulla"
-
-msgid "Cannot save identity in system credential store"
-msgstr "Impossibile salvare l'identità nell'archivio delle credenziali di sistema"
-
-msgid "Cannot verify existing pairings; identity was not replaced"
-msgstr "Impossibile verificare gli abbinamenti esistenti; l'identità non è stata sostituita"
-
-msgid "Cannot verify saved identity; retry reading on next startup"
-msgstr "Impossibile verificare l'identità salvata; la lettura verrà ritentata al prossimo avvio"
-
-msgid "Give at least the first four characters of the record, as `identity-list` shows it"
-msgstr "Indica almeno i primi quattro caratteri del record, come li mostra `identity-list`"
-
-msgid "Stored identity changed during creation; startup refused"
-msgstr "L'identità salvata è cambiata durante la creazione; avvio rifiutato"
-
-msgid "Stored identity is invalid; it has not been replaced. Run `peersus identity-reset --yes` to start with a new identity"
-msgstr "L'identità salvata non è valida; non è stata sostituita. Esegui `peersus identity-reset --yes` per ricominciare con una nuova identità"
-
-msgid "System keyring access was denied or cancelled; existing identity and pairings were not changed"
-msgstr "L'accesso al portachiavi di sistema è stato negato o annullato; identità e abbinamenti esistenti non sono stati modificati"
-
-msgid "System keyring contains multiple matching identity records and none could be read; no identity was selected or changed. Run `peersus identity-list`, then `peersus identity-use <record>` to choose one, or `peersus identity-reset --yes` to start with a new identity"
-msgstr "Il portachiavi di sistema contiene più record di identità corrispondenti e nessuno è stato letto; nessuna identità è stata scelta o modificata. Esegui `peersus identity-list`, poi `peersus identity-use <record>` per sceglierne uno, oppure `peersus identity-reset --yes` per ricominciare con una nuova identità"
-
-msgid "That is not the start of exactly one record; nothing was changed"
-msgstr "Non è l'inizio di esattamente un record; non è stato modificato nulla"
-
-msgid "The identity for existing pairings is unavailable; it was not replaced. If it is gone for good, run `peersus identity-reset --yes` to start with a new identity"
-msgstr "L'identità degli abbinamenti esistenti non è disponibile; non è stata sostituita. Se è persa per sempre, esegui `peersus identity-reset --yes` per ricominciare con una nuova identità"
-
-msgid "The identity was deleted but the pairings could not be put aside"
-msgstr "L'identità è stata eliminata, ma non è stato possibile mettere da parte gli abbinamenti"
-
-msgid "The keyring refused to delete the identity records"
-msgstr "Il portachiavi ha rifiutato di eliminare i record dell'identità"
-
-msgid "Cannot start the interface's executor"
-msgstr "Impossibile avviare l'esecutore dell'interfaccia"
-
-msgid "The application is not running"
-msgstr "L'applicazione non è in esecuzione"
-
-msgid "The application's directory cannot be found"
-msgstr "Impossibile trovare la cartella dell'applicazione"
-
-msgid "Offline"
-msgstr "Offline"
-
-msgid "Online"
-msgstr "Online"
-
-msgid "Sleeping"
-msgstr "In standby"
-
-msgid "Choose a device"
-msgstr "Scegli un dispositivo"
-
-msgid "No device is paired"
-msgstr "Nessun dispositivo è associato"
-
-msgid "NOT ALLOWED"
-msgstr "NON CONSENTITO"
-
-msgid "NOT READY THERE"
-msgstr "NON PRONTO LÌ"
-
-msgid "NO STATUS"
-msgstr "NESSUNO STATO"
-
-msgid "STATUS NOT ALLOWED"
-msgstr "STATO NON CONSENTITO"
-
-msgid "Know where this device is now, as its system finds it. To find it the system may ask an online service of its own with the wireless networks it sees nearby; the extension receives only the position."
-msgstr "Conosce la posizione attuale di questo dispositivo, così come la rileva il sistema. Per rilevarla il sistema può interrogare un proprio servizio online con le reti wireless che vede nelle vicinanze; l’estensione riceve solo la posizione."
-
-msgid "Where this device is now, as its system finds it, behind its own permission."
-msgstr "La posizione attuale di questo dispositivo, così come la rileva il sistema, con un’autorizzazione dedicata."
-
-msgid "Finishing…"
-msgstr "Completamento…"
-
-msgid "PRIVACY"
-msgstr "PRIVACY"
-
-msgid "Private mode"
-msgstr "Modalità privata"
-
-msgid "Off: your paired devices see this device online, with its name, picture and statuses. On: this device stays connected and sees them, but tells them nothing about itself, so they show it as offline, and extensions send nothing on their own. Sending a file to a device, or choosing a device in an extension, shows this device to that one device until a short while after you are done."
-msgstr "Disattivata: i tuoi dispositivi associati vedono questo dispositivo online, con nome, immagine e stati. Attivata: questo dispositivo resta connesso e li vede, ma non comunica nulla di sé, quindi lo mostrano offline, e le estensioni non inviano nulla di propria iniziativa. Inviare un file a un dispositivo, o scegliere un dispositivo in un’estensione, rende visibile questo dispositivo solo a quello, fino a poco dopo che hai finito."
-
-msgid "Private mode is on: nothing is sent to that device until you start something for it"
-msgstr "La modalità privata è attiva: non viene inviato nulla a quel dispositivo finché non avvii qualcosa per esso"
-
-msgid "Updating keeps what you allowed that the new version still asks for. Anything new it asks for stays off until you allow it."
-msgstr "L’aggiornamento mantiene ciò che hai consentito e che la nuova versione richiede ancora. Tutto ciò che richiede di nuovo resta disattivato finché non lo consenti."
-
-msgid "Its manifest must explicitly declare `execution`"
-msgstr "Il suo manifest deve dichiarare esplicitamente `execution`"
-
-msgid "Turn on to allow downloads from {address}. The server sees the requested resources and this device’s network address. No files, saved credentials or cookies are sent."
-msgstr "Attiva per consentire i download da {address}. Il server vede le risorse richieste e l’indirizzo di rete di questo dispositivo. Non vengono inviati file, credenziali salvate né cookie."
-
-msgid "This setting changed. Review it in Settings before trying again."
-msgstr "Questa impostazione è cambiata. Controllala in Impostazioni prima di riprovare."
-
-msgid "This setting is not available on this platform"
-msgstr "Questa impostazione non è disponibile su questa piattaforma"
-
-msgid "Accept the extension agreement before enabling this setting"
-msgstr "Accetta il contratto dell’estensione prima di attivare questa impostazione"
-
-msgid "This extension does not import Public HTTPS"
-msgstr "Questa estensione non importa HTTPS pubblico"
-
-msgid "Public HTTPS is unavailable"
-msgstr "HTTPS pubblico non è disponibile"
-
-msgid "Unknown public resource setting"
-msgstr "Impostazione della risorsa pubblica sconosciuta"
-
-msgid "Change this public resource in the extension's Settings"
-msgstr "Modifica questa risorsa pubblica nelle Impostazioni dell’estensione"
-
-msgid "Enable this public resource in the extension's settings"
-msgstr "Attiva questa risorsa pubblica nelle impostazioni dell’estensione"
-
-msgid "Download bounded public data, without cookies or credentials, from an HTTPS address you approve."
-msgstr "Scarica dati pubblici limitati, senza cookie né credenziali, da un indirizzo HTTPS che approvi."
-
-msgid "This extension draws too much and was paused to keep Peersus responsive."
-msgstr "Questa estensione disegna troppo ed è stata messa in pausa per mantenere Peersus reattivo."
-
-msgid "Resume"
-msgstr "Riprendi"
-
-msgid "This window cannot manage any more extension drawings."
-msgstr "Questa finestra non può gestire altri disegni delle estensioni."
 
 msgid "Enable the extension before restarting it"
 msgstr "Attiva l’estensione prima di riavviarla"
@@ -3538,9 +3803,6 @@ msgstr "Impossibile raggiungere il gestore dei servizi di Windows."
 msgid "The windows, layout and components of this application. Local core/component manifest patches replace the unmaintained paste macro with pastey; upstream MIT attribution is retained."
 msgstr "Le finestre, il layout e i componenti di questa applicazione. Patch locali ai manifest di core/component sostituiscono la macro paste non più mantenuta con pastey; l’attribuzione MIT originale è mantenuta."
 
-msgid "The clipboard interface the text fields copy and paste through. On Android the application supplies its own provider over the system clipboard, because this library's own does nothing there."
-msgstr "L’interfaccia degli appunti tramite cui i campi di testo copiano e incollano. Su Android l’applicazione fornisce un proprio provider sopra gli appunti di sistema, perché quello della libreria lì non fa nulla."
-
 msgid "Enumerates actual Windows monitors for paired desktop layouts and pointer pass-through."
 msgstr "Elenca i monitor effettivi di Windows per i layout desktop abbinati e il passaggio del puntatore."
 
@@ -3559,8 +3821,8 @@ msgstr "Albero di accessibilità e integrazione con la piattaforma Linux. Port l
 msgid "Validates accessibility wire signatures against their XML definitions. Local library and macro ports retain these checks with the maintained zbus and introspection XML APIs."
 msgstr "Convalida le firme wire di accessibilità rispetto alle loro definizioni XML. Port locali della libreria e delle macro mantengono questi controlli con le API mantenute di zbus e dell’XML di introspezione."
 
-msgid "Wayland window decorations. The local 0.10.1 compatibility patch backports the maintained skrifa title renderer; upstream attribution and licenses are retained."
-msgstr "Decorazioni delle finestre Wayland. La patch di compatibilità locale 0.10.1 riporta il renderer dei titoli skrifa mantenuto; l’attribuzione e le licenze originali sono mantenute."
+msgid "Wayland window decorations. Winit selects the published skrifa title renderer."
+msgstr "Decorazioni delle finestre Wayland. Winit seleziona la versione pubblicata del renderer dei titoli basato su skrifa."
 
 msgid "Parses and draws Wayland title fonts instead of the unmaintained ttf-parser chain."
 msgstr "Analizza e disegna i font dei titoli Wayland al posto della catena ttf-parser non più mantenuta."
@@ -3600,6 +3862,18 @@ msgstr "Riproduce l’input consentito di puntatore e tastiera tramite il backen
 
 msgid "Contains supervised extension processes in Windows job objects so their children stop with them."
 msgstr "Racchiude i processi delle estensioni supervisionate in oggetti job di Windows, in modo che i processi figli si arrestino con loro."
+
+msgid "Plays the sound an extension hands over, as finished samples, on the device's output."
+msgstr "Riproduce sull’uscita del dispositivo i campioni audio già pronti forniti da un’estensione."
+
+msgid "Decodes a sound inside the extension's own helper process, never in the application."
+msgstr "Decodifica un suono nel processo ausiliario dell’estensione stessa, mai nell’applicazione."
+
+msgid "Measures frequency bands for the live microphone meter."
+msgstr "Misura le bande di frequenza per l’indicatore del microfono in tempo reale."
+
+msgid "Tells an extension, with your permission, the date and time on this device in its own time zone."
+msgstr "Con la tua autorizzazione, comunica a un’estensione la data e l’ora di questo dispositivo nel suo fuso orario."
 
 msgid "Reads this device's identity from the Linux system keyring for the session service, without ever asking to unlock it."
 msgstr "Legge l’identità di questo dispositivo dal portachiavi di sistema Linux per il servizio di sessione, senza mai chiedere di sbloccarlo."
@@ -3775,78 +4049,6 @@ msgstr "Il renderer attivo è cambiato. Ripeti il test per ottenere un riferimen
 msgid "Test frame did not match the scene"
 msgstr "Il frame di test non corrispondeva alla scena"
 
-msgid "The action finished, but its result could not be shown. Check what happened before repeating it."
-msgstr "L’azione si è conclusa, ma non è stato possibile mostrarne il risultato. Controlla cosa è successo prima di ripeterla."
-
-msgid "The destination's limit was reached. Try again later."
-msgstr "È stato raggiunto il limite della destinazione. Riprova più tardi."
-
-msgid "What was sent is larger than the destination accepts."
-msgstr "I dati inviati superano la dimensione massima accettata dalla destinazione."
-
-msgid "The request was refused"
-msgstr "La richiesta è stata rifiutata"
-
-msgid "The saved credential was not accepted. Save a valid one."
-msgstr "La credenziale salvata non è stata accettata. Salva una credenziale valida."
-
-msgid "Window bar position"
-msgstr "Posizione della barra della finestra"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Scegli dove mostrare i controlli della finestra e la navigazione principale."
-
-msgid "Application data directory unavailable"
-msgstr "Cartella dei dati dell’applicazione non disponibile"
-
-msgid "Cannot acquire private application directory"
-msgstr "Impossibile accedere alla cartella privata dell’applicazione"
-
-msgid "Could not connect to the running application"
-msgstr "Impossibile connettersi all’applicazione in esecuzione"
-
-msgid "Could not send a stop request; its outcome may be unknown"
-msgstr "Non è stato possibile inviare la richiesta di arresto; l’esito potrebbe essere sconosciuto"
-
-msgid "The application did not stop in time"
-msgstr "L’applicazione non si è arrestata in tempo"
-
-msgid "A development replacement needs a package archive"
-msgstr "Per sostituire l’estensione con una versione di sviluppo serve un archivio del pacchetto"
-
-msgid "A device did not acknowledge the bytes sent"
-msgstr "Un dispositivo non ha dato riscontro della ricezione dei byte inviati"
-
-msgid "A device did not confirm receiving the transfer"
-msgstr "Un dispositivo non ha confermato la ricezione del trasferimento"
-
-msgid "A device did not confirm the bytes sent"
-msgstr "Un dispositivo non ha confermato il numero di byte inviati"
-
-msgid "A relative desktop cannot be attached there"
-msgstr "Non è possibile affiancare un desktop in quella posizione"
-
-msgid "A required permission is missing"
-msgstr "Manca un’autorizzazione necessaria"
-
-msgid "Could not narrow the predecessor's permissions"
-msgstr "Non è stato possibile limitare le autorizzazioni dell’estensione da sostituire"
-
-msgid "Invalid action permission"
-msgstr "Autorizzazione per l’azione non valida"
-
-msgid "Invalid input permission"
-msgstr "Autorizzazione per l’input non valida"
-
-msgid "Only one relative desktop can use the same side"
-msgstr "Si può affiancare un solo desktop per lato"
-
-msgid "The predecessor is no longer installed"
-msgstr "L’estensione da sostituire non è più installata"
-
-msgid "Too many extension destinations are already guarded"
-msgstr "Ci sono già troppe destinazioni riservate alle estensioni"
-
 msgid "Not ready."
 msgstr "Non pronto."
 
@@ -3879,3 +4081,135 @@ msgstr "Troppe sessioni di controllo remoto sono in attesa di chiusura"
 
 msgid "Too many extension transfers are waiting"
 msgstr "Troppi trasferimenti delle estensioni sono in attesa"
+
+msgid "Could not create a new file at the selected destination"
+msgstr "Impossibile creare un nuovo file nella destinazione selezionata"
+
+msgid "Could not open the selected destination"
+msgstr "Impossibile aprire la destinazione selezionata"
+
+msgid "Saving was cancelled"
+msgstr "Salvataggio annullato"
+
+msgid "The file picker is busy"
+msgstr "Il selettore di file è occupato"
+
+msgid "Saving extension files is not supported here"
+msgstr "Qui non è possibile salvare i file delle estensioni"
+
+msgid "Private data could not be removed and the package could not be restored"
+msgstr "Non è stato possibile rimuovere i dati privati né ripristinare il pacchetto"
+
+msgid "The extension's private data could not be removed"
+msgstr "Impossibile rimuovere i dati privati dell’estensione"
+
+msgid "The extension's private data could not be kept"
+msgstr "Impossibile conservare i dati privati dell’estensione"
+
+msgid "Invalid file kind"
+msgstr "Tipo di file non valido"
+
+msgid "Could not retire the device reference"
+msgstr "Impossibile ritirare il riferimento al dispositivo"
+
+msgid "Local diagnostics"
+msgstr "Diagnostica locale"
+
+msgid "Session timeline"
+msgstr "Cronologia della sessione"
+
+msgid "Copy diagnostic summary"
+msgstr "Copia riepilogo diagnostico"
+
+msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
+msgstr "La cronologia contiene solo i tipi di eventi dell’applicazione e i tempi trascorsi. Non include messaggi delle estensioni, nomi di processi, percorsi o credenziali. Non viene inviato nulla automaticamente."
+
+msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
+msgstr "Il riepilogo mostra la versione, il renderer, lo stato dell’acquisizione, i rapporti e la cronologia."
+
+msgid "Peersus {version}"
+msgstr "Peersus {version}"
+
+msgid "Channel: {channel}"
+msgstr "Canale: {channel}"
+
+msgid "Platform: {platform}"
+msgstr "Piattaforma: {platform}"
+
+msgid "Renderer: {renderer}"
+msgstr "Renderer: {renderer}"
+
+msgid "Peersus core: {state}"
+msgstr "Nucleo di Peersus: {state}"
+
+msgid "This window: {state}"
+msgstr "Questa finestra: {state}"
+
+msgid "Extensions: {running} running of {installed}"
+msgstr "Estensioni: {running} in esecuzione su {installed} installate"
+
+msgid "Slowest extension start: {ms} ms"
+msgstr "Avvio di estensione più lento: {ms} ms"
+
+msgid "Crash reports: {count}"
+msgstr "Rapporti sugli arresti anomali: {count}"
+
+msgid "{ms} ms · {event}"
+msgstr "{ms} ms · {event}"
+
+msgid "Started in {ms} ms"
+msgstr "Avvio in {ms} ms"
+
+msgid "Session started"
+msgstr "Sessione avviata"
+
+msgid "A window opened"
+msgstr "Si è aperta una finestra"
+
+msgid "Preferences saved"
+msgstr "Preferenze salvate"
+
+msgid "Preferences could not be saved"
+msgstr "Impossibile salvare le preferenze"
+
+msgid "The language was changed"
+msgstr "Lingua modificata"
+
+msgid "An invitation was created"
+msgstr "È stato creato un invito"
+
+msgid "An extension started"
+msgstr "Si è avviata un’estensione"
+
+msgid "An extension connected"
+msgstr "Si è connessa un’estensione"
+
+msgid "An extension stopped"
+msgstr "Si è fermata un’estensione"
+
+msgid "An extension failed"
+msgstr "Si è verificato un errore in un’estensione"
+
+msgid "Crash capture was switched on"
+msgstr "L’acquisizione dei dati sugli arresti anomali è stata attivata"
+
+msgid "Crash capture was switched off"
+msgstr "L’acquisizione dei dati sugli arresti anomali è stata disattivata"
+
+msgid "Crash reports were deleted"
+msgstr "I rapporti sugli arresti anomali sono stati eliminati"
+
+msgid "Interface and text size"
+msgstr "Dimensioni dell’interfaccia e del testo"
+
+msgid "Icons and spacing grow together; text has its own size below. Ctrl and + or − changes it for this window only."
+msgstr "Le icone e la spaziatura aumentano insieme; le dimensioni del testo si regolano separatamente qui sotto. Usa Ctrl con + o − per modificare la scala solo in questa finestra."
+
+msgid "Size text separately"
+msgstr "Regola il testo separatamente"
+
+msgid "Text gets its own size; the rest of the interface keeps the size above."
+msgstr "Il testo ha dimensioni proprie; il resto dell’interfaccia mantiene le dimensioni indicate sopra."
+
+msgid "Text size"
+msgstr "Dimensioni del testo"

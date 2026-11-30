@@ -1,13 +1,16 @@
 msgid ""
 msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
 "Language: sv\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "X-Language-Name: Svenska\n"
 "X-Translation: ai\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "Ask you to select a file for this extension; no ambient filesystem access."
 msgstr "Ber dig välja en fil för tillägget; ingen generell åtkomst till filsystemet."
+
+msgid "Ask you where to save one file this extension already holds. It cannot choose a destination by itself."
+msgstr "Frågar var du vill spara en enda fil som tillägget redan har. Tillägget kan inte välja någon plats på egen hand."
 
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Begär uttryckligt godkännande av målet för HTTPS-anrop; autentiseringsuppgifter stannar i värdprogrammet."
@@ -27,14 +30,26 @@ msgstr "Får ett meddelande när den här enhetens urklipp ändras, utan innehå
 msgid "Show you notifications under its name, with its own words and buttons, in the window and outside it."
 msgstr "Visar dig aviseringar under sitt namn, med egna ord och knappar, i fönstret och utanför det."
 
+msgid "Know where this device is now, as its system finds it. To find it the system may ask an online service of its own with the wireless networks it sees nearby; the extension receives only the position."
+msgstr "Får veta var den här enheten befinner sig just nu, enligt systemets positionering. För att hitta den kan systemet fråga en egen onlinetjänst om de trådlösa nätverk som syns i närheten; tillägget får bara positionen."
+
+msgid "Where this device is now, as its system finds it, behind its own permission."
+msgstr "Var den här enheten befinner sig just nu, enligt systemets positionering, under sin egen behörighet."
+
 msgid "Confirm {label}"
 msgstr "Confirm {label}"
 
 msgid "Working…"
 msgstr "Working…"
 
+msgid "Finishing…"
+msgstr "Slutför…"
+
 msgid "Completed"
 msgstr "Completed"
+
+msgid "The action finished, but its result could not be shown. Check what happened before repeating it."
+msgstr "Åtgärden slutfördes, men resultatet kunde inte visas. Kontrollera vad som hände innan du upprepar åtgärden."
 
 msgid "Cancelled. Check any external result before retrying."
 msgstr "Avbrutet. Kontrollera eventuella externa resultat innan du försöker igen."
@@ -50,6 +65,18 @@ msgstr "Åtgärden tog för lång tid. Kontrollera resultatet innan du försöke
 
 msgid "Another operation is running. Try again when it finishes."
 msgstr "En annan åtgärd pågår. Försök igen när den är klar."
+
+msgid "The destination's limit was reached. Try again later."
+msgstr "Gränsen för målet har nåtts. Försök igen senare."
+
+msgid "What was sent is larger than the destination accepts."
+msgstr "De skickade uppgifterna är större än vad målet tillåter."
+
+msgid "The request was refused"
+msgstr "Begäran avvisades"
+
+msgid "The saved credential was not accepted. Save a valid one."
+msgstr "De sparade inloggningsuppgifterna accepterades inte. Spara giltiga inloggningsuppgifter."
 
 msgid "The action could not finish. Check the plugin and retry."
 msgstr "Åtgärden kunde inte slutföras. Kontrollera pluginen och försök igen."
@@ -72,12 +99,6 @@ msgstr "Den här äldre pluginen anger inte vilka plattformar den stöder."
 msgid "For {name}"
 msgstr "For {name}"
 
-msgid "Install bundled {name}"
-msgstr "Installera medföljande {name}"
-
-
-
-
 msgid "It does not support this operating system"
 msgstr "Den stöder inte det här operativsystemet"
 
@@ -99,8 +120,6 @@ msgstr "Stöd på Ko-fi (öppnar webbläsaren)"
 msgid "Could not open a browser. You can open https://ko-fi.com/DarkPhilosophy manually."
 msgstr "Det gick inte att öppna en webbläsare. Du kan öppna https://ko-fi.com/DarkPhilosophy själv."
 
-
-
 msgid "That could not be read: it is gone, or this program may not open it."
 msgstr "Kunde inte läsas: det finns inte längre eller appen får inte öppna det."
 
@@ -112,6 +131,9 @@ msgstr "Det är varken en mapp eller en fil och kan därför inte vara ett paket
 
 msgid "Send data to a paired device you choose. It cannot see any device's key."
 msgstr "Skicka data till en parkopplad enhet som du väljer. Det kan inte se någon enhets nyckel."
+
+msgid "See this paired device: its name, and whether it is online or asleep. It cannot see the device's key or send it anything."
+msgstr "Se den här parkopplade enheten: dess namn och om den är online eller i viloläge. Det kan inte se enhetens nyckel eller skicka något till den."
 
 msgid "Interrupt and restart ANY plugin, including ones you did not install for this purpose. It cannot read their data or change what they are allowed to do."
 msgstr "Avbryta och starta om VALFRITT insticksprogram, även sådana du inte installerat för detta ändamål. Det kan inte läsa deras data eller ändra deras behörigheter."
@@ -136,6 +158,69 @@ msgstr "Slå på och av egna statusar. Det som är på VISAS för varje parkoppl
 
 msgid "See which statuses your paired devices show, and be told when they change. What a status says (watching something, being busy) can be personal."
 msgstr "Se vilka statusar dina parkopplade enheter visar och få veta när de ändras. Vad en status säger (tittar på något, är upptagen) kan vara personligt."
+
+msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
+msgstr "Se den här enhetens processor: dess namn, hur många kärnor den har, hur snabbt den går, hur upptagen och hur varm den är."
+
+msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "Se den här enhetens grafik: vem som tillverkat den, hur snabbt den går, hur mycket av dess minne som används, hur upptagen och hur varm den är."
+
+msgid "See how much memory this device has and how much of it is free."
+msgstr "Se hur mycket minne den här enheten har och hur mycket som är ledigt."
+
+msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
+msgstr "Se hur stort lagringsutrymmet är för mappen dit mottagna filer går, hur mycket av det som är ledigt och vilket namn systemet ger dess disk. Det ser inga filer eller mappnamn."
+
+msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
+msgstr "Se hur många byte den här enhetens nätverk tagit emot och skickat sedan start. Den ser inga nätverk, adresser eller innehåll."
+
+msgid "See this device's battery: its charge and status, whether it is plugged in, and its estimated time remaining."
+msgstr "Se batteriinformation för den här enheten: laddningsnivå, status, om enheten är ansluten till ström och beräknad återstående drifttid."
+
+msgid "See this computer's screens and how your paired desktops are arranged around them."
+msgstr "Se den här datorns skärmar och hur dina parkopplade datorer är placerade runt dem."
+
+msgid "See which other extensions are installed here and whether each is running. It cannot read their data or permissions."
+msgstr "Se vilka andra tillägg som är installerade här och om vart och ett körs. Den kan inte läsa deras data eller behörigheter."
+
+msgid "See which operating system and processor architecture this device has."
+msgstr "Se vilket operativsystem och vilken processorarkitektur den här enheten har."
+
+msgid "See the language you use the application in, to show its own words in it."
+msgstr "Se språket du använder appen på, för att visa sina egna texter på det."
+
+msgid "See the date and time on this device and its time zone, to show when something happened."
+msgstr "Läser av datum, tid och tidszon på den här enheten för att visa när något hände."
+
+msgid "Record from this device's microphone when you start a recording in it."
+msgstr "Spelar in från den här enhetens mikrofon när du startar en inspelning i tillägget."
+
+msgid "No recording is running"
+msgstr "Ingen inspelning pågår"
+
+msgid "Nothing was heard"
+msgstr "Inget hördes"
+
+msgid "The microphone could not be started"
+msgstr "Mikrofonen kunde inte startas"
+
+msgid "The microphone did not open"
+msgstr "Det gick inte att öppna mikrofonen"
+
+msgid "The microphone did not start"
+msgstr "Mikrofonen startade inte"
+
+msgid "The microphone gives samples in a form not read here"
+msgstr "Mikrofonen levererar ljudprover i ett format som inte kan läsas här"
+
+msgid "The microphone has no usable setting"
+msgstr "Mikrofonen har ingen användbar inställning"
+
+msgid "The microphone is recording for another extension"
+msgstr "Mikrofonen spelar in för ett annat tillägg"
+
+msgid "This device has no microphone"
+msgstr "Den här enheten har ingen mikrofon"
 
 msgid "No folder chosen. Every file asks where it goes."
 msgstr "Ingen mapp vald. För varje fil får du välja var den ska sparas."
@@ -1091,6 +1176,18 @@ msgstr "Skickade till enheten som hålls nära, med Receive öppet. Varje fil m�
 msgid "{device} is near. Open Receive on it and these files go to it."
 msgstr "{device} är nära. Öppna Receive på den så skickas de här filerna dit."
 
+msgid "PRIVACY"
+msgstr "INTEGRITET"
+
+msgid "Private mode"
+msgstr "Privat läge"
+
+msgid "Off: your paired devices see this device online, with its name, picture and statuses. On: this device stays connected and sees them, but tells them nothing about itself, so they show it as offline, and extensions send nothing on their own. Sending a file to a device, or choosing a device in an extension, shows this device to that one device until a short while after you are done."
+msgstr "Av: dina parkopplade enheter ser den här enheten som online, med namn, bild och statusar. På: den här enheten förblir ansluten och ser dem, men berättar inget om sig själv, så de visar den som offline, och tillägg skickar inget på egen hand. Om du skickar en fil till en enhet eller väljer en enhet i ett tillägg visas den här enheten för just den enheten tills en kort stund efter att du är klar."
+
+msgid "Private mode is on: nothing is sent to that device until you start something for it"
+msgstr "Privat läge är på: inget skickas till den enheten förrän du startar något för den"
+
 msgid "Send instantly"
 msgstr "Skicka direkt"
 
@@ -1108,6 +1205,18 @@ msgstr "Av: du får välja plats för varje fil. På: filer går direkt till map
 
 msgid "THEME"
 msgstr "TEMA"
+
+msgid "Window bar position"
+msgstr "Fönsterfältets placering"
+
+msgid "Choose where the window controls and main navigation appear."
+msgstr "Välj var fönsterknapparna och huvudnavigeringen ska visas."
+
+msgid "Settings heading position"
+msgstr "Inställningssidans rubrikplacering"
+
+msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
+msgstr "Välj var rubriken, sökningen och knappen Stäng ska visas i Inställningar. De försvinner när du rullar nedåt och kommer tillbaka när du rullar uppåt."
 
 msgid "Keep icons when the bar is closed"
 msgstr "Behåll ikoner när fältet är stängt"
@@ -1321,6 +1430,9 @@ msgstr "Uppdatera"
 
 msgid "Updating forgets what the installed version was allowed to do. You decide again afterwards."
 msgstr "Uppdateringen glömmer vad den installerade versionen fick göra. Efteråt bestämmer du på nytt."
+
+msgid "Updating keeps what you allowed that the new version still asks for. Anything new it asks for stays off until you allow it."
+msgstr "Vid uppdatering behålls det du har tillåtit som den nya versionen fortfarande begär. Allt nytt den begär förblir avstängt tills du tillåter det."
 
 msgid "A newer version than the approved one is installed. Remove it to install the approved version."
 msgstr "En nyare version än den godkända är installerad. Ta bort den för att installera den godkända versionen."
@@ -1591,6 +1703,69 @@ msgstr "Fönsterknapp för maximering"
 
 msgid "Close window control"
 msgstr "Fönsterknapp för stängning"
+
+msgid "Minimise window"
+msgstr "Minimera fönstret"
+
+msgid "Maximise window"
+msgstr "Maximera fönstret"
+
+msgid "Restore window"
+msgstr "Återställ fönstret"
+
+msgid "Close window"
+msgstr "Stäng fönstret"
+
+msgid "Diagnostics"
+msgstr "Diagnostik"
+
+msgid "Capture crashes"
+msgstr "Registrera krascher"
+
+msgid "When Peersus or one of its windows crashes, a small program beside it writes a crash report (a minidump) to this device's diagnostics folder. Nothing is sent anywhere. A report holds what the program had in memory, so share it only with someone you trust. Off: nothing watches Peersus."
+msgstr "När Peersus eller något av dess fönster kraschar sparar ett litet hjälpprogram som körs vid sidan av Peersus en kraschrapport (en minidump) i diagnostikmappen på den här enheten. Inget skickas någonstans. En rapport innehåller det programmet hade i minnet, så dela den bara med någon du litar på. Av: Peersus övervakas inte."
+
+msgid "Peersus core"
+msgstr "Peersus kärna"
+
+msgid "This window"
+msgstr "Det här fönstret"
+
+msgid "Starting…"
+msgstr "Startar…"
+
+msgid "Watching"
+msgstr "Övervakar"
+
+msgid "Crash capture is available on Linux only"
+msgstr "Kraschregistrering är bara tillgänglig på Linux"
+
+msgid "The crash capture program is not installed beside Peersus"
+msgstr "Programmet för kraschregistrering är inte installerat bredvid Peersus"
+
+msgid "The crash capture program did not start"
+msgstr "Programmet för kraschregistrering startade inte"
+
+msgid "The system does not allow crash capture (ptrace is restricted, or a debugger is attached)"
+msgstr "Systemet tillåter inte kraschregistrering (ptrace är begränsat eller en felsökare är ansluten)"
+
+msgid "Crash reports"
+msgstr "Kraschrapporter"
+
+msgid "No crash reports."
+msgstr "Inga kraschrapporter."
+
+msgid "Reports stay on this device until you delete them. The newest ten are kept."
+msgstr "Rapporterna finns kvar på den här enheten tills du tar bort dem. De tio senaste sparas."
+
+msgid "Open folder"
+msgstr "Öppna mappen"
+
+msgid "Delete reports"
+msgstr "Ta bort rapporter"
+
+msgid "Crash reports are not kept on this device"
+msgstr "Kraschrapporter sparas inte på den här enheten"
 
 msgid "Navigation icons"
 msgstr "Navigeringsikoner"
@@ -2068,6 +2243,24 @@ msgstr "Spara mallen, översätt den i valfri PO-redigerare, importera den här 
 msgid "{percent}% translated"
 msgstr "{percent} % översatt"
 
+msgid "Download and use"
+msgstr "Ladda ner och använd"
+
+msgid "Downloaded"
+msgstr "Nedladdat"
+
+msgid "Not downloaded"
+msgstr "Inte nedladdat"
+
+msgid "AI translated"
+msgstr "AI-översatt"
+
+msgid "Imported"
+msgstr "Importerat"
+
+msgid "{first} · {second}"
+msgstr "{first} · {second}"
+
 msgid "IN USE"
 msgstr "ANVÄNDS"
 
@@ -2233,6 +2426,9 @@ msgstr "Dess manifest är ogiltigt"
 msgid "Its manifest is too large"
 msgstr "Dess manifest är för stort"
 
+msgid "Its manifest must explicitly declare `execution`"
+msgstr "Dess manifest måste uttryckligen deklarera `execution`"
+
 msgid "Its name is not usable"
 msgstr "Dess namn går inte att använda"
 
@@ -2284,6 +2480,60 @@ msgstr "Tidsgränsen för att låsa upp systemets nyckelring gick ut. Befintlig 
 msgid "System keyring unlock was cancelled; existing identity and pairings were not changed"
 msgstr "Upplåsningen av systemets nyckelring avbröts. Befintlig identitet och parkopplingar har inte ändrats"
 
+msgid "Cannot read system identity; existing credentials were not changed"
+msgstr "Kan inte läsa systemets identitet. Befintliga inloggningsuppgifter har inte ändrats"
+
+msgid "Cannot read the system keyring; nothing was changed"
+msgstr "Kan inte läsa systemets nyckelring. Inget har ändrats"
+
+msgid "Cannot remember the choice; nothing was changed"
+msgstr "Kan inte komma ihåg valet. Inget har ändrats"
+
+msgid "Cannot save identity in system credential store"
+msgstr "Kan inte spara identiteten i systemets lagring för inloggningsuppgifter"
+
+msgid "Cannot verify existing pairings; identity was not replaced"
+msgstr "Kan inte verifiera befintliga parkopplingar. Identiteten har inte ersatts"
+
+msgid "Cannot verify saved identity; retry reading on next startup"
+msgstr "Kan inte verifiera den sparade identiteten. Läsningen görs om vid nästa start"
+
+msgid "Give at least the first four characters of the record, as `identity-list` shows it"
+msgstr "Ange minst de fyra första tecknen i posten, så som `identity-list` visar den"
+
+msgid "Stored identity changed during creation; startup refused"
+msgstr "Den sparade identiteten ändrades medan den skapades. Starten nekades"
+
+msgid "Stored identity is invalid; it has not been replaced. Run `peersus identity-reset --yes` to start with a new identity"
+msgstr "Den sparade identiteten är ogiltig. Den har inte ersatts. Kör `peersus identity-reset --yes` för att börja med en ny identitet"
+
+msgid "System keyring access was denied or cancelled; existing identity and pairings were not changed"
+msgstr "Åtkomst till systemets nyckelring nekades eller avbröts. Befintlig identitet och parkopplingar har inte ändrats"
+
+msgid "System keyring contains multiple matching identity records and none could be read; no identity was selected or changed. Run `peersus identity-list`, then `peersus identity-use <record>` to choose one, or `peersus identity-reset --yes` to start with a new identity"
+msgstr "Systemets nyckelring innehåller flera matchande identitetsposter och ingen kunde läsas. Ingen identitet har valts eller ändrats. Kör `peersus identity-list` och sedan `peersus identity-use <record>` för att välja en, eller `peersus identity-reset --yes` för att börja med en ny identitet"
+
+msgid "That is not the start of exactly one record; nothing was changed"
+msgstr "Det är inte början på exakt en post. Inget har ändrats"
+
+msgid "The identity for existing pairings is unavailable; it was not replaced. If it is gone for good, run `peersus identity-reset --yes` to start with a new identity"
+msgstr "Identiteten för befintliga parkopplingar är inte tillgänglig. Den har inte ersatts. Om den är borta för gott, kör `peersus identity-reset --yes` för att börja med en ny identitet"
+
+msgid "The identity was deleted but the pairings could not be put aside"
+msgstr "Identiteten raderades, men parkopplingarna kunde inte läggas åt sidan"
+
+msgid "The keyring refused to delete the identity records"
+msgstr "Nyckelringen vägrade radera identitetsposterna"
+
+msgid "Cannot start the interface's executor"
+msgstr "Kan inte starta gränssnittets exekverare"
+
+msgid "The application is not running"
+msgstr "Programmet körs inte"
+
+msgid "The application's directory cannot be found"
+msgstr "Programmets mapp hittades inte"
+
 msgid "The system keyring is locked and its service did not show the password prompt; existing identity and pairings were not changed"
 msgstr "Systemets nyckelring är låst och dess tjänst visade inte lösenordsrutan; befintlig identitet och parkopplingar ändrades inte"
 
@@ -2295,6 +2545,21 @@ msgstr "Den lokala anslutningen misslyckades; kommandots resultat kan vara okän
 
 msgid "Local request timed out; command outcome may be unknown"
 msgstr "Den lokala begäran tog för lång tid; kommandots resultat kan vara okänt"
+
+msgid "Application data directory unavailable"
+msgstr "Mappen med programdata är inte tillgänglig"
+
+msgid "Cannot acquire private application directory"
+msgstr "Det går inte att komma åt programmets privata mapp"
+
+msgid "Could not connect to the running application"
+msgstr "Det gick inte att ansluta till programmet som körs"
+
+msgid "Could not send a stop request; its outcome may be unknown"
+msgstr "Det gick inte att skicka en begäran om att avsluta programmet; resultatet kan vara okänt"
+
+msgid "The application did not stop in time"
+msgstr "Programmet avslutades inte i tid"
 
 msgid "Too many windows are attached"
 msgstr "För många fönster är anslutna"
@@ -2377,6 +2642,24 @@ msgstr "Den sparade relätoken ändrades medan den sparades"
 msgid "The saved relay token is not usable; it has not been changed"
 msgstr "Den sparade relätoken går inte att använda; den har inte ändrats"
 
+msgid "A development replacement needs a package archive"
+msgstr "Ett paketarkiv krävs för att ersätta tillägget med en utvecklingsversion"
+
+msgid "A device did not acknowledge the bytes sent"
+msgstr "En enhet kvitterade inte mottagandet av skickade byte"
+
+msgid "A device did not confirm receiving the transfer"
+msgstr "En enhet bekräftade inte att den tog emot överföringen"
+
+msgid "A device did not confirm the bytes sent"
+msgstr "En enhet bekräftade inte antalet skickade byte"
+
+msgid "A relative desktop cannot be attached there"
+msgstr "Det går inte att placera ett angränsande skrivbord där"
+
+msgid "A required permission is missing"
+msgstr "En behörighet som krävs saknas"
+
 msgid "Action arguments are invalid"
 msgstr "Åtgärdens argument är ogiltiga"
 
@@ -2395,17 +2678,11 @@ msgstr "Ett tillägg begärde för mycket för snabbt och är pausat en kort stu
 msgid "An extension needs you to read and accept its licence and notice; open Extensions"
 msgstr "Ett tillägg kräver att du läser och godkänner dess licens och meddelande; öppna Tillägg"
 
-msgid "An external package cannot replace a bundled plugin"
-msgstr "Ett externt paket kan inte ersätta ett medföljande tillägg"
-
 msgid "Another extension already carries input between devices. Turn that one off to use this one"
 msgstr "Ett annat tillägg överför redan indata mellan enheter. Stäng av det för att använda det här"
 
 msgid "Application updates are not available here"
 msgstr "Appuppdateringar är inte tillgängliga här"
-
-msgid "Bundled plugins cannot be removed"
-msgstr "Medföljande tillägg kan inte tas bort"
 
 msgid "Choose a device for this action"
 msgstr "Välj en enhet för den här åtgärden"
@@ -2434,6 +2711,9 @@ msgstr "Kunde inte glömma vad som beviljats"
 msgid "Could not keep the picture"
 msgstr "Kunde inte behålla bilden"
 
+msgid "Could not narrow the predecessor's permissions"
+msgstr "Det gick inte att begränsa behörigheterna för tillägget som ska ersättas"
+
 msgid "Could not open selected folder or device is offline"
 msgstr "Kunde inte öppna den valda mappen, eller så är enheten offline"
 
@@ -2455,6 +2735,12 @@ msgstr "Filvalet är inte helt redovisat"
 msgid "Input arguments are invalid"
 msgstr "Indataargumenten är ogiltiga"
 
+msgid "Invalid action permission"
+msgstr "Ogiltig behörighet för åtgärden"
+
+msgid "Invalid input permission"
+msgstr "Ogiltig behörighet för inmatning"
+
 msgid "Invalid value for this setting"
 msgstr "Ogiltigt värde för den här inställningen"
 
@@ -2472,6 +2758,12 @@ msgstr "Inget tillägg hanterar den här begäran"
 
 msgid "Nothing was shown for that plugin"
 msgstr "Inget visades för det tillägget"
+
+msgid "This extension is not managed by the package store"
+msgstr "Det här tillägget hanteras inte av paketbutiken"
+
+msgid "Only one relative desktop can use the same side"
+msgstr "Bara ett angränsande skrivbord kan placeras på varje sida"
 
 msgid "Permissions could not be applied"
 msgstr "Behörigheterna kunde inte tillämpas"
@@ -2512,6 +2804,15 @@ msgstr "Den tilläggsåtgärden är inte installerad"
 msgid "That input was not understood"
 msgstr "Indatan kunde inte tolkas"
 
+msgid "Visibility is reported by a window"
+msgstr "Ett fönster rapporterar synligheten"
+
+msgid "Window observation is unavailable"
+msgstr "Fönsterobservation är inte tillgänglig"
+
+msgid "Window observation was not accepted"
+msgstr "Fönsterobservationen accepterades inte"
+
 msgid "That permission cannot be granted to this plugin"
 msgstr "Den behörigheten kan inte ges till det här tillägget"
 
@@ -2550,6 +2851,9 @@ msgstr "Tillägget är inte det som visades; titta på det igen"
 
 msgid "The plugin is sending too much, too fast"
 msgstr "Tillägget skickar för mycket för snabbt"
+
+msgid "The predecessor is no longer installed"
+msgstr "Tillägget som ska ersättas är inte längre installerat"
 
 msgid "The request could not be sent"
 msgstr "Begäran kunde inte skickas"
@@ -2596,8 +2900,41 @@ msgstr "Den här plattformen erbjuder inte den begärda funktionen"
 msgid "This setting is not per device"
 msgstr "Den här inställningen gäller inte per enhet"
 
+msgid "Turn on to allow downloads from {address}. The server sees the requested resources and this device’s network address. No files, saved credentials or cookies are sent."
+msgstr "Slå på för att tillåta nedladdningar från {address}. Servern ser de begärda resurserna och den här enhetens nätverksadress. Inga filer, sparade autentiseringsuppgifter eller cookies skickas."
+
+msgid "This setting changed. Review it in Settings before trying again."
+msgstr "Den här inställningen har ändrats. Granska den i Inställningar innan du försöker igen."
+
+msgid "This setting is not available on this platform"
+msgstr "Den här inställningen är inte tillgänglig på den här plattformen"
+
+msgid "Accept the extension agreement before enabling this setting"
+msgstr "Godkänn tilläggsavtalet innan du aktiverar den här inställningen"
+
+msgid "This extension does not import Public HTTPS"
+msgstr "Det här tillägget importerar inte Public HTTPS"
+
+msgid "Public HTTPS is unavailable"
+msgstr "Public HTTPS är inte tillgängligt"
+
+msgid "Unknown public resource setting"
+msgstr "Okänd inställning för offentlig resurs"
+
+msgid "Change this public resource in the extension's Settings"
+msgstr "Ändra den här offentliga resursen i tilläggets inställningar"
+
+msgid "Enable this public resource in the extension's settings"
+msgstr "Aktivera den här offentliga resursen i tilläggets inställningar"
+
+msgid "Download bounded public data, without cookies or credentials, from an HTTPS address you approve."
+msgstr "Laddar ner begränsad offentlig data, utan cookies eller autentiseringsuppgifter, från en HTTPS-adress som du godkänner."
+
 msgid "Too many calls"
 msgstr "För många anrop"
+
+msgid "Too many extension destinations are already guarded"
+msgstr "För många mål är redan reserverade för tillägg"
 
 msgid "Too many operations are pending"
 msgstr "För många åtgärder väntar"
@@ -2661,6 +2998,15 @@ msgstr "Den här typen av uppdatering kan inte tillämpas på den här installat
 
 msgid "Loading…"
 msgstr "Läser in…"
+
+msgid "This extension draws too much and was paused to keep Peersus responsive."
+msgstr "Det här tillägget ritar för mycket och har pausats för att Peersus ska fortsätta svara."
+
+msgid "Resume"
+msgstr "Återuppta"
+
+msgid "This window cannot manage any more extension drawings."
+msgstr "Det här fönstret kan inte hantera fler tilläggsritningar."
 
 msgid "Another device"
 msgstr "En annan enhet"
@@ -2734,6 +3080,24 @@ msgstr "Rör vid skärmen med två fingrar för att dra ner Inställningar uppif
 msgid "Two fingers open Settings"
 msgstr "Två fingrar öppnar Inställningar"
 
+msgid "Back twice to leave"
+msgstr "Tryck två gånger på Tillbaka för att avsluta"
+
+msgid "Leaving with Back takes a second press soon after the first, so that Back pressed by accident does not close Peersus."
+msgstr "För att avsluta med Tillbaka behöver du trycka en gång till strax efter första trycket. Då stängs inte Peersus om du råkar trycka på Tillbaka."
+
+msgid "Press Back again to leave"
+msgstr "Tryck på Tillbaka igen för att avsluta"
+
+msgid "Nothing to allow"
+msgstr "Inget att tillåta"
+
+msgid "{allowed} of {offered} allowed"
+msgstr "{allowed} av {offered} tillåtna"
+
+msgid "{allowed} of {offered} allowed, on {devices} devices"
+msgstr "{allowed} av {offered} tillåtna, på {devices} enheter"
+
 msgid "Identity unavailable"
 msgstr "Identiteten är inte tillgänglig"
 
@@ -2791,6 +3155,15 @@ msgstr "ONLINE"
 msgid "SLEEPING"
 msgstr "VILOLÄGE"
 
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Online"
+msgstr "Online"
+
+msgid "Sleeping"
+msgstr "Viloläge"
+
 msgid "An update is already being worked on"
 msgstr "En uppdatering pågår redan"
 
@@ -2811,6 +3184,72 @@ msgstr "Appens uppdateringsnyckel är ogiltig"
 
 msgid "The downloaded update is not the one that was published"
 msgstr "Den nedladdade uppdateringen är inte den som publicerades"
+
+msgid "The update is not the one that was published"
+msgstr "Uppdateringen stämmer inte överens med den publicerade uppdateringen"
+
+msgid "The update is in place, but its signed list could not be kept"
+msgstr "Uppdateringen är på plats, men den signerade listan kunde inte sparas"
+
+msgid "Only one of the signed list's two files is beside this program; unpack the whole download"
+msgstr "Bara en av den signerade listans två filer finns bredvid det här programmet; packa upp hela nedladdningen"
+
+msgid "A staged icon is only allowed for unsigned development installs"
+msgstr "En ikon som förberetts för installationen är bara tillåten för osignerade utvecklingsinstallationer"
+
+msgid "The desktop entry does not start peersus in the way the installer writes it"
+msgstr "Skrivbordsposten startar inte peersus på det sätt som installationsprogrammet anger"
+
+msgid "The existing desktop entry cannot be read"
+msgstr "Den befintliga skrivbordsposten kan inte läsas"
+
+msgid "The existing desktop entry is not managed by this installer; it was left unchanged"
+msgstr "Den befintliga skrivbordsposten hanteras inte av det här installationsprogrammet och lämnades oförändrad"
+
+msgid "The installed launcher did not verify"
+msgstr "Den installerade programstartaren klarade inte verifieringen"
+
+msgid "The installation folder cannot be named"
+msgstr "Det gick inte att fastställa sökvägen till installationsmappen"
+
+msgid "The installation folder's name is not text a desktop entry can hold"
+msgstr "Installationsmappens namn kan inte anges som text i en skrivbordspost"
+
+msgid "The programs written differ from the ones beside this program; the launcher was not changed"
+msgstr "De program som skrevs skiljer sig från programmen bredvid det här programmet; programstartaren ändrades inte"
+
+msgid "The signed list beside this program cannot be read"
+msgstr "Den signerade listan bredvid det här programmet kan inte läsas"
+
+msgid "The signed list could not be kept beside the programs"
+msgstr "Den signerade listan kunde inte sparas bredvid programmen"
+
+msgid "The signed list names no archive for this system"
+msgstr "Den signerade listan anger inget arkiv för det här systemet"
+
+msgid "The signed list names other programs than an installation holds"
+msgstr "Den signerade listan anger andra program än de som ingår i en installation"
+
+msgid "The staged desktop icon cannot be read"
+msgstr "Skrivbordsikonen som förberetts för installationen kan inte läsas"
+
+msgid "The staged desktop icon differs from its expected SHA-256"
+msgstr "SHA-256-kontrollsumman för skrivbordsikonen som förberetts för installationen stämmer inte överens med det förväntade värdet"
+
+msgid "The staged desktop icon has an invalid size"
+msgstr "Skrivbordsikonen som förberetts för installationen har ogiltig storlek"
+
+msgid "The staged desktop icon is missing"
+msgstr "Skrivbordsikonen som förberetts för installationen saknas"
+
+msgid "This copy of Peersus is kept current by its package; it is not installed again from inside"
+msgstr "Det här exemplaret av Peersus hålls uppdaterat via sitt paket; det installeras inte om inifrån Peersus"
+
+msgid "This is the installed copy already; to bring it up to date run `peersus update`"
+msgstr "Det här är redan det installerade exemplaret; kör `peersus update` för att uppdatera det"
+
+msgid "Where this program is cannot be found"
+msgstr "Det gick inte att hitta var det här programmet finns"
 
 msgid "The saved update state could not be read"
 msgstr "Det sparade uppdateringsläget kunde inte läsas"
@@ -2986,23 +3425,29 @@ msgstr "För många plugins är installerade"
 msgid "The extension store could not be reached"
 msgstr "Det gick inte att nå tilläggsbutiken"
 
+msgid "GitHub is limiting requests from this network for now; the store will try again later"
+msgstr "GitHub begränsar just nu förfrågningar från det här nätverket; butiken försöker igen senare"
+
 msgid "What the store sent is larger than allowed"
 msgstr "Det som butiken skickade är större än tillåtet"
 
-msgid "Download and use"
-msgstr "Ladda ner och använd"
+msgid "Desktop arrangement changed elsewhere; reload before saving"
+msgstr "Skrivbordens placering ändrades någon annanstans; läs in igen innan du sparar"
 
-msgid "Downloaded"
-msgstr "Nedladdat"
+msgid "Desktop screens overlap or lie outside the usable plane"
+msgstr "Skrivbordens skärmar överlappar eller ligger utanför det användbara planet"
 
-msgid "Not downloaded"
-msgstr "Inte nedladdat"
+msgid "Invalid desktop arrangement"
+msgstr "Ogiltig placering av skrivbord"
 
-msgid "Imported"
-msgstr "Importerat"
+msgid "Too many desktops"
+msgstr "För många skrivbord"
 
-msgid "{first} · {second}"
-msgstr "{first} · {second}"
+msgid "Unknown desktop"
+msgstr "Okänt skrivbord"
+
+msgid "How this device is doing, one part at a time, each behind its own permission: processor, graphics, memory, storage, network and battery, as the operating system publishes them."
+msgstr "Hur den här enheten mår, en del i taget, var och en bakom sin egen behörighet: processor, grafik, minne, lagring, nätverk och batteri, så som operativsystemet publicerar dem."
 
 msgid "A file name of the package is not usable"
 msgstr "Ett filnamn i paketet går inte att använda"
@@ -3100,60 +3545,6 @@ msgstr "Ett tillägg stannade innan det slutförde åtgärden"
 msgid "The plugin stopped before it finished. Retry when it runs again."
 msgstr "Tillägget stannade innan det blev klart. Försök igen när det körs igen."
 
-msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
-msgstr "Se den här enhetens processor: dess namn, hur många kärnor den har, hur snabbt den går, hur upptagen och hur varm den är."
-
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "Se den här enhetens grafik: vem som tillverkat den, hur snabbt den går, hur mycket av dess minne som används, hur upptagen och hur varm den är."
-
-msgid "See how much memory this device has and how much of it is free."
-msgstr "Se hur mycket minne den här enheten har och hur mycket som är ledigt."
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "Se hur stort lagringsutrymmet är för mappen dit mottagna filer går, hur mycket av det som är ledigt och vilket namn systemet ger dess disk. Det ser inga filer eller mappnamn."
-
-msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
-msgstr "Se hur många byte den här enhetens nätverk tagit emot och skickat sedan start. Den ser inga nätverk, adresser eller innehåll."
-
-msgid "See this device's battery: its charge and status, whether it is plugged in, and its estimated time remaining."
-msgstr "Se batteriinformation för den här enheten: laddningsnivå, status, om enheten är ansluten till ström och beräknad återstående drifttid."
-
-msgid "See this computer's screens and how your paired desktops are arranged around them."
-msgstr "Se den här datorns skärmar och hur dina parkopplade datorer är placerade runt dem."
-
-msgid "See which other extensions are installed here and whether each is running. It cannot read their data or permissions."
-msgstr "Se vilka andra tillägg som är installerade här och om vart och ett körs. Den kan inte läsa deras data eller behörigheter."
-
-msgid "See which operating system and processor architecture this device has."
-msgstr "Se vilket operativsystem och vilken processorarkitektur den här enheten har."
-
-msgid "See the language you use the application in, to show its own words in it."
-msgstr "Se språket du använder appen på, för att visa sina egna texter på det."
-
-msgid "See this paired device: its name, and whether it is online or asleep. It cannot see the device's key or send it anything."
-msgstr "Se den här parkopplade enheten: dess namn och om den är online eller i viloläge. Det kan inte se enhetens nyckel eller skicka något till den."
-
-msgid "AI translated"
-msgstr "AI-översatt"
-
-msgid "Desktop arrangement changed elsewhere; reload before saving"
-msgstr "Skrivbordens placering ändrades någon annanstans; läs in igen innan du sparar"
-
-msgid "Desktop screens overlap or lie outside the usable plane"
-msgstr "Skrivbordens skärmar överlappar eller ligger utanför det användbara planet"
-
-msgid "Invalid desktop arrangement"
-msgstr "Ogiltig placering av skrivbord"
-
-msgid "Too many desktops"
-msgstr "För många skrivbord"
-
-msgid "Unknown desktop"
-msgstr "Okänt skrivbord"
-
-msgid "How this device is doing, one part at a time, each behind its own permission: processor, graphics, memory, storage, network and battery, as the operating system publishes them."
-msgstr "Hur den här enheten mår, en del i taget, var och en bakom sin egen behörighet: processor, grafik, minne, lagring, nätverk och batteri, så som operativsystemet publicerar dem."
-
 msgid "EXTENSIONS"
 msgstr "TILLÄGG"
 
@@ -3162,6 +3553,24 @@ msgstr "Tilläggssidor på en plats"
 
 msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
 msgstr "Sidorna som tillägg lägger till delar en plats i navigeringen, Tillägg, som växlar mellan dem. Av: varje sida har en egen plats."
+
+msgid "Choose a device"
+msgstr "Välj en enhet"
+
+msgid "No device is paired"
+msgstr "Ingen enhet är parkopplad"
+
+msgid "NOT ALLOWED"
+msgstr "INTE TILLÅTET"
+
+msgid "NOT READY THERE"
+msgstr "INTE REDO DÄR"
+
+msgid "NO STATUS"
+msgstr "INGEN STATUS"
+
+msgid "STATUS NOT ALLOWED"
+msgstr "STATUS INTE TILLÅTEN"
 
 msgid "Another extension dialog is already open"
 msgstr "En annan tilläggsdialog är redan öppen"
@@ -3213,6 +3622,9 @@ msgstr "Den aviseringen har ingen sådan knapp"
 
 msgid "That notification is no longer shown"
 msgstr "Den aviseringen visas inte längre"
+
+msgid "That notification opens nothing"
+msgstr "Den aviseringen öppnar inget"
 
 msgid "That page is being used too fast"
 msgstr "Den sidan används för snabbt"
@@ -3270,153 +3682,6 @@ msgstr "Dölj detaljer"
 
 msgid "Read the licence and notice"
 msgstr "Läs licensen och meddelandet"
-
-msgid "Cannot read system identity; existing credentials were not changed"
-msgstr "Kan inte läsa systemets identitet. Befintliga inloggningsuppgifter har inte ändrats"
-
-msgid "Cannot read the system keyring; nothing was changed"
-msgstr "Kan inte läsa systemets nyckelring. Inget har ändrats"
-
-msgid "Cannot remember the choice; nothing was changed"
-msgstr "Kan inte komma ihåg valet. Inget har ändrats"
-
-msgid "Cannot save identity in system credential store"
-msgstr "Kan inte spara identiteten i systemets lagring för inloggningsuppgifter"
-
-msgid "Cannot verify existing pairings; identity was not replaced"
-msgstr "Kan inte verifiera befintliga parkopplingar. Identiteten har inte ersatts"
-
-msgid "Cannot verify saved identity; retry reading on next startup"
-msgstr "Kan inte verifiera den sparade identiteten. Läsningen görs om vid nästa start"
-
-msgid "Give at least the first four characters of the record, as `identity-list` shows it"
-msgstr "Ange minst de fyra första tecknen i posten, så som `identity-list` visar den"
-
-msgid "Stored identity changed during creation; startup refused"
-msgstr "Den sparade identiteten ändrades medan den skapades. Starten nekades"
-
-msgid "Stored identity is invalid; it has not been replaced. Run `peersus identity-reset --yes` to start with a new identity"
-msgstr "Den sparade identiteten är ogiltig. Den har inte ersatts. Kör `peersus identity-reset --yes` för att börja med en ny identitet"
-
-msgid "System keyring access was denied or cancelled; existing identity and pairings were not changed"
-msgstr "Åtkomst till systemets nyckelring nekades eller avbröts. Befintlig identitet och parkopplingar har inte ändrats"
-
-msgid "System keyring contains multiple matching identity records and none could be read; no identity was selected or changed. Run `peersus identity-list`, then `peersus identity-use <record>` to choose one, or `peersus identity-reset --yes` to start with a new identity"
-msgstr "Systemets nyckelring innehåller flera matchande identitetsposter och ingen kunde läsas. Ingen identitet har valts eller ändrats. Kör `peersus identity-list` och sedan `peersus identity-use <record>` för att välja en, eller `peersus identity-reset --yes` för att börja med en ny identitet"
-
-msgid "That is not the start of exactly one record; nothing was changed"
-msgstr "Det är inte början på exakt en post. Inget har ändrats"
-
-msgid "The identity for existing pairings is unavailable; it was not replaced. If it is gone for good, run `peersus identity-reset --yes` to start with a new identity"
-msgstr "Identiteten för befintliga parkopplingar är inte tillgänglig. Den har inte ersatts. Om den är borta för gott, kör `peersus identity-reset --yes` för att börja med en ny identitet"
-
-msgid "The identity was deleted but the pairings could not be put aside"
-msgstr "Identiteten raderades, men parkopplingarna kunde inte läggas åt sidan"
-
-msgid "The keyring refused to delete the identity records"
-msgstr "Nyckelringen vägrade radera identitetsposterna"
-
-msgid "Cannot start the interface's executor"
-msgstr "Kan inte starta gränssnittets exekverare"
-
-msgid "The application is not running"
-msgstr "Programmet körs inte"
-
-msgid "The application's directory cannot be found"
-msgstr "Programmets mapp hittades inte"
-
-msgid "Offline"
-msgstr "Offline"
-
-msgid "Online"
-msgstr "Online"
-
-msgid "Sleeping"
-msgstr "Viloläge"
-
-msgid "Choose a device"
-msgstr "Välj en enhet"
-
-msgid "No device is paired"
-msgstr "Ingen enhet är parkopplad"
-
-msgid "NOT ALLOWED"
-msgstr "INTE TILLÅTET"
-
-msgid "NOT READY THERE"
-msgstr "INTE REDO DÄR"
-
-msgid "NO STATUS"
-msgstr "INGEN STATUS"
-
-msgid "STATUS NOT ALLOWED"
-msgstr "STATUS INTE TILLÅTEN"
-
-msgid "Know where this device is now, as its system finds it. To find it the system may ask an online service of its own with the wireless networks it sees nearby; the extension receives only the position."
-msgstr "Får veta var den här enheten befinner sig just nu, enligt systemets positionering. För att hitta den kan systemet fråga en egen onlinetjänst om de trådlösa nätverk som syns i närheten; tillägget får bara positionen."
-
-msgid "Where this device is now, as its system finds it, behind its own permission."
-msgstr "Var den här enheten befinner sig just nu, enligt systemets positionering, under sin egen behörighet."
-
-msgid "Finishing…"
-msgstr "Slutför…"
-
-msgid "PRIVACY"
-msgstr "INTEGRITET"
-
-msgid "Private mode"
-msgstr "Privat läge"
-
-msgid "Off: your paired devices see this device online, with its name, picture and statuses. On: this device stays connected and sees them, but tells them nothing about itself, so they show it as offline, and extensions send nothing on their own. Sending a file to a device, or choosing a device in an extension, shows this device to that one device until a short while after you are done."
-msgstr "Av: dina parkopplade enheter ser den här enheten som online, med namn, bild och statusar. På: den här enheten förblir ansluten och ser dem, men berättar inget om sig själv, så de visar den som offline, och tillägg skickar inget på egen hand. Om du skickar en fil till en enhet eller väljer en enhet i ett tillägg visas den här enheten för just den enheten tills en kort stund efter att du är klar."
-
-msgid "Private mode is on: nothing is sent to that device until you start something for it"
-msgstr "Privat läge är på: inget skickas till den enheten förrän du startar något för den"
-
-msgid "Updating keeps what you allowed that the new version still asks for. Anything new it asks for stays off until you allow it."
-msgstr "Vid uppdatering behålls det du har tillåtit som den nya versionen fortfarande begär. Allt nytt den begär förblir avstängt tills du tillåter det."
-
-msgid "Its manifest must explicitly declare `execution`"
-msgstr "Dess manifest måste uttryckligen deklarera `execution`"
-
-msgid "Turn on to allow downloads from {address}. The server sees the requested resources and this device’s network address. No files, saved credentials or cookies are sent."
-msgstr "Slå på för att tillåta nedladdningar från {address}. Servern ser de begärda resurserna och den här enhetens nätverksadress. Inga filer, sparade autentiseringsuppgifter eller cookies skickas."
-
-msgid "This setting changed. Review it in Settings before trying again."
-msgstr "Den här inställningen har ändrats. Granska den i Inställningar innan du försöker igen."
-
-msgid "This setting is not available on this platform"
-msgstr "Den här inställningen är inte tillgänglig på den här plattformen"
-
-msgid "Accept the extension agreement before enabling this setting"
-msgstr "Godkänn tilläggsavtalet innan du aktiverar den här inställningen"
-
-msgid "This extension does not import Public HTTPS"
-msgstr "Det här tillägget importerar inte Public HTTPS"
-
-msgid "Public HTTPS is unavailable"
-msgstr "Public HTTPS är inte tillgängligt"
-
-msgid "Unknown public resource setting"
-msgstr "Okänd inställning för offentlig resurs"
-
-msgid "Change this public resource in the extension's Settings"
-msgstr "Ändra den här offentliga resursen i tilläggets inställningar"
-
-msgid "Enable this public resource in the extension's settings"
-msgstr "Aktivera den här offentliga resursen i tilläggets inställningar"
-
-msgid "Download bounded public data, without cookies or credentials, from an HTTPS address you approve."
-msgstr "Laddar ner begränsad offentlig data, utan cookies eller autentiseringsuppgifter, från en HTTPS-adress som du godkänner."
-
-msgid "This extension draws too much and was paused to keep Peersus responsive."
-msgstr "Det här tillägget ritar för mycket och har pausats för att Peersus ska fortsätta svara."
-
-msgid "Resume"
-msgstr "Återuppta"
-
-msgid "This window cannot manage any more extension drawings."
-msgstr "Det här fönstret kan inte hantera fler tilläggsritningar."
 
 msgid "Enable the extension before restarting it"
 msgstr "Aktivera tillägget innan du startar om det"
@@ -3538,9 +3803,6 @@ msgstr "Det gick inte att nå Windows tjänsthanterare."
 msgid "The windows, layout and components of this application. Local core/component manifest patches replace the unmaintained paste macro with pastey; upstream MIT attribution is retained."
 msgstr "Programmets fönster, layout och komponenter. Lokala manifestpatchar för core/komponenter ersätter det ounderhållna paste-makrot med pastey; uppströms MIT-attribution behålls."
 
-msgid "The clipboard interface the text fields copy and paste through. On Android the application supplies its own provider over the system clipboard, because this library's own does nothing there."
-msgstr "Urklippsgränssnittet som textfälten kopierar och klistrar in genom. På Android tillhandahåller programmet en egen leverantör ovanpå systemets urklipp, eftersom bibliotekets egen inte gör något där."
-
 msgid "Enumerates actual Windows monitors for paired desktop layouts and pointer pass-through."
 msgstr "Räknar upp faktiska Windows-skärmar för parkopplade skrivbordslayouter och vidarebefordran av pekaren."
 
@@ -3559,8 +3821,8 @@ msgstr "Tillgänglighetsträd och integration med Linux-plattformen. Lokala Unix
 msgid "Validates accessibility wire signatures against their XML definitions. Local library and macro ports retain these checks with the maintained zbus and introspection XML APIs."
 msgstr "Validerar tillgänglighetssignaturer för överföring mot deras XML-definitioner. Lokala bibliotek- och makroportar behåller dessa kontroller med de underhållna zbus- och introspektions-XML-API:erna."
 
-msgid "Wayland window decorations. The local 0.10.1 compatibility patch backports the maintained skrifa title renderer; upstream attribution and licenses are retained."
-msgstr "Fönsterdekorationer för Wayland. Den lokala kompatibilitetspatchen 0.10.1 bakåtporterar den underhållna titelrenderaren skrifa; uppströms attribution och licenser behålls."
+msgid "Wayland window decorations. Winit selects the published skrifa title renderer."
+msgstr "Fönsterdekorationer i Wayland. Winit väljer den publicerade skrifa-renderaren för fönstertitlar."
 
 msgid "Parses and draws Wayland title fonts instead of the unmaintained ttf-parser chain."
 msgstr "Tolkar och ritar Wayland-titeltypsnitt i stället för den ounderhållna ttf-parser-kedjan."
@@ -3600,6 +3862,18 @@ msgstr "Spelar upp tillåten pekar- och tangentbordsinmatning via Windows-plattf
 
 msgid "Contains supervised extension processes in Windows job objects so their children stop with them."
 msgstr "Innesluter övervakade tilläggsprocesser i Windows-jobbobjekt så att deras underprocesser stoppas tillsammans med dem."
+
+msgid "Plays the sound an extension hands over, as finished samples, on the device's output."
+msgstr "Spelar upp ljud som ett tillägg lämnar över som färdiga ljudprover, via enhetens ljudutgång."
+
+msgid "Decodes a sound inside the extension's own helper process, never in the application."
+msgstr "Avkodar ljud i tilläggets egen hjälpprocess, aldrig i appen."
+
+msgid "Measures frequency bands for the live microphone meter."
+msgstr "Mäter frekvensband för mikrofonens nivåmätare i realtid."
+
+msgid "Tells an extension, with your permission, the date and time on this device in its own time zone."
+msgstr "Meddelar ett tillägg datum och tid på den här enheten i enhetens egen tidszon, om du ger din tillåtelse."
 
 msgid "Reads this device's identity from the Linux system keyring for the session service, without ever asking to unlock it."
 msgstr "Läser den här enhetens identitet från Linux-systemets nyckelring åt sessionstjänsten, utan att någonsin be om att låsa upp den."
@@ -3775,78 +4049,6 @@ msgstr "Den aktiva renderaren har ändrats. Kör testet igen för en aktuell ref
 msgid "Test frame did not match the scene"
 msgstr "Testbildrutan stämde inte med scenen"
 
-msgid "The action finished, but its result could not be shown. Check what happened before repeating it."
-msgstr "Åtgärden slutfördes, men resultatet kunde inte visas. Kontrollera vad som hände innan du upprepar åtgärden."
-
-msgid "The destination's limit was reached. Try again later."
-msgstr "Gränsen för målet har nåtts. Försök igen senare."
-
-msgid "What was sent is larger than the destination accepts."
-msgstr "De skickade uppgifterna är större än vad målet tillåter."
-
-msgid "The request was refused"
-msgstr "Begäran avvisades"
-
-msgid "The saved credential was not accepted. Save a valid one."
-msgstr "De sparade inloggningsuppgifterna accepterades inte. Spara giltiga inloggningsuppgifter."
-
-msgid "Window bar position"
-msgstr "Fönsterfältets placering"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Välj var fönsterknapparna och huvudnavigeringen ska visas."
-
-msgid "Application data directory unavailable"
-msgstr "Mappen med programdata är inte tillgänglig"
-
-msgid "Cannot acquire private application directory"
-msgstr "Det går inte att komma åt programmets privata mapp"
-
-msgid "Could not connect to the running application"
-msgstr "Det gick inte att ansluta till programmet som körs"
-
-msgid "Could not send a stop request; its outcome may be unknown"
-msgstr "Det gick inte att skicka en begäran om att avsluta programmet; resultatet kan vara okänt"
-
-msgid "The application did not stop in time"
-msgstr "Programmet avslutades inte i tid"
-
-msgid "A development replacement needs a package archive"
-msgstr "Ett paketarkiv krävs för att ersätta tillägget med en utvecklingsversion"
-
-msgid "A device did not acknowledge the bytes sent"
-msgstr "En enhet kvitterade inte mottagandet av skickade byte"
-
-msgid "A device did not confirm receiving the transfer"
-msgstr "En enhet bekräftade inte att den tog emot överföringen"
-
-msgid "A device did not confirm the bytes sent"
-msgstr "En enhet bekräftade inte antalet skickade byte"
-
-msgid "A relative desktop cannot be attached there"
-msgstr "Det går inte att placera ett angränsande skrivbord där"
-
-msgid "A required permission is missing"
-msgstr "En behörighet som krävs saknas"
-
-msgid "Could not narrow the predecessor's permissions"
-msgstr "Det gick inte att begränsa behörigheterna för tillägget som ska ersättas"
-
-msgid "Invalid action permission"
-msgstr "Ogiltig behörighet för åtgärden"
-
-msgid "Invalid input permission"
-msgstr "Ogiltig behörighet för inmatning"
-
-msgid "Only one relative desktop can use the same side"
-msgstr "Bara ett angränsande skrivbord kan placeras på varje sida"
-
-msgid "The predecessor is no longer installed"
-msgstr "Tillägget som ska ersättas är inte längre installerat"
-
-msgid "Too many extension destinations are already guarded"
-msgstr "För många mål är redan reserverade för tillägg"
-
 msgid "Not ready."
 msgstr "Inte redo."
 
@@ -3879,3 +4081,135 @@ msgstr "För många fjärrstyrningssessioner väntar på att avslutas"
 
 msgid "Too many extension transfers are waiting"
 msgstr "För många överföringar från tillägg väntar"
+
+msgid "Could not create a new file at the selected destination"
+msgstr "Det gick inte att skapa en ny fil på den valda platsen"
+
+msgid "Could not open the selected destination"
+msgstr "Det gick inte att öppna den valda platsen"
+
+msgid "Saving was cancelled"
+msgstr "Sparandet avbröts"
+
+msgid "The file picker is busy"
+msgstr "Filväljaren används redan"
+
+msgid "Saving extension files is not supported here"
+msgstr "Det går inte att spara tilläggsfiler här"
+
+msgid "Private data could not be removed and the package could not be restored"
+msgstr "Privata data kunde inte tas bort och paketet kunde inte återställas"
+
+msgid "The extension's private data could not be removed"
+msgstr "Tilläggets privata data kunde inte tas bort"
+
+msgid "The extension's private data could not be kept"
+msgstr "Tilläggets privata data kunde inte bevaras"
+
+msgid "Invalid file kind"
+msgstr "Ogiltig filtyp"
+
+msgid "Could not retire the device reference"
+msgstr "Det gick inte att ogiltigförklara enhetsreferensen"
+
+msgid "Local diagnostics"
+msgstr "Lokal diagnostik"
+
+msgid "Session timeline"
+msgstr "Sessionens tidslinje"
+
+msgid "Copy diagnostic summary"
+msgstr "Kopiera diagnostiksammanfattningen"
+
+msgid "The timeline contains application event types and elapsed times only. It does not include extension messages, process names, paths or credentials. Nothing is sent automatically."
+msgstr "Tidslinjen visar bara typer av apphändelser och hur lång tid som har gått. Den innehåller inte meddelanden från tillägg, processnamn, sökvägar eller inloggningsuppgifter. Inget skickas automatiskt."
+
+msgid "The summary lists the version, the renderer, how capture stands, the reports and the timeline."
+msgstr "Sammanfattningen visar versionen, renderaren, status för kraschregistreringen, rapporterna och tidslinjen."
+
+msgid "Peersus {version}"
+msgstr "Peersus {version}"
+
+msgid "Channel: {channel}"
+msgstr "Kanal: {channel}"
+
+msgid "Platform: {platform}"
+msgstr "Plattform: {platform}"
+
+msgid "Renderer: {renderer}"
+msgstr "Renderare: {renderer}"
+
+msgid "Peersus core: {state}"
+msgstr "Peersus kärna: {state}"
+
+msgid "This window: {state}"
+msgstr "Det här fönstret: {state}"
+
+msgid "Extensions: {running} running of {installed}"
+msgstr "Tillägg: {running} av {installed} körs"
+
+msgid "Slowest extension start: {ms} ms"
+msgstr "Längsta starttid för tillägg: {ms} ms"
+
+msgid "Crash reports: {count}"
+msgstr "Kraschrapporter: {count}"
+
+msgid "{ms} ms · {event}"
+msgstr "{ms} ms · {event}"
+
+msgid "Started in {ms} ms"
+msgstr "Startade på {ms} ms"
+
+msgid "Session started"
+msgstr "Sessionen startades"
+
+msgid "A window opened"
+msgstr "Ett fönster öppnades"
+
+msgid "Preferences saved"
+msgstr "Inställningarna sparades"
+
+msgid "Preferences could not be saved"
+msgstr "Inställningarna kunde inte sparas"
+
+msgid "The language was changed"
+msgstr "Språket ändrades"
+
+msgid "An invitation was created"
+msgstr "En inbjudan skapades"
+
+msgid "An extension started"
+msgstr "Ett tillägg startade"
+
+msgid "An extension connected"
+msgstr "Ett tillägg anslöt"
+
+msgid "An extension stopped"
+msgstr "Ett tillägg stoppades"
+
+msgid "An extension failed"
+msgstr "Ett tillägg fick ett fel"
+
+msgid "Crash capture was switched on"
+msgstr "Kraschregistreringen slogs på"
+
+msgid "Crash capture was switched off"
+msgstr "Kraschregistreringen slogs av"
+
+msgid "Crash reports were deleted"
+msgstr "Kraschrapporterna togs bort"
+
+msgid "Interface and text size"
+msgstr "Gränssnittets och textens storlek"
+
+msgid "Icons and spacing grow together; text has its own size below. Ctrl and + or − changes it for this window only."
+msgstr "Ikoner och avstånd växer tillsammans; texten har en egen storlek nedan. Ctrl och + eller − ändrar storleken bara för det här fönstret."
+
+msgid "Size text separately"
+msgstr "Ställ in textstorleken separat"
+
+msgid "Text gets its own size; the rest of the interface keeps the size above."
+msgstr "Texten får en egen storlek; resten av gränssnittet behåller storleken ovan."
+
+msgid "Text size"
+msgstr "Textstorlek"
