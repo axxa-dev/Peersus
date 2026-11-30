@@ -4207,3 +4207,96 @@ msgstr "文字使用单独设置的大小；界面的其余部分保持上方设
 
 msgid "Text size"
 msgstr "文字大小"
+
+msgid "Paste from clipboard"
+msgstr "从剪贴板粘贴"
+
+msgid "Text"
+msgstr "文本"
+
+msgid "Text from {name}"
+msgstr "来自 {name} 的文本"
+
+msgid "Text from another device"
+msgstr "来自其他设备的文本"
+
+msgid "{name} wants to send you text"
+msgstr "{name} 想向你发送文本"
+
+msgid "A device wants to send you text"
+msgstr "有设备想向你发送文本"
+
+msgid "View items"
+msgstr "查看项目"
+
+msgid "There is no text to send."
+msgstr "没有可发送的文本。"
+
+msgid "The staged text changed. Try again."
+msgstr "准备发送的文本已更改。请重试。"
+
+msgid "Too many selections"
+msgstr "选择的项目过多"
+
+msgid "Text is too large to send."
+msgstr "文本过大，无法发送。"
+
+msgid "Could not read the shared text."
+msgstr "无法读取共享的文本。"
+
+msgid "Could not read the clipboard"
+msgstr "无法读取剪贴板"
+
+msgid "Could not write to the clipboard"
+msgstr "无法写入剪贴板"
+
+msgid "Could not open the link."
+msgstr "无法打开链接。"
+
+msgid "Could not close the received text."
+msgstr "无法关闭收到的文本。"
+
+msgid "Text copied."
+msgstr "文本已复制。"
+
+msgid "{refused} selected items could not be offered."
+msgstr "有 {refused} 个所选项目无法发送。"
+
+msgid "{count} items are waiting in all"
+msgstr "共有 {count} 个项目正在等待"
+
+msgid "Waiting for the other device to accept."
+msgstr "正在等待对方设备接受。"
+
+msgid "Sending selected items."
+msgstr "正在发送所选项目。"
+
+msgid "The transfer is complete."
+msgstr "传输已完成。"
+
+msgid "Some items were refused, cancelled or failed."
+msgstr "部分项目被拒绝、取消或传输失败。"
+
+msgid "Incoming transfers"
+msgstr "传入传输"
+
+msgid "Transfers received"
+msgstr "已接收的传输"
+
+msgid "received text is not valid UTF-8"
+msgstr "收到的文本不是有效的 UTF-8"
+
+msgid "invalid transfer offer"
+msgstr "无效的传输请求"
+
+msgid "transfer was interrupted or timed out"
+msgstr "传输中断或超时"
+
+msgid "transfer checksum did not match; nothing was published"
+msgstr "传输校验和不匹配；未发布任何内容"
+
+msgid "Transfer was refused or cancelled"
+msgstr "传输被拒绝或取消"
+
+msgid "Transfer connection failed"
+msgstr "传输连接失败"

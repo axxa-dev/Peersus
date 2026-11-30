@@ -4213,3 +4213,96 @@ msgstr "Texten får en egen storlek; resten av gränssnittet behåller storleken
 
 msgid "Text size"
 msgstr "Textstorlek"
+
+msgid "Paste from clipboard"
+msgstr "Klistra in från urklipp"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Text from {name}"
+msgstr "Text från {name}"
+
+msgid "Text from another device"
+msgstr "Text från en annan enhet"
+
+msgid "{name} wants to send you text"
+msgstr "{name} vill skicka text till dig"
+
+msgid "A device wants to send you text"
+msgstr "En enhet vill skicka text till dig"
+
+msgid "View items"
+msgstr "Visa objekt"
+
+msgid "There is no text to send."
+msgstr "Det finns ingen text att skicka."
+
+msgid "The staged text changed. Try again."
+msgstr "Texten som förbereddes för att skickas har ändrats. Försök igen."
+
+msgid "Too many selections"
+msgstr "För många valda objekt"
+
+msgid "Text is too large to send."
+msgstr "Texten är för stor för att skickas."
+
+msgid "Could not read the shared text."
+msgstr "Det gick inte att läsa den delade texten."
+
+msgid "Could not read the clipboard"
+msgstr "Det gick inte att läsa från urklipp"
+
+msgid "Could not write to the clipboard"
+msgstr "Det gick inte att skriva till urklipp"
+
+msgid "Could not open the link."
+msgstr "Det gick inte att öppna länken."
+
+msgid "Could not close the received text."
+msgstr "Det gick inte att stänga den mottagna texten."
+
+msgid "Text copied."
+msgstr "Texten kopierades."
+
+msgid "{refused} selected items could not be offered."
+msgstr "Valda objekt som inte kunde erbjudas: {refused}."
+
+msgid "{count} items are waiting in all"
+msgstr "Totalt väntar {count} objekt"
+
+msgid "Waiting for the other device to accept."
+msgstr "Väntar på att den andra enheten ska godkänna."
+
+msgid "Sending selected items."
+msgstr "Skickar valda objekt."
+
+msgid "The transfer is complete."
+msgstr "Överföringen är klar."
+
+msgid "Some items were refused, cancelled or failed."
+msgstr "Vissa objekt avvisades, avbröts eller gick inte att överföra."
+
+msgid "Incoming transfers"
+msgstr "Inkommande överföringar"
+
+msgid "Transfers received"
+msgstr "Mottagna överföringar"
+
+msgid "received text is not valid UTF-8"
+msgstr "mottagen text är inte giltig UTF-8"
+
+msgid "invalid transfer offer"
+msgstr "ogiltigt överföringserbjudande"
+
+msgid "transfer was interrupted or timed out"
+msgstr "överföringen avbröts eller tidsgränsen överskreds"
+
+msgid "transfer checksum did not match; nothing was published"
+msgstr "överföringens kontrollsumma stämde inte; inget publicerades"
+
+msgid "Transfer was refused or cancelled"
+msgstr "Överföringen avvisades eller avbröts"
+
+msgid "Transfer connection failed"
+msgstr "Anslutningen för överföringen misslyckades"

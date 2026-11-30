@@ -4213,3 +4213,96 @@ msgstr "O texto tem o seu próprio tamanho; o resto da interface mantém o taman
 
 msgid "Text size"
 msgstr "Tamanho do texto"
+
+msgid "Paste from clipboard"
+msgstr "Colar a partir da área de transferência"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Text from {name}"
+msgstr "Texto de {name}"
+
+msgid "Text from another device"
+msgstr "Texto de outro dispositivo"
+
+msgid "{name} wants to send you text"
+msgstr "{name} quer enviar-te texto"
+
+msgid "A device wants to send you text"
+msgstr "Um dispositivo quer enviar-te texto"
+
+msgid "View items"
+msgstr "Ver itens"
+
+msgid "There is no text to send."
+msgstr "Não há texto para enviar."
+
+msgid "The staged text changed. Try again."
+msgstr "O texto preparado para envio mudou. Tenta novamente."
+
+msgid "Too many selections"
+msgstr "Demasiados itens selecionados"
+
+msgid "Text is too large to send."
+msgstr "O texto é demasiado grande para ser enviado."
+
+msgid "Could not read the shared text."
+msgstr "Não foi possível ler o texto partilhado."
+
+msgid "Could not read the clipboard"
+msgstr "Não foi possível ler a área de transferência"
+
+msgid "Could not write to the clipboard"
+msgstr "Não foi possível escrever na área de transferência"
+
+msgid "Could not open the link."
+msgstr "Não foi possível abrir o link."
+
+msgid "Could not close the received text."
+msgstr "Não foi possível fechar o texto recebido."
+
+msgid "Text copied."
+msgstr "Texto copiado."
+
+msgid "{refused} selected items could not be offered."
+msgstr "Itens selecionados que não foi possível disponibilizar: {refused}."
+
+msgid "{count} items are waiting in all"
+msgstr "Total de itens em espera: {count}"
+
+msgid "Waiting for the other device to accept."
+msgstr "A aguardar que o outro dispositivo aceite."
+
+msgid "Sending selected items."
+msgstr "A enviar os itens selecionados."
+
+msgid "The transfer is complete."
+msgstr "A transferência foi concluída."
+
+msgid "Some items were refused, cancelled or failed."
+msgstr "Alguns itens foram recusados, cancelados ou não puderam ser transferidos."
+
+msgid "Incoming transfers"
+msgstr "Transferências a receber"
+
+msgid "Transfers received"
+msgstr "Transferências recebidas"
+
+msgid "received text is not valid UTF-8"
+msgstr "o texto recebido não está em UTF-8 válido"
+
+msgid "invalid transfer offer"
+msgstr "pedido de transferência inválido"
+
+msgid "transfer was interrupted or timed out"
+msgstr "a transferência foi interrompida ou o tempo limite expirou"
+
+msgid "transfer checksum did not match; nothing was published"
+msgstr "a soma de verificação da transferência não coincidiu; não foi publicado nada"
+
+msgid "Transfer was refused or cancelled"
+msgstr "A transferência foi recusada ou cancelada"
+
+msgid "Transfer connection failed"
+msgstr "Falha na conexão da transferência"

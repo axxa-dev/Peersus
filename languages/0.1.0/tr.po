@@ -4207,3 +4207,96 @@ msgstr "Metin için ayrı bir boyut kullanılır; arayüzün geri kalanı yukar�
 
 msgid "Text size"
 msgstr "Metin boyutu"
+
+msgid "Paste from clipboard"
+msgstr "Panodan yapıştır"
+
+msgid "Text"
+msgstr "Metin"
+
+msgid "Text from {name}"
+msgstr "{name} adlı cihazdan metin"
+
+msgid "Text from another device"
+msgstr "Başka bir cihazdan metin"
+
+msgid "{name} wants to send you text"
+msgstr "{name} sana metin göndermek istiyor"
+
+msgid "A device wants to send you text"
+msgstr "Bir cihaz sana metin göndermek istiyor"
+
+msgid "View items"
+msgstr "Öğeleri görüntüle"
+
+msgid "There is no text to send."
+msgstr "Gönderilecek metin yok."
+
+msgid "The staged text changed. Try again."
+msgstr "Gönderime hazırlanan metin değişti. Tekrar dene."
+
+msgid "Too many selections"
+msgstr "Çok fazla öğe seçildi"
+
+msgid "Text is too large to send."
+msgstr "Metin gönderilemeyecek kadar büyük."
+
+msgid "Could not read the shared text."
+msgstr "Paylaşılan metin okunamadı."
+
+msgid "Could not read the clipboard"
+msgstr "Pano okunamadı"
+
+msgid "Could not write to the clipboard"
+msgstr "Panoya yazılamadı"
+
+msgid "Could not open the link."
+msgstr "Bağlantı açılamadı."
+
+msgid "Could not close the received text."
+msgstr "Alınan metin kapatılamadı."
+
+msgid "Text copied."
+msgstr "Metin kopyalandı."
+
+msgid "{refused} selected items could not be offered."
+msgstr "Sunulamayan seçili öğe sayısı: {refused}."
+
+msgid "{count} items are waiting in all"
+msgstr "Toplam {count} öğe bekliyor"
+
+msgid "Waiting for the other device to accept."
+msgstr "Diğer cihazın kabul etmesi bekleniyor."
+
+msgid "Sending selected items."
+msgstr "Seçilen öğeler gönderiliyor."
+
+msgid "The transfer is complete."
+msgstr "Aktarım tamamlandı."
+
+msgid "Some items were refused, cancelled or failed."
+msgstr "Bazı öğeler reddedildi, iptal edildi veya aktarılamadı."
+
+msgid "Incoming transfers"
+msgstr "Gelen aktarımlar"
+
+msgid "Transfers received"
+msgstr "Alınan aktarımlar"
+
+msgid "received text is not valid UTF-8"
+msgstr "alınan metin geçerli UTF-8 değil"
+
+msgid "invalid transfer offer"
+msgstr "geçersiz aktarım teklifi"
+
+msgid "transfer was interrupted or timed out"
+msgstr "aktarım kesintiye uğradı veya zaman aşımına uğradı"
+
+msgid "transfer checksum did not match; nothing was published"
+msgstr "aktarım sağlama toplamı eşleşmedi; hiçbir şey yayımlanmadı"
+
+msgid "Transfer was refused or cancelled"
+msgstr "Aktarım reddedildi veya iptal edildi"
+
+msgid "Transfer connection failed"
+msgstr "Aktarım bağlantısı kurulamadı"

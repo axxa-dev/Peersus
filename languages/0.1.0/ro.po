@@ -4218,3 +4218,96 @@ msgstr "Textul are propria dimensiune; restul interfeței păstrează dimensiune
 
 msgid "Text size"
 msgstr "Dimensiunea textului"
+
+msgid "Paste from clipboard"
+msgstr "Lipește din clipboard"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Text from {name}"
+msgstr "Text de la {name}"
+
+msgid "Text from another device"
+msgstr "Text de la alt dispozitiv"
+
+msgid "{name} wants to send you text"
+msgstr "{name} vrea să îți trimită text"
+
+msgid "A device wants to send you text"
+msgstr "Un dispozitiv vrea să îți trimită text"
+
+msgid "View items"
+msgstr "Vezi elementele"
+
+msgid "There is no text to send."
+msgstr "Nu există text de trimis."
+
+msgid "The staged text changed. Try again."
+msgstr "Textul pregătit pentru trimitere s-a schimbat. Încearcă din nou."
+
+msgid "Too many selections"
+msgstr "Prea multe elemente selectate"
+
+msgid "Text is too large to send."
+msgstr "Textul este prea mare pentru a fi trimis."
+
+msgid "Could not read the shared text."
+msgstr "Textul partajat nu a putut fi citit."
+
+msgid "Could not read the clipboard"
+msgstr "Nu s-a putut citi din clipboard"
+
+msgid "Could not write to the clipboard"
+msgstr "Nu s-a putut scrie în clipboard"
+
+msgid "Could not open the link."
+msgstr "Linkul nu a putut fi deschis."
+
+msgid "Could not close the received text."
+msgstr "Textul primit nu a putut fi închis."
+
+msgid "Text copied."
+msgstr "Text copiat."
+
+msgid "{refused} selected items could not be offered."
+msgstr "Elemente selectate care nu au putut fi oferite: {refused}."
+
+msgid "{count} items are waiting in all"
+msgstr "Total elemente în așteptare: {count}"
+
+msgid "Waiting for the other device to accept."
+msgstr "Se așteaptă acceptarea de către celălalt dispozitiv."
+
+msgid "Sending selected items."
+msgstr "Se trimit elementele selectate."
+
+msgid "The transfer is complete."
+msgstr "Transferul s-a încheiat."
+
+msgid "Some items were refused, cancelled or failed."
+msgstr "Unele elemente au fost refuzate, anulate sau nu au putut fi transferate."
+
+msgid "Incoming transfers"
+msgstr "Transferuri în curs de primire"
+
+msgid "Transfers received"
+msgstr "Transferuri primite"
+
+msgid "received text is not valid UTF-8"
+msgstr "textul primit nu este codificat în UTF-8 valid"
+
+msgid "invalid transfer offer"
+msgstr "ofertă de transfer nevalidă"
+
+msgid "transfer was interrupted or timed out"
+msgstr "transferul a fost întrerupt sau a expirat timpul de așteptare"
+
+msgid "transfer checksum did not match; nothing was published"
+msgstr "suma de control a transferului nu a coincis; nu s-a publicat nimic"
+
+msgid "Transfer was refused or cancelled"
+msgstr "Transferul a fost refuzat sau anulat"
+
+msgid "Transfer connection failed"
+msgstr "Conexiunea pentru transfer a eșuat"

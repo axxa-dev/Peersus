@@ -4219,3 +4219,96 @@ msgstr "Text má vlastní velikost; zbytek rozhraní si ponechá velikost nastav
 
 msgid "Text size"
 msgstr "Velikost textu"
+
+msgid "Paste from clipboard"
+msgstr "Vložit ze schránky"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Text from {name}"
+msgstr "Text od {name}"
+
+msgid "Text from another device"
+msgstr "Text z jiného zařízení"
+
+msgid "{name} wants to send you text"
+msgstr "{name} ti chce poslat text"
+
+msgid "A device wants to send you text"
+msgstr "Zařízení ti chce poslat text"
+
+msgid "View items"
+msgstr "Zobrazit položky"
+
+msgid "There is no text to send."
+msgstr "Není co odeslat."
+
+msgid "The staged text changed. Try again."
+msgstr "Text připravený k odeslání se změnil. Zkus to znovu."
+
+msgid "Too many selections"
+msgstr "Příliš mnoho vybraných položek"
+
+msgid "Text is too large to send."
+msgstr "Text je příliš velký na odeslání."
+
+msgid "Could not read the shared text."
+msgstr "Sdílený text se nepodařilo přečíst."
+
+msgid "Could not read the clipboard"
+msgstr "Nepodařilo se přečíst obsah schránky"
+
+msgid "Could not write to the clipboard"
+msgstr "Nepodařilo se zapsat do schránky"
+
+msgid "Could not open the link."
+msgstr "Odkaz se nepodařilo otevřít."
+
+msgid "Could not close the received text."
+msgstr "Přijatý text se nepodařilo zavřít."
+
+msgid "Text copied."
+msgstr "Text byl zkopírován."
+
+msgid "{refused} selected items could not be offered."
+msgstr "Vybrané položky, které nebylo možné nabídnout: {refused}."
+
+msgid "{count} items are waiting in all"
+msgstr "Celkem čeká položek: {count}"
+
+msgid "Waiting for the other device to accept."
+msgstr "Čeká se na potvrzení od druhého zařízení."
+
+msgid "Sending selected items."
+msgstr "Odesílají se vybrané položky."
+
+msgid "The transfer is complete."
+msgstr "Přenos je dokončen."
+
+msgid "Some items were refused, cancelled or failed."
+msgstr "Některé položky byly odmítnuty či zrušeny nebo se je nepodařilo přenést."
+
+msgid "Incoming transfers"
+msgstr "Příchozí přenosy"
+
+msgid "Transfers received"
+msgstr "Přijaté přenosy"
+
+msgid "received text is not valid UTF-8"
+msgstr "přijatý text není platný UTF-8"
+
+msgid "invalid transfer offer"
+msgstr "neplatná nabídka přenosu"
+
+msgid "transfer was interrupted or timed out"
+msgstr "přenos byl přerušen nebo vypršel časový limit"
+
+msgid "transfer checksum did not match; nothing was published"
+msgstr "kontrolní součet přenosu nesouhlasil; nic nebylo zveřejněno"
+
+msgid "Transfer was refused or cancelled"
+msgstr "Přenos byl odmítnut nebo zrušen"
+
+msgid "Transfer connection failed"
+msgstr "Připojení pro přenos se nezdařilo"
