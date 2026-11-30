@@ -1211,12 +1211,6 @@ msgstr "Poziția barei ferestrei"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "Alege unde apar butoanele ferestrei și navigarea principală."
 
-msgid "Settings heading position"
-msgstr "Poziția antetului din Setări"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "Alege unde apar titlul, căutarea și butonul Închide din Setări. Ele dispar când derulezi în jos și reapar când derulezi în sus."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Păstrează iconițele când bara este închisă"
 

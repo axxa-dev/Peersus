@@ -1212,12 +1212,6 @@ msgstr "Positie van de vensterbalk"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "Kies waar de vensterknoppen en de hoofdnavigatie worden weergegeven."
 
-msgid "Settings heading position"
-msgstr "Positie van de kopbalk van Instellingen"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "Kies waar de titel, de zoekfunctie en de knop Sluiten in Instellingen verschijnen. Ze verdwijnen als je omlaag scrolt en komen terug als je omhoog scrolt."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Pictogrammen behouden als de balk gesloten is"
 

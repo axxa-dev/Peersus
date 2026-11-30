@@ -1212,12 +1212,6 @@ msgstr "Position der Fensterleiste"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "Wähle, wo die Fensterschaltflächen und die Hauptnavigation angezeigt werden."
 
-msgid "Settings heading position"
-msgstr "Position der Kopfleiste der Einstellungen"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "Wähle, wo der Titel, die Suche und „Schließen“ in den Einstellungen angezeigt werden. Beim Scrollen nach unten verschwinden sie, beim Scrollen nach oben erscheinen sie wieder."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Symbole bei geschlossener Leiste behalten"
 

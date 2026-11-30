@@ -1212,12 +1212,6 @@ msgstr "Position de la barre de fenêtre"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "Choisissez où afficher les boutons de fenêtre et la navigation principale."
 
-msgid "Settings heading position"
-msgstr "Position de l’en-tête des Paramètres"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "Choisissez où afficher le titre, la recherche et le bouton Fermer des Paramètres. Ils disparaissent quand vous faites défiler vers le bas et réapparaissent quand vous remontez."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Garder les icônes quand la barre est fermée"
 

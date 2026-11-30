@@ -1212,12 +1212,6 @@ msgstr "Pencere çubuğunun konumu"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "Pencere denetimlerinin ve ana gezinmenin nerede görüneceğini seçin."
 
-msgid "Settings heading position"
-msgstr "Ayarlar başlığının konumu"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "Ayarlar’da başlığın, aramanın ve Kapat düğmesinin nerede görüneceğini seçin. Aşağı kaydırdığınızda kaybolurlar, yukarı kaydırdığınızda yeniden görünürler."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Çubuk kapalıyken simgeleri koru"
 

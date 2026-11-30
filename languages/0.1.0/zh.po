@@ -1212,12 +1212,6 @@ msgstr "窗口栏位置"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "选择窗口控件和主导航的显示位置。"
 
-msgid "Settings heading position"
-msgstr "设置标题栏位置"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "选择设置中的标题、搜索和关闭按钮显示在哪里。向下滚动时它们会隐藏，向上滚动时会重新显示。"
-
 msgid "Keep icons when the bar is closed"
 msgstr "收起侧栏时保留图标"
 

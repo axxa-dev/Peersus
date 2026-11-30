@@ -1212,12 +1212,6 @@ msgstr "Położenie paska okna"
 msgid "Choose where the window controls and main navigation appear."
 msgstr "Wybierz, gdzie mają się pojawiać przyciski okna i główna nawigacja."
 
-msgid "Settings heading position"
-msgstr "Położenie nagłówka ustawień"
-
-msgid "Choose where the title, search and Close of Settings appear. They go while you scroll down and come back when you scroll up."
-msgstr "Wybierz, gdzie w ustawieniach mają się pojawiać tytuł, wyszukiwanie i przycisk Zamknij. Znikają przy przewijaniu w dół i wracają przy przewijaniu w górę."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Zachowaj ikony po zamknięciu paska"
 
