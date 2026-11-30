@@ -193,8 +193,12 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
             return 1;
         };
         if ready == Some(0) {
-            let Ok(message) = link.host.receive() else {
+            let Ok(message) = woken(&mut link) else {
                 return 0;
+            };
+            // Already taken by the clock's call: handled at the top of the loop, at once.
+            let Some(message) = message else {
+                continue;
             };
             if !state.control(&mut link, message, now) {
                 return 1;
@@ -211,6 +215,17 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
             }
         }
     }
+}
+
+/// What woke a wait on the control channel. The clock is asked between the wait and this, and while it waits for its own answer
+/// it keeps whatever else it reads for later: what woke the wait may already be among what it kept. Reading again would then wait
+/// for the next message, which may be seconds away, while the one kept goes unanswered (the page's call timed out every five
+/// seconds). `None`: it was kept, and is handled with the rest of what was kept.
+fn woken<H: Wire>(link: &mut Link<'_, H>) -> Result<Option<Value>, &'static str> {
+    if !link.deferred.is_empty() {
+        return Ok(None);
+    }
+    link.host.receive().map(Some)
 }
 
 impl Runner {
@@ -1274,5 +1289,39 @@ trait WithComplete<T> {
 impl<T> WithComplete<T> for Result<T, Fault> {
     fn filter_err(self, keep: bool) -> Result<T, Fault> {
         if keep { self } else { Err(Fault::Invalid) }
+    }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::*;
+    use crate::host::scripted::Script;
+
+    #[test]
+    fn a_call_the_clock_already_took_is_handled_without_waiting_for_the_next_message() {
+        let mut host = Script::default();
+        // The page's call arrives while the clock waits for its own answer.
+        host.deliveries.push_back(
+            json!({"type":"call","ticket":9,"service":"chat.local","method":"view","args":{}}),
+        );
+        host.results.push_back(json!({"status":"ok","value":1000}));
+        let mut link = Link::new(&mut host);
+        let _ = link.clock();
+        assert_eq!(link.deferred.len(), 1, "the clock kept the call for later");
+        // Reading again would wait for the next message; the script has none, which would be an error here.
+        assert_eq!(woken(&mut link), Ok(None));
+        assert_eq!(link.deferred.len(), 1);
+    }
+
+    #[test]
+    fn with_nothing_kept_what_woke_the_wait_is_read() {
+        let mut host = Script::default();
+        host.deliveries
+            .push_back(json!({"type":"event","event":"changed"}));
+        let mut link = Link::new(&mut host);
+        assert_eq!(
+            woken(&mut link),
+            Ok(Some(json!({"type":"event","event":"changed"})))
+        );
     }
 }
