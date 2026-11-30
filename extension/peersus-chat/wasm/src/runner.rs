@@ -59,6 +59,7 @@ struct Reply {
 }
 /// How often the date and time are read again.
 const WALL_EVERY_MS: u64 = 10_000;
+#[derive(Default)]
 struct Runner {
     engine: Engine,
     revision: u64,
@@ -108,27 +109,7 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
     let mut state = Runner {
         engine: Engine::new(data),
         revision,
-        owner: String::new(),
-        peers: BTreeMap::new(),
-        alias: BTreeMap::new(),
-        incoming: BTreeMap::new(),
-        outgoing: None,
-        uploads: BTreeMap::new(),
-        replies: VecDeque::new(),
-        due: 0,
-        last_peer: None,
-        fault: false,
-        pages: BTreeMap::new(),
-        file_job: None,
-        features: Features::default(),
-        locale: Locale::default(),
-        primary: None,
-        thumbs: ui::Thumbs::default(),
-        waves: ui::Waves::default(),
-        notices: VecDeque::new(),
-        listening: None,
-        opening: None,
-        wall_due: 0,
+        ..Runner::default()
     };
     loop {
         if link.stopped() || state.fault {
@@ -1304,9 +1285,10 @@ mod wake_tests {
         host.deliveries.push_back(
             json!({"type":"call","ticket":9,"service":"chat.local","method":"view","args":{}}),
         );
-        host.results.push_back(json!({"status":"ok","value":1000}));
+        host.results
+            .push_back(json!({"status":"ok","value":{"monotonic_ms":1000}}));
         let mut link = Link::new(&mut host);
-        let _ = link.clock();
+        assert_eq!(link.clock(), Ok(1000));
         assert_eq!(link.deferred.len(), 1, "the clock kept the call for later");
         // Reading again would wait for the next message; the script has none, which would be an error here.
         assert_eq!(woken(&mut link), Ok(None));

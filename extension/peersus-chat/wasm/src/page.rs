@@ -134,18 +134,28 @@ impl Runner {
             self.thumbs.unread(asset, now);
             return;
         };
-        let Some((width, height, rgba)) = media_sdk::decode_picture(&photo, ui::THUMB_EDGE) else {
+        let Some(picture) = media_sdk::decode_picture(&photo, ui::THUMB_EDGE) else {
             self.thumbs.made(asset, None);
             return;
         };
-        let gone = self.thumbs.make_room();
-        if !gone.is_empty() {
-            link.forget_pictures(gone);
-        }
+        self.keep_thumb(link, asset, now, picture);
+    }
+
+    fn keep_thumb<H: Wire + host::Data>(
+        &mut self,
+        link: &mut Link<'_, H>,
+        asset: String,
+        now: u64,
+        (width, height, rgba): (u32, u32, Vec<u8>),
+    ) {
         let id = self.thumbs.id();
         if link.keep_picture(&id, width, height, &rgba).is_err() {
             self.thumbs.unread(asset, now);
             return;
+        }
+        let gone = self.thumbs.make_room();
+        if !gone.is_empty() {
+            link.forget_pictures(gone);
         }
         let thumb = ui::Thumb {
             id,
@@ -436,21 +446,14 @@ impl Runner {
                 return;
             }
             Effect::SendDraft(room) => {
-                if let Some(draft) = view.draft.take() {
+                if let Some(draft) = view.draft.as_ref() {
                     let reply = view.replying.clone();
-                    match self.local(
-                        link,
-                        Local::Attach {
-                            room,
-                            draft: &draft,
-                            reply,
-                        },
-                    ) {
-                        Ok(_) => view.replying = None,
-                        Err(error) => {
-                            view.draft = Some(draft);
-                            fail(view, error);
+                    match self.local(link, Local::Attach { room, draft, reply }) {
+                        Ok(_) => {
+                            view.draft = None;
+                            view.message_sent();
                         }
+                        Err(error) => fail(view, error),
                     }
                 }
                 return;
@@ -609,10 +612,13 @@ impl Runner {
                         reply,
                     },
                 ) {
-                    Ok(_) => view.replying = None,
+                    Ok(_) => view.message_sent(),
                     Err(error) => {
-                        if let Some(old) = view.draft.replace(draft) {
-                            link.abort(old.stage.stage);
+                        // Keep the recording for retry only if it does not displace a draft already on the page.
+                        if view.draft.is_none() {
+                            view.draft = Some(draft);
+                        } else {
+                            link.abort(draft.stage.stage);
                         }
                         fail(view, error);
                     }
@@ -899,4 +905,264 @@ fn keep<H: Wire + host::Data>(
         width: width as u16,
         height: height as u16,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        host::Handle,
+        sdk::{elements::Node, pictures},
+        wire::Body,
+    };
+
+    const FILE_STAGE: u64 = 42;
+    const VOICE_STAGE: u64 = 43;
+
+    fn token(n: u64) -> api::ScopeId {
+        api::ScopeId::try_from(format!("{n:064x}")).unwrap()
+    }
+
+    #[derive(Default)]
+    struct PageHost {
+        refused: Option<&'static str>,
+        sent: Vec<Value>,
+        stages: u64,
+        ack: bool,
+    }
+    impl Wire for PageHost {
+        fn send(&mut self, value: Value) -> Result<(), &'static str> {
+            self.sent.push(value);
+            Ok(())
+        }
+
+        fn receive(&mut self) -> Result<Value, &'static str> {
+            let call = self.sent.last().ok_or("No page call")?;
+            let method = call["method"].as_str().ok_or("Missing page method")?;
+            let args = &call["args"];
+            let result = if Some(method) == self.refused {
+                json!({"status":"error","code":"quota"})
+            } else {
+                let value = match method {
+                    "stage" => {
+                        self.stages += 1;
+                        json!({"stage": self.stages})
+                    }
+                    "append" => json!({"claim": self.stages, "bytes": args["length"]}),
+                    "seal" => json!({"stage": args["stage"], "bytes": 4, "sha256": token(4)}),
+                    "abort" | pictures::KEEP | pictures::FORGET => Value::Null,
+                    "commit" => json!({"revision": 2}),
+                    api::NEW_SCOPE => json!({"scope": token(3)}),
+                    api::NOW => json!({"monotonic_ms": 1000}),
+                    audio::FINISH => json!(audio::Recorded {
+                        stage: VOICE_STAGE,
+                        bytes: 64,
+                        duration_ms: 1000,
+                        sha256: token(4),
+                        levels: vec![1, 2],
+                    }),
+                    _ => return Err("Unexpected page method"),
+                };
+                json!({"status":"ok","value":value})
+            };
+            Ok(json!({"type":"result","id":call["id"],"result":result}))
+        }
+    }
+    impl host::Data for PageHost {
+        fn open(&mut self, _: bool, _: u64) -> Result<Handle, &'static str> {
+            Ok(7)
+        }
+        fn read(&mut self, _: Handle, into: &mut [u8]) -> Result<usize, &'static str> {
+            if let Some(byte) = into.first_mut().filter(|_| std::mem::take(&mut self.ack)) {
+                *byte = 1;
+                Ok(1)
+            } else {
+                Ok(0)
+            }
+        }
+        fn write(&mut self, _: Handle, bytes: &[u8]) -> Result<usize, &'static str> {
+            Ok(bytes.len())
+        }
+        fn shutdown(&mut self, _: Handle) -> Result<(), &'static str> {
+            self.ack = true;
+            Ok(())
+        }
+        fn close(&mut self, _: Handle) {}
+        fn poll(&mut self, _: &[Handle], _: i32) -> Result<Option<Handle>, &'static str> {
+            Err("A stage does not poll")
+        }
+    }
+
+    #[test]
+    fn a_full_thumbnail_cache_evicts_only_after_a_replacement_is_kept() {
+        let bytes = |edge: u32| edge as usize * edge as usize * 4;
+        let capacity =
+            (pictures::MAX_KEPT_BYTES - bytes(ui::VIEW_EDGE) - 2 * bytes(ui::THUMB_EDGE))
+                / bytes(ui::THUMB_EDGE);
+        let mut runner = Runner::default();
+        for index in 0..capacity {
+            let id = runner.thumbs.id();
+            runner.thumbs.made(
+                format!("old/{index}"),
+                Some(ui::Thumb {
+                    id,
+                    width: ui::THUMB_EDGE as u16,
+                    height: ui::THUMB_EDGE as u16,
+                }),
+            );
+        }
+        let oldest = runner.thumbs.get("old/0").unwrap().id.clone();
+        for refused in [Some("stage"), Some(pictures::KEEP), None] {
+            let mut host = PageHost {
+                refused,
+                ..PageHost::default()
+            };
+            runner.keep_thumb(
+                &mut Link::new(&mut host),
+                "replacement".into(),
+                0,
+                (1, 1, vec![0; 4]),
+            );
+            let calls: Vec<_> = host
+                .sent
+                .iter()
+                .filter(|call| call["service"] == pictures::SERVICE)
+                .collect();
+            if refused.is_some() {
+                assert_eq!(runner.thumbs.get("old/0").map(|t| &t.id), Some(&oldest));
+                assert!(runner.thumbs.get("replacement").is_none());
+                assert!(calls.iter().all(|call| call["method"] != pictures::FORGET));
+            } else {
+                let kept = runner.thumbs.get("replacement").unwrap();
+                assert!(runner.thumbs.get("old/0").is_none());
+                assert_eq!(calls.len(), 2);
+                assert_eq!(calls[0]["method"], pictures::KEEP);
+                assert_eq!(calls[0]["args"]["id"], kept.id);
+                assert_eq!(calls[1]["method"], pictures::FORGET);
+                assert_eq!(calls[1]["args"]["ids"], json!([oldest]));
+            }
+        }
+    }
+
+    fn draw(view: &mut Page, runner: &Runner) -> Node {
+        Node::parse(&view.render(runner.context(), true)).unwrap()
+    }
+
+    fn shows_older_history(tree: &Node) -> bool {
+        let mut older = false;
+        tree.visit(&mut |node| older |= matches!(node, Node::Button { id, .. } if id == "newer"));
+        older
+    }
+
+    fn attachment_send(voice: bool, refused: bool) {
+        const COUNT: usize = 60;
+        let room = RoomKey::Direct(token(2));
+        let mut runner = Runner {
+            revision: 1,
+            ..Runner::default()
+        };
+        for _ in 0..COUNT {
+            runner
+                .engine
+                .queue(room.clone(), token(1), Body::text("x".repeat(900)), None)
+                .unwrap();
+            runner.engine.data.jobs.clear();
+        }
+        let mut view = Page::default();
+        view.open(room.clone());
+        let mut tree = draw(&mut view, &runner);
+        for _ in 0..COUNT {
+            if shows_older_history(&tree) {
+                break;
+            }
+            view.event(runner.context(), Event::Press { id: "older".into() });
+            tree = draw(&mut view, &runner);
+        }
+        assert!(shows_older_history(&tree));
+        let reply = runner
+            .engine
+            .data
+            .rows
+            .values()
+            .max_by_key(|row| row.order)
+            .unwrap()
+            .storage_key();
+        view.replying = Some(reply.clone());
+        view.draft = Some(Draft {
+            selected: Media::File,
+            media_type: Some("application/octet-stream"),
+            name: "selected-file.txt".into(),
+            stage: api::Sealed {
+                stage: FILE_STAGE,
+                bytes: 4,
+                sha256: token(4),
+            },
+            expires: DRAFT_LIFE_MS,
+            wave: None,
+        });
+        let effect = if voice {
+            view.recording = Some((room.clone(), 0));
+            Effect::FinishRecord(room, true)
+        } else {
+            Effect::SendDraft(room)
+        };
+        let mut host = PageHost {
+            refused: refused.then_some(api::NEW_SCOPE),
+            ..PageHost::default()
+        };
+        runner.apply_effect(&mut Link::new(&mut host), ui::PAGE, &mut view, effect);
+        let tree = draw(&mut view, &runner);
+        if refused {
+            assert_eq!(runner.engine.data.rows.len(), COUNT);
+            assert_eq!(view.replying, Some(reply));
+            assert_eq!(view.draft.as_ref().map(|d| d.stage.stage), Some(FILE_STAGE));
+            assert!(
+                host.sent
+                    .iter()
+                    .filter(|call| call["method"] == "abort")
+                    .filter_map(|call| call["args"]["stage"].as_u64())
+                    .eq(voice.then_some(VOICE_STAGE))
+            );
+            assert!(shows_older_history(&tree));
+            assert!(matches!(
+                view.feedback,
+                Some(Feedback::Failure(Fault::Storage))
+            ));
+        } else {
+            assert_eq!(runner.revision, 2);
+            assert_eq!(runner.engine.data.rows.len(), COUNT + 1);
+            assert_eq!(view.replying, None);
+            assert_eq!(
+                view.draft.as_ref().map(|d| d.stage.stage),
+                voice.then_some(FILE_STAGE)
+            );
+            assert!(!shows_older_history(&tree));
+            let expected = if voice {
+                VOICE_NAME
+            } else {
+                "selected-file.txt"
+            };
+            let mut visible = false;
+            tree.visit(&mut |node| {
+                visible |= matches!(node, Node::Text { text, .. } if text == expected)
+            });
+            assert!(visible);
+        }
+    }
+
+    #[test]
+    fn sending_a_file_returns_to_newest_only_on_success() {
+        attachment_send(false, false);
+        attachment_send(false, true);
+    }
+
+    #[test]
+    fn sending_a_recording_returns_to_newest_on_success() {
+        attachment_send(true, false);
+    }
+
+    #[test]
+    fn a_failed_recording_send_keeps_the_existing_draft_and_history_window() {
+        attachment_send(true, true);
+    }
 }

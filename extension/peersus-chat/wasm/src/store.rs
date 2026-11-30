@@ -375,10 +375,10 @@ pub(crate) fn load<H: Wire + host::Data>(link: &mut Link<'_, H>) -> Result<(u64,
                     let number = u64::from_str_radix(number, 16).map_err(|_| Fault::Storage)?;
                     let job: Job = decoded(&bytes)?;
                     // Kept under another room's name, it would be removed from where it is not and come back as work.
-                    if job_key(number, &job) != name {
+                    // The number must also be unique across rooms because the in-memory queue uses it alone.
+                    if job_key(number, &job) != name || data.jobs.insert(number, job).is_some() {
                         return Err(Fault::Storage);
                     }
-                    data.jobs.insert(number, job);
                 }
                 "lanes" => {
                     data.lanes.insert(
@@ -556,4 +556,56 @@ pub(crate) fn commit<H: Wire + host::Data>(
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{core::Engine, host::scripted::Script, wire::Body};
+
+    #[test]
+    fn stored_job_numbers_must_be_unique_across_rooms() {
+        let token = |n| api::ScopeId::try_from(format!("{n:064x}")).unwrap();
+        let mut engine = Engine::default();
+        for n in 1..=2 {
+            engine
+                .queue(
+                    RoomKey::Direct(token(n)),
+                    token(3),
+                    Body::text("queued".into()),
+                    None,
+                )
+                .unwrap();
+        }
+
+        for duplicate in [false, true] {
+            let mut records = BTreeMap::new();
+            records.insert("meta/schema".into(), json!(1));
+            records.insert("meta/next".into(), json!(engine.data.next_job));
+            for (room, value) in &engine.data.rooms {
+                records.insert(format!("rooms/{}", room.namespace()), json!(value));
+            }
+            for (&n, job) in &engine.data.jobs {
+                records.insert(job_key(if duplicate { 1 } else { n }, job), json!(job));
+            }
+            let mut host = Script::default();
+            host.results.push_back(json!({"status": "ok", "value": {
+                "revision": 1, "keys": records.keys().collect::<Vec<_>>(), "more": false
+            }}));
+            for (claim, value) in (1..).zip(records.into_values()) {
+                let bytes = serde_json::to_vec(&value).unwrap();
+                host.results.push_back(json!({"status": "ok", "value": {
+                    "claim": claim, "bytes": bytes.len()
+                }}));
+                host.incoming.extend([bytes, Vec::new()]); // EOF for each separate object.
+            }
+
+            let loaded = load(&mut Link::new(&mut host));
+            if duplicate {
+                assert!(matches!(loaded, Err(Fault::Storage)));
+            } else {
+                assert!(loaded.unwrap().1.jobs == engine.data.jobs);
+            }
+        }
+    }
 }

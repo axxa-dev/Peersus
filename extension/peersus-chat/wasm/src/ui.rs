@@ -155,11 +155,12 @@ pub const VIEW_EDGE: u32 = crate::sdk::pictures::MAX_EDGE;
 const fn picture_bytes(edge: u32) -> usize {
     edge as usize * edge as usize * 4
 }
-/// Most photo pictures kept at once: what the application keeps for an extension, less the opened photo and the chosen
-/// one waiting to be sent, so a keep is never refused for room.
-const THUMBS: usize =
-    (crate::sdk::pictures::MAX_KEPT_BYTES - picture_bytes(VIEW_EDGE) - picture_bytes(THUMB_EDGE))
-        / picture_bytes(THUMB_EDGE);
+/// Most cached thumbnails, leaving room for the opened photo, the draft photo, and one replacement thumbnail that is kept
+/// before the oldest one is evicted.
+const THUMBS: usize = (crate::sdk::pictures::MAX_KEPT_BYTES
+    - picture_bytes(VIEW_EDGE)
+    - 2 * picture_bytes(THUMB_EDGE))
+    / picture_bytes(THUMB_EDGE);
 
 /// The files a picture or a waveform could not be read from for now, by storage key: each is tried again after
 /// [`Unread::WAIT`], never remembered as a file that has none.
@@ -223,8 +224,7 @@ impl Thumbs {
         self.next += 1;
         format!("photo/{}", self.next)
     }
-    /// Let go of the oldest pictures until one more fits: the ids to forget, oldest first. Called before a picture is kept, so
-    /// what the application keeps never goes past [`THUMBS`].
+    /// Leave room in the cache for a thumbnail the application has just kept, returning the ids to forget, oldest first.
     pub fn make_room(&mut self) -> Vec<String> {
         let mut gone = Vec::new();
         while self.order.len() >= THUMBS {
@@ -786,8 +786,7 @@ impl Page {
             Ok(()) => {
                 self.text.clear();
                 self.feedback = None;
-                self.newest();
-                self.replying = None;
+                self.message_sent();
             }
             Err(error) => {
                 self.feedback = Some(Feedback::Failure(error));
@@ -795,6 +794,11 @@ impl Page {
         }
         // The common field clears on submit; remount it with the retained text after failure.
         self.field = self.field.saturating_add(1);
+    }
+    /// Return to the latest history after any successful send, without changing the text being written.
+    pub fn message_sent(&mut self) {
+        self.newest();
+        self.replying = None;
     }
     /// Back to the newest messages, as many as fit.
     fn newest(&mut self) {

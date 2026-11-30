@@ -637,6 +637,7 @@ impl Engine {
                 })
                 .collect();
         }
+        self.settle_clears(room);
         Ok(())
     }
     pub fn clear(&mut self, room: &RoomKey, remote: bool, purge: bool) -> Result<(), Fault> {
@@ -742,7 +743,7 @@ impl Engine {
             .data
             .rows
             .get(row_key)
-            .filter(|r| &r.room == room && r.body.is_some())
+            .filter(|r| &r.room == room && r.body.is_some() && !r.clearing)
             .ok_or(Fault::Missing)?;
         let target = row.target();
         let actor = self
@@ -1352,6 +1353,7 @@ impl Engine {
                                 row.reactions.clear();
                                 self.data.jobs.retain(|_,job| job.room != room
                                     || !matches!(&job.work, Work::Seen(target) | Work::React {target,..} if target == &former));
+                                self.settle_clears(&room);
                                 Verdict::Applied
                             }
                             None => Verdict::Absent,
@@ -1418,11 +1420,15 @@ impl Engine {
                             matches!(**d, Delivery::Sent | Delivery::Seen | Delivery::Unconfirmed)
                         }) {
                             *status = Delivery::Seen;
+                            let queued = self.data.jobs.len();
                             self.data.jobs.retain(|_, job| {
                                 job.room != room
                                     || &job.to != actor
                                     || !matches!(&job.work,Work::Message(id) if id == &target.id)
                             });
+                            if self.data.jobs.len() != queued {
+                                self.settle_clears(&room);
+                            }
                         }
                         Verdict::Applied
                     } else {

@@ -393,9 +393,17 @@ fn local_clear_emits_nothing_and_remote_clear_only_removes_named_shared_rows() {
     left.clear(&room, false, false).unwrap();
     assert!(reserve(&mut left, &b, 2).is_none());
     assert_eq!(right.data.rows.len(), 1);
-    left.queue(room.clone(), token(3), body("clear on both"), None)
+    let shared = left
+        .queue(room.clone(), token(3), body("clear on both"), None)
         .unwrap();
     send(&mut left, &mut right, &b, &a, 3, Policy::default());
+    let shared_key = right
+        .data
+        .rows
+        .values()
+        .find(|row| row.key == shared)
+        .unwrap()
+        .storage_key();
     right
         .queue(
             reverse,
@@ -418,6 +426,7 @@ fn local_clear_emits_nothing_and_remote_clear_only_removes_named_shared_rows() {
     );
     // Only the message the requester holds goes: the one it cleared earlier on its own side, and the receiver's own that
     // never reached it, stay, and the latter is still waiting to be sent.
+    assert!(!right.data.rows.contains_key(&shared_key));
     let texts: BTreeSet<_> = right
         .data
         .rows
@@ -896,11 +905,10 @@ fn photo_pictures_are_kept_within_the_application_s_bytes_and_shown_within_the_b
     thumbs.made("assets/a/failed".into(), None);
     assert!(thumbs.get("assets/a/failed").is_none());
     let picture = |edge: u32| (edge as usize).pow(2) * 4;
-    let reserved = picture(crate::ui::VIEW_EDGE) + picture(THUMB_EDGE);
+    let reserved = picture(crate::ui::VIEW_EDGE) + 2 * picture(THUMB_EDGE);
     let room = (peersus_api::pictures::MAX_KEPT_BYTES - reserved) / picture(THUMB_EDGE);
     let mut gone = Vec::new();
     for n in 0..40 {
-        // Room is made before each keep, so the application is never asked to keep past its bytes.
         gone.extend(thumbs.make_room());
         let id = thumbs.id();
         thumbs.made(
@@ -914,7 +922,7 @@ fn photo_pictures_are_kept_within_the_application_s_bytes_and_shown_within_the_b
         let kept = (0..=n)
             .filter(|k| thumbs.get(&format!("assets/a/{k}")).is_some())
             .count();
-        // With the opened photo and the chosen one beside them.
+        // The opened photo, draft photo, and transient replacement fit alongside every cached thumbnail.
         assert!(kept * picture(THUMB_EDGE) + reserved <= peersus_api::pictures::MAX_KEPT_BYTES);
     }
     // The oldest were let go of, by the ids the application keeps them under, and the newest are still shown.
@@ -1861,10 +1869,8 @@ fn a_message_past_the_order_bound_is_taken_at_the_bound_and_its_retry_is_the_sam
     assert_eq!(right.data.rows.len(), 2);
 }
 
-#[test]
-fn a_group_message_still_owed_to_another_member_survives_one_member_s_clear() {
-    let (a, b, c) = (token(1), token(2), token(3));
-    let (sa, sb, sc, scope) = (token(11), token(12), token(13), token(50));
+fn group_chat([a, b, c]: [&ScopeId; 3], [sa, sb, sc]: [&ScopeId; 3]) -> (RoomKey, [Engine; 3]) {
+    let scope = token(50);
     let mut left = Engine::default();
     let mut middle = Engine::default();
     let mut right = Engine::default();
@@ -1872,7 +1878,7 @@ fn a_group_message_still_owed_to_another_member_survives_one_member_s_clear() {
         id: scope.clone(),
         title: "Workshop".into(),
         creator: sa.clone(),
-        roster: [(&sa, "First"), (&sb, "Second"), (&sc, "Third")]
+        roster: [(sa, "First"), (sb, "Second"), (sc, "Third")]
             .into_iter()
             .map(|(id, label)| Member {
                 id: id.clone(),
@@ -1895,38 +1901,170 @@ fn a_group_message_still_owed_to_another_member_survives_one_member_s_clear() {
         sc.clone(),
         [(a.clone(), sa.clone()), (b.clone(), sb.clone())].into(),
     );
-    let room = left.create_group(group, sa).unwrap();
-    let id = left
-        .queue(room.clone(), token(101), body("for everyone"), None)
-        .unwrap();
+    let room = left.create_group(group, sa.clone()).unwrap();
     left.set_route(b.clone(), Route::Ready);
-    left.set_route(c.clone(), Route::Offline);
-    send(&mut left, &mut middle, &b, &a, 1, Policy::default());
-    send(&mut left, &mut middle, &b, &a, 2, Policy::default());
-    // The second member asks to clear what it shares with the author, while the third has not received the message yet.
-    middle.clear(&room, true, false).unwrap();
+    left.set_route(c.clone(), Route::Ready);
     middle.set_route(a.clone(), Route::Ready);
+    right.set_route(a.clone(), Route::Ready);
+    right.set_route(b.clone(), Route::Ready);
+    send(&mut left, &mut middle, b, a, 1, Policy::default());
+    send(&mut left, &mut right, c, a, 1, Policy::default());
+    (room, [left, middle, right])
+}
+
+fn request_clear(
+    from: &mut Engine,
+    to: &mut Engine,
+    room: &RoomKey,
+    source: &ScopeId,
+    destination: &ScopeId,
+    now: u64,
+) {
+    from.clear(room, true, false).unwrap();
     send(
-        &mut middle,
-        &mut left,
-        &a,
-        &b,
-        3,
+        from,
+        to,
+        destination,
+        source,
+        now,
         Policy {
             delete: false,
             clear: true,
         },
     );
+}
+
+#[test]
+fn a_group_message_still_owed_to_another_member_survives_one_member_s_clear() {
+    let (a, b, c) = (token(1), token(2), token(3));
+    let (sa, sb, sc) = (token(11), token(12), token(13));
+    let (room, [mut left, mut middle, mut right]) = group_chat([&a, &b, &c], [&sa, &sb, &sc]);
+    let id = left
+        .queue(room.clone(), token(101), body("for everyone"), None)
+        .unwrap();
+    send(&mut left, &mut middle, &b, &a, 2, Policy::default());
+    // The second member clears its history while the third has not received the message yet.
+    request_clear(&mut middle, &mut left, &room, &b, &a, 3);
     // Kept while the third member waits for it, marked to go.
     let kept = left.data.rows.values().find(|row| row.key == id).unwrap();
     assert_eq!(kept.delivery[&sc], Delivery::Queued);
     assert!(kept.clearing);
+    let key = kept.storage_key();
+    let owed = left.data.jobs.clone();
+    assert_eq!(
+        left.react(&room, &key, Some("👍".into())),
+        Err(Fault::Missing)
+    );
+    assert!(left.data.rows[&key].reactions.is_empty());
+    assert!(left.data.jobs == owed);
     // The third member still gets it, and then the clear the second asked for is done.
-    left.set_route(c.clone(), Route::Ready);
-    send(&mut left, &mut right, &c, &a, 4, Policy::default());
+    assert!(right.data.rows.is_empty());
     send(&mut left, &mut right, &c, &a, 5, Policy::default());
     assert!(right.data.rows.values().any(|row| row.key == id));
     assert!(!left.data.rows.values().any(|row| row.key == id));
+}
+
+#[test]
+fn a_seen_receipt_finishes_a_deferred_clear_without_removing_other_owed_rows() {
+    let (a, b, c) = (token(1), token(2), token(3));
+    let (sa, sb, sc) = (token(11), token(12), token(13));
+    let (room, [mut left, mut middle, mut right]) = group_chat([&a, &b, &c], [&sa, &sb, &sc]);
+    let mut keys = Vec::new();
+    for (now, text) in [(2, "receipt will arrive"), (3, "still owed")] {
+        let id = left
+            .queue(room.clone(), token(101), body(text), None)
+            .unwrap();
+        keys.push(
+            left.data
+                .rows
+                .values()
+                .find(|row| row.key == id)
+                .unwrap()
+                .storage_key(),
+        );
+        send(&mut left, &mut middle, &b, &a, now, Policy::default());
+    }
+    request_clear(&mut middle, &mut left, &room, &b, &a, 4);
+    assert!(keys.iter().all(|key| left.data.rows[key].clearing));
+    // The third member gets the first message, but the author has not got its delivery acknowledgement.
+    let offered = reserve(&mut left, &c, 5).unwrap();
+    assert_eq!(
+        left.data.rows[&keys[0]].delivery[&sc],
+        Delivery::Unconfirmed
+    );
+    assert_eq!(
+        right.receive(
+            &a,
+            offered.packet,
+            &offered.clear,
+            5,
+            Policy::default(),
+            None
+        ),
+        Ok(Verdict::Applied)
+    );
+    let seen = right.data.rows.keys().next().unwrap().clone();
+    right.observe_rows(&room, &[seen], true, true).unwrap();
+    send(&mut right, &mut left, &a, &c, 6, Policy::default());
+
+    assert!(!left.data.rows.contains_key(&keys[0]));
+    assert!(left.data.rows[&keys[1]].body.is_some());
+    assert_eq!(left.data.jobs.len(), 1);
+}
+
+#[test]
+fn deleting_locally_finishes_a_deferred_clear_when_it_cancels_the_last_delivery() {
+    let (a, b, c) = (token(1), token(2), token(3));
+    let (sa, sb, sc) = (token(11), token(12), token(13));
+    let (room, [mut left, mut middle, _]) = group_chat([&a, &b, &c], [&sa, &sb, &sc]);
+    let id = left
+        .queue(room.clone(), token(101), body("cancel this"), None)
+        .unwrap();
+    send(&mut left, &mut middle, &b, &a, 2, Policy::default());
+    request_clear(&mut middle, &mut left, &room, &b, &a, 3);
+    let row = left.data.rows.values().next().unwrap();
+    assert!(row.clearing);
+    assert_eq!(row.delivery[&sc], Delivery::Queued);
+
+    left.delete(&room, &id, Delete::Local).unwrap();
+    assert!(left.data.jobs.is_empty());
+    assert!(left.data.rows.is_empty());
+}
+
+#[test]
+fn a_remote_delete_finishes_a_deferred_clear_when_it_cancels_receipts_and_reactions() {
+    let (a, b, c) = (token(1), token(2), token(3));
+    let (sa, sb, sc) = (token(11), token(12), token(13));
+    let (room, [mut left, mut middle, mut right]) = group_chat([&a, &b, &c], [&sa, &sb, &sc]);
+    let id = left
+        .queue(room.clone(), token(101), body("delete this"), None)
+        .unwrap();
+    send(&mut left, &mut middle, &b, &a, 2, Policy::default());
+    send(&mut left, &mut right, &c, &a, 2, Policy::default());
+    let key = middle.data.rows.keys().next().unwrap().clone();
+    middle
+        .observe_rows(&room, std::slice::from_ref(&key), true, true)
+        .unwrap();
+    middle.react(&room, &key, Some("👍".into())).unwrap();
+    request_clear(&mut right, &mut middle, &room, &c, &b, 3);
+    assert!(middle.data.rows[&key].clearing);
+    assert_eq!(middle.data.jobs.len(), 2);
+    assert!(middle.data.jobs.values().all(|job| job.to == sa));
+
+    left.delete(&room, &id, Delete::Everyone).unwrap();
+    send(
+        &mut left,
+        &mut middle,
+        &b,
+        &a,
+        4,
+        Policy {
+            delete: true,
+            clear: false,
+        },
+    );
+    assert!(middle.data.jobs.is_empty());
+    assert!(!middle.data.rows.contains_key(&key));
 }
 
 #[test]
