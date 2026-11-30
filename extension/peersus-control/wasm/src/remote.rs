@@ -231,10 +231,12 @@ impl Outgoing {
 impl State {
     /// Only the guest interprets these options; the host receives ordinary additional placements. A page is among the
     /// application's pages only while its option is on (`remote` exists only on a phone: the copy keeps its platforms).
-    pub(crate) fn configure_pages<H: Wire>(&mut self, host: &mut H) -> Result<(), Refusal> {
+    pub(crate) fn configure_pages<H: Wire + Data>(&mut self, host: &mut H) -> Result<(), Refusal> {
         const OPTIONS: [(&str, &str); 2] = [("layout-page", "layout"), ("remote-page", "remote")];
         let config = self.call(host, CONFIG, "get", json!({}))?;
         self.readiness.update(&config)?;
+        // Apply the refreshed grants even when settings or page placement fail below.
+        self.stop_revoked_sessions(host);
         // CONFIG.changed runs the same read as startup. The open Remote page uses the new
         // mode on its next event; it does not need a new page instance or placement.
         let tap_anywhere = config["settings"]
@@ -334,8 +336,7 @@ impl State {
         }
     }
 
-    fn on_config_changed<H: Wire + Data>(&mut self, host: &mut H) {
-        self.pages_failed = self.configure_pages(host).is_err();
+    fn stop_revoked_sessions<H: Wire + Data>(&mut self, host: &mut H) {
         if let Some(device) = self
             .outgoing
             .as_ref()
@@ -1323,15 +1324,6 @@ fn outcome(result: Result<(), Refusal>) -> Value {
 
 /// Answer one delivery. `None` for anything that is not a call.
 pub fn handle<H: Wire + Data>(host: &mut H, state: &mut State, delivery: &Value) -> Option<Value> {
-    // A page placement the host refused is not left behind the settings: the next delivery tries it again, so
-    // nothing waits for a later change of the settings or a restart.
-    if state.pages_failed && !config_changed(delivery) {
-        state.pages_failed = state.configure_pages(host).is_err();
-    }
-    if config_changed(delivery) {
-        state.on_config_changed(host);
-        return None;
-    }
     if delivery["type"] == "cancelled" {
         let ticket = delivery["ticket"].as_u64()?;
         let handle = state
@@ -1345,6 +1337,11 @@ pub fn handle<H: Wire + Data>(host: &mut H, state: &mut State, delivery: &Value)
             let _ = state.complete_receive(host, handle, incoming, Err(answer::CANCELLED.into()));
         }
         return None;
+    }
+    // Retry page placement on a non-cancellation delivery: closing a cancelled receive
+    // and requesting release must not wait for configuration or placement.
+    if state.pages_failed || config_changed(delivery) {
+        state.pages_failed = state.configure_pages(host).is_err();
     }
     if delivery["type"] != "call" {
         return None;
@@ -1416,11 +1413,11 @@ mod tests {
         json!({"type":"call","ticket":ticket,"method":"input","args":{"peer":"pc","events":events,"end":end}})
     }
 
-    fn configuration(settings: Value) -> Value {
+    pub(super) fn configuration(settings: Value) -> Value {
         json!({"plugin":"control","settings":settings,"missing_permissions":[],"peers":[]})
     }
 
-    fn config_event() -> Value {
+    pub(super) fn config_event() -> Value {
         json!({"type":"event","provider":"host","service":CONFIG,"version":1,"event":"changed","data":{}})
     }
 
@@ -1460,6 +1457,55 @@ mod tests {
             asked,
             "a placement that holds is not asked again"
         );
+    }
+
+    #[test]
+    fn cancellation_releases_an_active_receive_before_retrying_page_placement() {
+        let mut state = State::default();
+        let mut host = Script::default();
+        let mut config = configuration(json!({"independent":false,"layout-page":true}));
+        config["peers"] = json!([{"device":"sender","permissions":[
+            {"owner":"control","name":"control.use"}
+        ]}]);
+        // Replay a button press before a settings event fails to place the page.
+        let receive =
+            json!({"type":"call","ticket":21,"method":"receive","args":{"peer":"sender"}});
+        host.results.extend([ok(config.clone()), ok(json!({}))]);
+        assert!(super::handle(&mut host, &mut state, &receive).is_none());
+        host.incoming
+            .push_back(b"{\"t\":\"button\",\"button\":\"left\",\"down\":true}\n".to_vec());
+        assert!(state.advance(&mut host, 7).is_none());
+        assert_eq!(host.sent.last().unwrap()["method"], "inject");
+        host.results.extend([
+            ok(config.clone()),
+            json!({"status":"error","code":"failed"}),
+        ]);
+        super::handle(&mut host, &mut state, &config_event());
+        assert!(state.placed_pages.is_none());
+
+        let before = host.sent.len();
+        host.results.push_back(ok(json!({})));
+        let cancelled = json!({"type":"cancelled","ticket":21});
+        assert!(super::handle(&mut host, &mut state, &cancelled).is_none());
+        assert_eq!(host.closed, 1);
+        let sent = &host.sent[before..];
+        assert_eq!(sent.len(), 1, "only release, no page retry or late reply");
+        assert_eq!(sent[0]["method"], "release");
+        assert_eq!(sent[0]["args"], json!({"owner":"sender","keep":false}));
+
+        config["peers"][0]["permissions"] = json!([]);
+        host.results.extend([ok(config), ok(json!({}))]);
+        super::handle(
+            &mut host,
+            &mut state,
+            &json!({"type":"event","service":"other"}),
+        );
+        let sent = &host.sent[before + 1..];
+        assert_eq!(sent.len(), 2, "retry only, no duplicate release or reply");
+        assert_eq!(sent[0]["method"], "get");
+        assert_eq!(sent[1]["method"], "set");
+        assert_eq!(state.placed_pages, Some(vec!["layout-page"]));
+        assert_eq!(host.closed, 1);
     }
 
     #[test]
@@ -2628,6 +2674,7 @@ mod tests {
 
 #[cfg(test)]
 mod multiplex_tests {
+    use super::tests::{config_event, configuration};
     use super::*;
     use crate::host::scripted::Script;
     use std::collections::{BTreeMap, VecDeque};
@@ -2722,6 +2769,85 @@ mod multiplex_tests {
 
     fn overload(code: &str) -> Value {
         json!({"status":"error","code":code,"message":"The request was refused"})
+    }
+
+    #[test]
+    fn configuration_retry_stops_only_revoked_receives_even_if_page_placement_fails() {
+        for placement in [ok(json!({})), overload("failed")] {
+            let mut state = State::default();
+            let mut host = Concurrent::default();
+            let mut config = configuration(json!({"independent":false}));
+            config["peers"] = json!(["sender", "other"].map(|device| json!({
+                "device":device,"permissions":[{"owner":"control","name":"control.use"}]
+            })));
+            host.wire
+                .results
+                .extend([ok(config.clone()), ok(json!({}))]);
+            state.configure_pages(&mut host).unwrap();
+
+            for (ticket, peer) in [(21, "sender"), (22, "other")] {
+                host.wire.results.push_back(ok(config.clone()));
+                state
+                    .receive(&mut host, ticket, &json!({"peer":peer}))
+                    .unwrap();
+            }
+            host.streams.insert(
+                21,
+                VecDeque::from([
+                    b"{\"t\":\"button\",\"button\":\"left\",\"down\":true}\n{\"t\":\"move\""
+                        .to_vec(),
+                    b",\"dx\":1,\"dy\":0}\n".to_vec(),
+                ]),
+            );
+            host.wire.results.push_back(ok(json!({})));
+            assert!(state.advance(&mut host, 21).is_none());
+            assert_eq!(host.wire.sent.last().unwrap()["method"], "inject");
+
+            host.wire.results.push_back(overload("failed"));
+            super::handle(&mut host, &mut state, &config_event());
+            assert!(
+                host.closed.is_empty(),
+                "a failed read has no new grant information"
+            );
+            config["peers"][0]["permissions"] = json!([]);
+            config["settings"]["layout-page"] = json!(true);
+            let placement_failed = placement["status"] != "ok";
+            host.wire.results.extend([ok(config), placement]);
+            let before = host.wire.sent.len();
+            super::handle(
+                &mut host,
+                &mut state,
+                &json!({"type":"event","service":"other"}),
+            );
+            assert_eq!(host.closed, [21], "close only the revoked stream");
+            assert!(host.wire.sent[before..].iter().any(|reply| {
+                reply["op"] == "reply"
+                    && reply["ticket"] == 21
+                    && reply["result"]["status"] == "not-accepted"
+            }));
+            assert_eq!(state.pages_failed, placement_failed);
+            assert!(state.advance(&mut host, 21).is_none());
+            assert_eq!(
+                host.streams[&21].len(),
+                1,
+                "no more reads on the revoked stream"
+            );
+
+            host.streams.insert(
+                22,
+                VecDeque::from([b"{\"t\":\"move\",\"dx\":2,\"dy\":0}\n".to_vec()]),
+            );
+            host.ready.push_back(22);
+            host.wire.results.push_back(ok(json!({})));
+            assert_eq!(state.next(&mut host), Ok(None));
+            let replayed: Vec<_> = host.wire.sent[before..]
+                .iter()
+                .filter(|call| call["method"] == "inject")
+                .collect();
+            assert_eq!(replayed.len(), 1);
+            assert_eq!(replayed[0]["args"]["owner"], "other");
+            assert_eq!(replayed[0]["args"]["events"][0]["dx"], 2);
+        }
     }
 
     #[test]

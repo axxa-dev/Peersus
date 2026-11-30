@@ -544,7 +544,6 @@ impl Ui {
         if changed {
             // A failed send clears the ongoing gesture. Redraw it at rest, even on a clock event.
             let _ = self.send(state, host, inputs, at);
-            let _ = self.rest(state, host);
         }
         changed
     }
@@ -653,44 +652,25 @@ impl Ui {
                 };
                 let pad_stuck = self.pad.is_some() && silent(self.pad_at);
                 let wheel_stuck = self.wheel.is_some() && silent(self.wheel_at);
-                // Each control's lost lift ends only that control; the gesture ends when every live control is
-                // silent.
-                let live = [
-                    (self.pad.is_some(), pad_stuck),
-                    (self.wheel.is_some(), wheel_stuck),
-                ];
-                let stuck = live.iter().any(|&(_, quiet)| quiet)
-                    && live.iter().all(|&(on, quiet)| !on || quiet);
-                let expired_backspace = self
-                    .erasing
-                    .is_some_and(|down| at.saturating_sub(down) >= STUCK_MS);
-                // Ending a gesture nobody holds is housekeeping: the person did nothing that could fail, so a close the
-                // other device never acknowledged is not said to them.
-                if stuck {
-                    // A drag whose finger's lift was lost lets go of its button.
-                    if let Some(pad) = self.pad.take().filter(|pad| pad.dragging) {
-                        let _ = self.send(state, host, self.let_go(pad.drag_side), at);
-                    }
-                    let _ = self.end(state, host);
-                } else if pad_stuck {
-                    // Only the pad's lift was lost: its drag lets go, the wheel turning goes on.
+                let expired_backspace = silent(self.erasing);
+                let stuck = pad_stuck || wheel_stuck;
+                // A missing lift expires only its own control. In particular, a pad drag
+                // lets go of its button only if the dedicated button isn't still holding it.
+                if pad_stuck {
                     if let Some(pad) = self.pad.take().filter(|pad| pad.dragging) {
                         let _ = self.send(state, host, self.let_go(pad.drag_side), at);
                     }
                     self.pad_at = None;
-                    return Ok(self.tree());
-                } else if wheel_stuck {
-                    // Only the wheel's lift was lost: it holds nothing on the other computer, the pad goes on.
+                }
+                if wheel_stuck {
                     self.wheel = None;
                     self.wheel_at = None;
                     self.owed = 0;
-                    return Ok(self.tree());
-                } else if expired_backspace {
+                }
+                if expired_backspace {
                     self.erasing = None;
-                    let _ = self.rest(state, host);
-                } else if !self.holding() && idle {
-                    let _ = self.end(state, host);
-                } else if self
+                }
+                if self
                     .erasing
                     .is_some_and(|down| at.saturating_sub(down) >= REPEAT_AFTER_MS)
                 {
@@ -700,6 +680,16 @@ impl Ui {
                     }
                 }
                 let buttons_changed = self.tick_buttons(state, host, at);
+                if !self.holding() {
+                    // Timeout housekeeping does not report a missed close acknowledgement.
+                    if stuck {
+                        let _ = self.end(state, host);
+                    } else if expired_backspace || buttons_changed {
+                        let _ = self.rest(state, host);
+                    } else if idle {
+                        let _ = self.end(state, host);
+                    }
+                }
                 if self
                     .opened
                     .is_some_and(|opened| at.saturating_sub(opened) >= 5000)
@@ -1716,6 +1706,99 @@ mod tests {
         .unwrap();
         assert_eq!(rests(&host), 1);
         assert!(state.outgoing.is_none());
+    }
+
+    #[test]
+    fn an_expired_wheel_contact_does_not_end_a_live_backspace_press() {
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "wheel", "down", 0, 0, 0);
+        let backspace_at = STUCK_MS - REPEAT_AFTER_MS;
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "backspace",
+            "down",
+            0,
+            0,
+            backspace_at,
+        );
+        let key = json!({"t":"key","key":"backspace"});
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, STUCK_MS);
+        assert!(ui.wheel.is_none());
+        assert_eq!(written(&host), [key.clone(), key.clone()]);
+        assert_eq!(host.shutdowns, 0, "Backspace still owns the stream");
+
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, backspace_at + STUCK_MS);
+        assert_eq!(written(&host), [key.clone(), key]);
+        assert_eq!(host.shutdowns, 1);
+        assert!(!ui.holding() && state.outgoing.is_none());
+    }
+
+    #[test]
+    fn an_expired_wheel_contact_does_not_clear_a_latched_button() {
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "wheel", "down", 0, 0, 0);
+        lock_button(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            STUCK_MS - HOLD_LOCK_MS,
+        );
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, STUCK_MS);
+        assert!(ui.wheel.is_none());
+        assert!(ui.has_mouse_lock());
+        assert_eq!(buttons(&host), [button_input("left", true)]);
+        assert_eq!(host.shutdowns, 0);
+
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "down",
+            0,
+            0,
+            STUCK_MS + 1,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            STUCK_MS + 2,
+        );
+        assert_eq!(
+            buttons(&host),
+            [button_input("left", true), button_input("left", false)]
+        );
+        assert_eq!(host.shutdowns, 1);
+        assert!(!ui.holding() && state.outgoing.is_none());
+    }
+
+    #[test]
+    fn an_expired_wheel_contact_closes_its_scroll_stream_when_nothing_else_is_held() {
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "wheel", "down", 0, 0, 0);
+        event(
+            &mut ui, &mut state, &mut host, "wheel", "move", 0, 24000, 10,
+        );
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, 10 + STUCK_MS);
+        assert_eq!(written(&host), [json!({"t":"scroll","dx":0,"dy":1})]);
+        assert_eq!(host.shutdowns, 1);
+        assert!(!ui.holding() && state.outgoing.is_none());
     }
 
     #[test]
