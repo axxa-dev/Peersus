@@ -187,6 +187,17 @@
         }
       },
       {
+        "id": "tap-anywhere-to-click",
+        "platforms": ["android"],
+        "label": "Tap anywhere to click",
+        "help": "On: tap anywhere on the touchpad to click. Off: move and scroll only; use the Left and Right buttons to click.",
+        "scope": "global",
+        "kind": {
+          "type": "toggle",
+          "default": true
+        }
+      },
+      {
         "id": "independent",
         "label": "Independent pointer per device",
         "help": "Each device that controls this computer gets a pointer of its own, apart from this computer's mouse. Needs a desktop that draws a pointer per tablet tool, such as GNOME; elsewhere the shared pointer moves.",

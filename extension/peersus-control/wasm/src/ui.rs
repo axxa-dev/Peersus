@@ -16,15 +16,17 @@ pub struct Ui {
     needs_choice: bool,
     /// What the page says when its chosen device is no longer ready.
     dropped: Option<Dropped>,
-    /// Buttons locked down by the Left and Right keys: pressed once, held until pressed again.
-    locked: Vec<&'static str>,
+    buttons: [ButtonState; 2],
     /// The pad's left edge and width (thousandths of a logical pixel), from its measured size: a tap
     /// on its left half is a left click, on its right half a right click.
     pad_bounds: Option<(i32, i32)>,
     pad: Option<Pad>,
+    /// False by default: taps and tap-to-drag are available unless the setting is turned off.
+    pad_motion_only: bool,
+    pad_mode_changed: bool,
     /// When and on which half the last tap landed: a press soon after it, held and swiped, drags
     /// with that button.
-    last_tap: Option<(u64, &'static str)>,
+    last_tap: Option<(u64, Side)>,
     /// When Backspace went down, independently of activity on other controls.
     erasing: Option<u64>,
     wheel: Option<i32>,
@@ -42,6 +44,49 @@ pub struct Ui {
     /// deadline, even through a press held still.
     opened: Option<u64>,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    const BOTH: [Self; 2] = [Self::Left, Self::Right];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+enum ButtonState {
+    #[default]
+    Idle,
+    Pending(u64),
+    /// The press passed the threshold, but the finger has not lifted to leave a latched lock.
+    Held(u64),
+    Locked,
+    /// A new press unlocked the button. Its lift must not count as a click.
+    Unlocking(u64),
+}
+
+impl ButtonState {
+    fn locked(self) -> bool {
+        matches!(self, Self::Held(_) | Self::Locked)
+    }
+
+    fn pressed_at(self) -> Option<u64> {
+        match self {
+            Self::Pending(at) | Self::Held(at) | Self::Unlocking(at) => Some(at),
+            Self::Idle | Self::Locked => None,
+        }
+    }
+}
+
 /// One finger on the pad and what it has done so far.
 struct Pad {
     x: i32,
@@ -49,8 +94,8 @@ struct Pad {
     at: u64,
     travelled: f64,
     dragging: bool,
-    tap_side: &'static str,
-    drag_side: &'static str,
+    tap_side: Option<Side>,
+    drag_side: Side,
     armed: bool,
 }
 /// The chosen device that can no longer be controlled, and what the page says of it.
@@ -64,6 +109,8 @@ const TAP_MS: u64 = 250;
 const TAP_TRAVEL: f64 = 8.;
 /// A press this soon after a tap, then swiped, drags with the tapped button.
 const TAP_THEN_HOLD_MS: u64 = 300;
+/// A dedicated mouse button latches after being pressed for this long.
+const HOLD_LOCK_MS: u64 = 2_000;
 /// A held Backspace first repeats after this, then at every tick of the page's clock.
 const REPEAT_AFTER_MS: u64 = 500;
 /// A press, drag or scroll with no gesture activity for this long lost its end: it is let go.
@@ -161,6 +208,23 @@ impl Standing {
 impl Ui {
     pub(crate) fn permission_changed(&mut self) {
         self.needs_refresh = true;
+    }
+
+    pub(crate) fn set_pad_taps(&mut self, enabled: bool) {
+        let motion_only = !enabled;
+        if self.pad_motion_only == motion_only {
+            return;
+        }
+        self.pad_motion_only = motion_only;
+        self.pad_mode_changed = true;
+        if motion_only {
+            self.last_tap = None;
+            if let Some(pad) = &mut self.pad {
+                // Disarm this contact, but preserve the release of a drag already sent.
+                pad.tap_side = None;
+                pad.armed = false;
+            }
+        }
     }
 
     fn mark_missing(peer: &mut Value, permission: &Permission) {
@@ -419,27 +483,78 @@ impl Ui {
         self.pad.is_some() || self.wheel.is_some()
     }
     /// Which button a tap at `x` is: left on the left half of the pad, right on its right half.
-    fn side(&self, x: i32) -> &'static str {
+    fn side(&self, x: i32) -> Side {
         match self.pad_bounds {
             Some((left, width))
                 if width > 0 && i64::from(x) >= i64::from(left) + i64::from(width) / 2 =>
             {
-                "right"
+                Side::Right
             }
-            _ => "left",
+            _ => Side::Left,
         }
     }
-    /// Whether anything is held on the other computer: a finger on the pad, the wheel or
-    /// Backspace, or a locked button.
-    fn holding(&self) -> bool {
-        self.pointer_busy() || self.erasing.is_some() || !self.locked.is_empty()
+    fn has_mouse_lock(&self) -> bool {
+        self.buttons.iter().any(|button| button.locked())
     }
-    /// What a drag ending with `button` sends: its release, unless a lock still holds that button.
-    fn let_go(&self, button: &'static str) -> Vec<Value> {
-        if self.locked.contains(&button) {
+
+    /// Whether a control is still pressed or a mouse button is latched.
+    fn holding(&self) -> bool {
+        self.pointer_busy()
+            || self.erasing.is_some()
+            || self
+                .buttons
+                .iter()
+                .any(|button| !matches!(button, ButtonState::Idle))
+    }
+
+    fn pad_holds(&self, side: Side) -> bool {
+        self.pad
+            .as_ref()
+            .is_some_and(|pad| pad.dragging && pad.drag_side == side)
+    }
+
+    /// Two controls may hold the same remote button. The lock only sends an edge if the pad
+    /// does not already own the press (or still need it after the lock is released).
+    fn set_button(&mut self, side: Side, next: ButtonState, inputs: &mut Vec<Value>) {
+        let before = std::mem::replace(&mut self.buttons[side as usize], next);
+        if before.locked() != next.locked() && !self.pad_holds(side) {
+            inputs.push(button_input(side.id(), next.locked()));
+        }
+    }
+
+    fn tick_buttons<H: Wire + Data>(&mut self, state: &mut State, host: &mut H, at: u64) -> bool {
+        let mut inputs = Vec::new();
+        let mut changed = false;
+        for side in Side::BOTH {
+            let button = self.buttons[side as usize];
+            let Some(since) = button.pressed_at() else {
+                continue;
+            };
+            let elapsed = at.saturating_sub(since);
+            let next = if elapsed >= STUCK_MS {
+                ButtonState::Idle
+            } else if matches!(button, ButtonState::Pending(_)) && elapsed >= HOLD_LOCK_MS {
+                ButtonState::Held(since)
+            } else {
+                continue;
+            };
+            self.set_button(side, next, &mut inputs);
+            changed = true;
+        }
+        if changed {
+            // A failed send clears the ongoing gesture. Redraw it at rest, even on a clock event.
+            let _ = self.send(state, host, inputs, at);
+            let _ = self.rest(state, host);
+        }
+        changed
+    }
+
+    /// What a drag ending with `side` sends: its release, unless a lock still holds that button.
+    fn let_go(&self, side: Side) -> Vec<Value> {
+        if self.buttons[side as usize].locked() {
             Vec::new()
         } else {
-            vec![button_input(button, false)]
+            vec![button_input(side.id(), false)]
         }
     }
     /// A gesture ended with nothing held: the connection is closed so the other computer is free,
@@ -465,7 +580,7 @@ impl Ui {
         self.erasing = None;
         self.owed = 0;
         // Ending lets go of everything on the other computer, locked buttons with it.
-        self.locked.clear();
+        self.buttons.fill(ButtonState::Idle);
         self.last_input = None;
         self.pad_at = None;
         self.wheel_at = None;
@@ -496,8 +611,11 @@ impl Ui {
             && self.needs_refresh
             && self.refresh(state, host, at).unwrap_or(false);
         let value = self.page_event(state, host, event, at)?;
+        let pad_mode_changed = std::mem::take(&mut self.pad_mode_changed);
         Ok(
-            if self.observe_stop(state, host) || (stopped || changed) && value.is_null() {
+            if self.observe_stop(state, host)
+                || (stopped || changed || pad_mode_changed) && value.is_null()
+            {
                 self.tree()
             } else {
                 value
@@ -515,7 +633,10 @@ impl Ui {
         let id = event["id"].as_str().unwrap_or("");
         match event["t"].as_str() {
             Some("open") => {
-                // A page opened anew starts over: what was said about the last visit is gone.
+                // A fresh visit must not inherit a gesture even if the previous hide was lost.
+                if self.holding() {
+                    let _ = self.end(state, host);
+                }
                 self.dropped = None;
                 self.refresh(state, host, at)?;
                 return Ok(self.tree());
@@ -578,6 +699,7 @@ impl Ui {
                         return Ok(self.tree());
                     }
                 }
+                let buttons_changed = self.tick_buttons(state, host, at);
                 if self
                     .opened
                     .is_some_and(|opened| at.saturating_sub(opened) >= 5000)
@@ -601,7 +723,7 @@ impl Ui {
                 let refreshed = self.list_block.is_none()
                     && at.saturating_sub(self.refreshed) >= 2000
                     && self.refresh(state, host, at).unwrap_or(false);
-                if stuck || expired_backspace || refreshed {
+                if stuck || expired_backspace || refreshed || buttons_changed {
                     return Ok(self.tree());
                 }
             }
@@ -689,32 +811,59 @@ impl Ui {
                     .ok_or(remote::answer::NOT_UNDERSTOOD)?;
                 let mut inputs = Vec::new();
                 match id {
-                    // Left and Right lock their button: pressed once it is held on the other computer, pressed
-                    // again it is let go. With one locked, a swipe on the pad drags with it.
                     "left" | "right" => {
-                        if phase != "down" {
+                        let side = if id == "left" {
+                            Side::Left
+                        } else {
+                            Side::Right
+                        };
+                        let button = self.buttons[side as usize];
+                        let stamp = event["at"].as_u64().ok_or(remote::answer::NOT_UNDERSTOOD)?;
+                        if button.pressed_at().is_some_and(|down| stamp < down) {
                             return Ok(Value::Null);
                         }
-                        let button = if id == "left" { "left" } else { "right" };
-                        // A pad drag with the same button already holds it: the lock joins or leaves that
-                        // hold without pressing or letting go a second time.
-                        let dragging = self
-                            .pad
-                            .as_ref()
-                            .is_some_and(|pad| pad.dragging && pad.drag_side == button);
-                        if let Some(index) = self.locked.iter().position(|locked| *locked == button)
-                        {
-                            self.locked.remove(index);
-                            if !dragging {
-                                inputs.push(button_input(button, false));
+                        let next = match (phase, button) {
+                            ("down", ButtonState::Idle) if self.reachable() => {
+                                ButtonState::Pending(stamp)
                             }
-                        } else {
-                            self.locked.push(button);
-                            if !dragging {
-                                inputs.push(button_input(button, true));
+                            ("down", ButtonState::Idle) => {
+                                if self.chosen.is_some() {
+                                    let _ = self.end(state, host);
+                                }
+                                return Ok(self.tree());
                             }
-                        }
-                        self.send(state, host, inputs, at)?;
+                            ("down", ButtonState::Locked) => ButtonState::Unlocking(stamp),
+                            ("up", ButtonState::Pending(since))
+                                if stamp.saturating_sub(since) < STUCK_MS =>
+                            {
+                                if stamp.saturating_sub(since) >= HOLD_LOCK_MS {
+                                    // The finger stayed down past the threshold, but lifted before a tick saw it.
+                                    ButtonState::Locked
+                                } else {
+                                    if !self.pad_holds(side) {
+                                        inputs.extend([
+                                            button_input(side.id(), true),
+                                            button_input(side.id(), false),
+                                        ]);
+                                    }
+                                    ButtonState::Idle
+                                }
+                            }
+                            ("up", ButtonState::Held(since))
+                                if (HOLD_LOCK_MS..STUCK_MS)
+                                    .contains(&stamp.saturating_sub(since)) =>
+                            {
+                                ButtonState::Locked
+                            }
+                            ("up" | "cancel", button) if button.pressed_at().is_some() => {
+                                ButtonState::Idle
+                            }
+                            _ => return Ok(Value::Null),
+                        };
+                        self.set_button(side, next, &mut inputs);
+                        // An unlock begins on down, but it is still a release; like a lift
+                        // or cancel, it redraws at rest if sending fails.
+                        let _ = self.send(state, host, inputs, at);
                         let _ = self.rest(state, host);
                         return Ok(self.tree());
                     }
@@ -734,9 +883,8 @@ impl Ui {
                         }
                         return Ok(self.tree());
                     }
-                    // The whole pad is the mouse. A tap clicks with the half it lands on: left on the left half,
-                    // right on the right half. A tap and then, soon, a press held and swiped drags with the tapped
-                    // button; so does a press held still and then swiped. A swipe alone moves the pointer.
+                    // A tap clicks on either half of the pad if enabled. A tap and then a press
+                    // swiped soon after drags with the tapped button. A swipe alone only moves.
                     "pad" => {
                         match phase {
                             "down" => {
@@ -752,12 +900,13 @@ impl Ui {
                                     at,
                                     travelled: 0.,
                                     dragging: false,
-                                    tap_side,
+                                    tap_side: (!self.pad_motion_only).then_some(tap_side),
                                     drag_side: tapped.map_or(tap_side, |(_, side)| side),
                                     armed: tapped.is_some(),
                                 });
                             }
                             "move" => {
+                                let locked = self.has_mouse_lock();
                                 if let Some(pad) = &mut self.pad {
                                     let dx = (f64::from(x) - f64::from(pad.x)) / 1000.;
                                     let dy = (f64::from(y) - f64::from(pad.y)) / 1000.;
@@ -765,11 +914,10 @@ impl Ui {
                                         self.pad_at = Some(at);
                                         // Only a press that follows a tap drags; a swipe on its own only moves, however
                                         // long the finger rested before it. With a button locked, the pad only moves.
-                                        let starts =
-                                            self.locked.is_empty() && !pad.dragging && pad.armed;
+                                        let starts = !locked && !pad.dragging && pad.armed;
                                         if starts {
                                             pad.dragging = true;
-                                            inputs.push(button_input(pad.drag_side, true));
+                                            inputs.push(button_input(pad.drag_side.id(), true));
                                         }
                                         pad.travelled += dx.hypot(dy);
                                         pad.x = x;
@@ -789,18 +937,19 @@ impl Ui {
                                     self.pad_at = None;
                                     if pad.dragging {
                                         inputs.extend(self.let_go(pad.drag_side));
-                                    } else if self.locked.is_empty()
+                                    } else if !self.has_mouse_lock()
                                         && phase == "up"
                                         && pad.travelled < TAP_TRAVEL
                                         && at.saturating_sub(pad.at) <= TAP_MS
+                                        && let Some(side) = pad.tap_side
                                     {
                                         inputs.extend([
-                                            button_input(pad.tap_side, true),
-                                            button_input(pad.tap_side, false),
+                                            button_input(side.id(), true),
+                                            button_input(side.id(), false),
                                         ]);
                                         // Only a first tap can arm the next gesture.
                                         if !pad.armed {
-                                            self.last_tap = Some((at, pad.tap_side));
+                                            self.last_tap = Some((at, side));
                                         }
                                     }
                                 }
@@ -931,57 +1080,76 @@ impl Ui {
                 ridges,
             )],
         );
-        // Left and Right lock their button; a locked one is lit and says so.
-        let lock = |id: &'static str, caption: &str, radius: [u16; 4]| {
-            let locked = self.locked.contains(&id);
+        let mouse_button = |side: Side, caption: &str, radius: [u16; 4]| {
+            let state = self.buttons[side as usize];
+            let locked = state.locked();
+            let pressed = state.pressed_at().is_some();
+            let mut layers = Vec::with_capacity(if pressed { 2 } else { 1 });
+            if pressed {
+                layers.push(bx(
+                    None,
+                    json!({"width":fill(),"height":fill(),"at":[0,0],"background":"scrim","opacity":3000}),
+                    vec![],
+                ));
+            }
+            let label = if locked {
+                format!("{caption} 🔒")
+            } else {
+                caption.to_owned()
+            };
+            // Shift only the face, never the pointer capture or the arc that clips it.
+            layers.push(bx(
+                None,
+                json!({"width":fill(),"height":fill(),"center":true,"at":[0,if pressed {2000} else {0}]}),
+                vec![control_caption(&label)],
+            ));
             bx(
-                Some(id),
-                json!({"width":flex(),"height":px(120),"center":true,"radius":radius,
+                Some(side.id()),
+                json!({"width":flex(),"height":px(120),"radius":radius,"clip":true,
                 "background":if locked {"accent"} else {"raised"}}),
-                vec![control_caption(&if locked {
-                    format!("{caption} 🔒")
-                } else {
-                    caption.to_owned()
-                })],
+                layers,
             )
         };
         let buttons = bx(
             None,
             json!({"width":fill(),"horizontal":true,"gap":8,"center":true}),
             vec![
-                lock("left", "Left", [130, 8, 8, 8]),
+                mouse_button(Side::Left, "Left", [0, 8, 8, 0]),
                 wheel,
-                lock("right", "Right", [8, 130, 8, 8]),
+                mouse_button(Side::Right, "Right", [8, 0, 0, 8]),
             ],
         );
-        // The pad's two halves are its two buttons: a half lights up only while it is held down, dragging.
-        let touched = self
-            .pad
-            .as_ref()
-            .filter(|pad| pad.dragging)
-            .map(|pad| pad.drag_side);
-        let half = |side: &str, caption: &str| {
+        let pad_face = if self.pad_motion_only {
             bx(
                 None,
-                json!({"width":flex(),"height":fill(),"center":true,
-            "radius":[12,12,12,12],"background":if touched == Some(side) {"raised"} else {"transparent"}}),
-                vec![control_caption(caption)],
+                json!({"width":fill(),"height":flex(),"center":true}),
+                vec![control_caption("Touchpad")],
             )
-        };
-        let halves = bx(
-            None,
-            json!({"width":fill(),"height":flex(),"horizontal":true}),
-            vec![
-                half("left", "Left click"),
+        } else {
+            // With taps enabled, the dragging half lights up until its finger lifts.
+            let half = |side: Side, caption: &str| {
                 bx(
                     None,
-                    json!({"width":px(1),"height":fill(),"background":"border"}),
-                    vec![],
-                ),
-                half("right", "Right click"),
-            ],
-        );
-        let mut pad_content = vec![halves];
+                    json!({"width":flex(),"height":fill(),"center":true,"radius":[12,12,12,12],
+                    "background":if self.pad_holds(side) {"raised"} else {"transparent"}}),
+                    vec![control_caption(caption)],
+                )
+            };
+            bx(
+                None,
+                json!({"width":fill(),"height":flex(),"horizontal":true}),
+                vec![
+                    half(Side::Left, "Left click"),
+                    bx(
+                        None,
+                        json!({"width":px(1),"height":fill(),"background":"border"}),
+                        vec![],
+                    ),
+                    half(Side::Right, "Right click"),
+                ],
+            )
+        };
+        let mut pad_content = vec![pad_face];
         // The chooser is the application's own: the chosen device in a frame, and the menu of the others, those that cannot be
         // controlled dimmed and saying why. Only a device online here, allowed, and where Control is there and allowed to take
         // this device's input, can be chosen: input meant for a person at a sleeping screen does not belong there.
@@ -1074,11 +1242,21 @@ impl Ui {
                 ),
             ],
         );
+        const MOUSE_PADDING: u16 = 12;
+        const MOUSE_RADIUS: u16 = 140;
+        const INSET_RADIUS: u16 = MOUSE_RADIUS - MOUSE_PADDING;
         let content = vec![bx(
             None,
-            json!({"width":fill(),"height":flex(),"padding":12,"gap":8,
-            "radius":[140,140,32,32],"background":"surface","border":true}),
-            vec![buttons, surface, keyboard],
+            json!({"width":fill(),"height":flex(),"padding":MOUSE_PADDING,
+            "radius":[MOUSE_RADIUS,MOUSE_RADIUS,32,32],"background":"surface","border":true}),
+            // Clip the two buttons to one inset arc; individually their short boxes would
+            // shrink a radius of this size, bending away from the outline.
+            vec![bx(
+                None,
+                json!({"width":fill(),"height":flex(),"gap":8,
+                "radius":[INSET_RADIUS,INSET_RADIUS,0,0],"clip":true}),
+                vec![buttons, surface, keyboard],
+            )],
         )];
         json!({"k":"interval","id":"idle","milliseconds":250,"child":
             bx(None,json!({"width":fill(),"height":fill(),"gap":10}),content)})
@@ -1228,9 +1406,16 @@ mod tests {
     fn a_phone_stops_the_active_drag_on_either_grant_loss_and_only_new_choice_reopens_it() {
         for remote in [false, true] {
             let (mut ui, mut state, mut host) = ready();
-            event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10);
+            let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
             event(
-                &mut ui, &mut state, &mut host, "pad", "down", 1000, 1000, 20,
+                &mut ui,
+                &mut state,
+                &mut host,
+                "pad",
+                "down",
+                1000,
+                1000,
+                held_at + 10,
             );
             assert!(ui.holding() && state.outgoing.is_some());
             let bytes = host.written.len();
@@ -1258,9 +1443,7 @@ mod tests {
                     }),
                 );
             }
-            let stopped = ui
-                .event(&mut state, &mut host, &json!({"t":"tick","at":40}))
-                .unwrap();
+            let stopped = tick(&mut ui, &mut state, &mut host, held_at + 30);
             assert!(stopped.to_string().contains(if remote {
                 "not accepting control"
             } else {
@@ -1323,6 +1506,172 @@ mod tests {
     fn claim(host: &mut Script) {
         host.results
             .push_back(json!({"status":"ok","value":{"claim":43}}));
+    }
+
+    fn tick(ui: &mut Ui, state: &mut State, host: &mut Script, at: u64) -> Value {
+        ui.event(state, host, &json!({"t":"tick","id":"idle","at":at}))
+            .unwrap()
+    }
+
+    /// The lift observes the elapsed hold when there is no tick between the two samples.
+    fn lock_button(ui: &mut Ui, state: &mut State, host: &mut Script, id: &str, at: u64) -> u64 {
+        event(ui, state, host, id, "down", 0, 0, at);
+        let held_at = at + HOLD_LOCK_MS;
+        event(ui, state, host, id, "up", 0, 0, held_at);
+        held_at
+    }
+
+    #[test]
+    fn lifting_before_two_seconds_sends_one_click_and_cannot_lock_later() {
+        for (button, up_at) in [("left", 80), ("right", 1999)] {
+            let (mut ui, mut state, mut host) = ready();
+            event(&mut ui, &mut state, &mut host, button, "down", 0, 0, 0);
+            tick(&mut ui, &mut state, &mut host, up_at - 1);
+            assert!(
+                host.opened.is_empty(),
+                "no remote press before the decision"
+            );
+
+            event(&mut ui, &mut state, &mut host, button, "up", 0, 0, up_at);
+            assert_eq!(
+                written(&host),
+                [button_input(button, true), button_input(button, false)]
+            );
+            assert!(!ui.holding() && state.outgoing.is_none());
+            host.results
+                .push_back(json!({"status":"ok","value":ui.devices}));
+            tick(&mut ui, &mut state, &mut host, 2500);
+            assert_eq!(buttons(&host).len(), 2, "no late lock from a completed tap");
+        }
+    }
+
+    #[test]
+    fn two_seconds_latches_until_the_next_tap_even_if_a_tick_is_late() {
+        for tick_before_lift in [true, false] {
+            let (mut ui, mut state, mut host) = ready();
+            event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+            tick(&mut ui, &mut state, &mut host, 1999);
+            assert!(buttons(&host).is_empty());
+            if tick_before_lift {
+                host.results
+                    .push_back(json!({"status":"ok","value":ui.devices}));
+                assert!(!tick(&mut ui, &mut state, &mut host, 2000).is_null());
+                assert_eq!(buttons(&host), [button_input("left", true)]);
+            }
+            event(&mut ui, &mut state, &mut host, "left", "up", 0, 0, 2000);
+            assert_eq!(buttons(&host), [button_input("left", true)]);
+            assert!(ui.holding() && state.outgoing.is_some());
+
+            event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 2010);
+            event(&mut ui, &mut state, &mut host, "left", "up", 0, 0, 2020);
+            assert_eq!(
+                buttons(&host),
+                [button_input("left", true), button_input("left", false)]
+            );
+            assert!(!ui.holding() && state.outgoing.is_none());
+        }
+    }
+
+    #[test]
+    fn cancelling_a_button_press_sends_only_a_release_if_it_had_latched() {
+        for held in [false, true] {
+            let (mut ui, mut state, mut host) = ready();
+            event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 0);
+            if held {
+                host.results
+                    .push_back(json!({"status":"ok","value":ui.devices}));
+                tick(&mut ui, &mut state, &mut host, 2000);
+                assert_eq!(buttons(&host), [button_input("right", true)]);
+            }
+            let cancel_at = if held { 2010 } else { 100 };
+            event(
+                &mut ui, &mut state, &mut host, "right", "cancel", 0, 0, cancel_at,
+            );
+            event(
+                &mut ui,
+                &mut state,
+                &mut host,
+                "right",
+                "up",
+                0,
+                0,
+                cancel_at + 1,
+            );
+            assert_eq!(
+                buttons(&host),
+                if held {
+                    vec![button_input("right", true), button_input("right", false)]
+                } else {
+                    vec![]
+                }
+            );
+            assert!(!ui.holding() && state.outgoing.is_none());
+        }
+    }
+
+    #[test]
+    fn a_missing_mouse_button_lift_expires_without_leaving_a_lock() {
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        for at in [HOLD_LOCK_MS, STUCK_MS] {
+            host.results
+                .push_back(json!({"status":"ok","value":ui.devices}));
+            tick(&mut ui, &mut state, &mut host, at);
+        }
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            STUCK_MS + 1,
+        );
+        assert_eq!(
+            buttons(&host),
+            [button_input("left", true), button_input("left", false)]
+        );
+        assert!(!ui.holding() && state.outgoing.is_none());
+    }
+
+    #[test]
+    fn both_buttons_clip_to_the_same_inset_mouse_arc() {
+        let tree = Ui::default().tree();
+        let body = &tree["child"]["children"][0];
+        let inset = &body["children"][0];
+        assert_eq!(inset["style"]["clip"], true);
+        let padding = body["style"]["padding"].as_u64().unwrap();
+        let buttons = &inset["children"][0]["children"];
+        for (index, corner) in [(0, 0), (2, 1)] {
+            let body_radius = body["style"]["radius"][corner].as_u64().unwrap();
+            let inset_radius = inset["style"]["radius"][corner].as_u64().unwrap();
+            assert_eq!(inset_radius + padding, body_radius);
+            assert_eq!(
+                buttons[index]["style"]["radius"][corner], 0,
+                "the shared clip, not the short button, defines its outer arc"
+            );
+        }
+    }
+
+    #[test]
+    fn the_button_caption_moves_inward_on_press_and_returns_on_release() {
+        let (mut ui, mut state, mut host) = ready();
+        let offset = |tree: &Value| {
+            let button = &tree["child"]["children"][0]["children"][0]["children"][0]["children"][0];
+            button["children"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|child| child["style"]["center"] == true)
+                .find_map(|child| child["style"]["at"][1].as_i64())
+                .unwrap_or(0)
+        };
+        let rest = offset(&ui.tree());
+        let down = event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        assert!(offset(&down) > rest);
+        let up = event(&mut ui, &mut state, &mut host, "left", "up", 0, 0, 10);
+        assert_eq!(offset(&up), rest);
     }
 
     #[test]
@@ -1440,7 +1789,7 @@ mod tests {
         ui.devices
             .push(json!({"device":"other","name":"Other","online":true}));
         let tree = ui.tree();
-        let pad = &tree["child"]["children"][0]["children"][1];
+        let pad = &tree["child"]["children"][0]["children"][0]["children"][1];
         assert_eq!(pad["id"], "pad");
         assert_eq!(
             pad["observe"],
@@ -1516,25 +1865,62 @@ mod tests {
     #[test]
     fn a_locked_left_drags_with_the_pad_and_only_its_key_lets_it_go() {
         let (mut ui, mut state, mut host) = ready();
-        assert!(!event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10).is_null());
-        event(&mut ui, &mut state, &mut host, "left", "up", 0, 0, 20);
-        assert_eq!(
-            ui.locked,
-            ["left"],
-            "pressed once: locked, and lifting the finger does not unlock it"
-        );
+        let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
+        assert!(ui.buttons[Side::Left as usize].locked());
         // With Left locked, the pad only moves: no click of its own, and lifting it lets nothing go.
         event(
-            &mut ui, &mut state, &mut host, "pad", "down", 1000, 1000, 30,
+            &mut ui,
+            &mut state,
+            &mut host,
+            "pad",
+            "down",
+            1000,
+            1000,
+            held_at + 10,
         );
         event(
-            &mut ui, &mut state, &mut host, "pad", "move", 9000, 1000, 40,
+            &mut ui,
+            &mut state,
+            &mut host,
+            "pad",
+            "move",
+            9000,
+            1000,
+            held_at + 20,
         );
-        event(&mut ui, &mut state, &mut host, "pad", "up", 9000, 1000, 60);
-        assert_eq!(ui.locked, ["left"]);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "pad",
+            "up",
+            9000,
+            1000,
+            held_at + 30,
+        );
+        assert!(ui.buttons[Side::Left as usize].locked());
         assert!(state.outgoing.is_some(), "the drag is still in progress");
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 700);
-        assert!(ui.locked.is_empty(), "pressed again: let go");
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "down",
+            0,
+            0,
+            held_at + 700,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            held_at + 720,
+        );
+        assert!(!ui.has_mouse_lock(), "pressed again: let go");
         let events = written(&host);
         assert_eq!(events.first(), Some(&button_input("left", true)));
         assert_eq!(events.last(), Some(&button_input("left", false)));
@@ -1707,12 +2093,14 @@ mod tests {
             &json!({"t":"tick","id":"idle","at":4000}),
         )
         .unwrap();
+        event(&mut ui, &mut state, &mut host, "left", "up", 0, 0, 4010);
         assert!(state.outgoing.is_some(), "a locked button does not expire");
         assert_eq!(
             written(&host),
             vec![json!({"t":"text","text":"a"}), button_input("left", true)]
         );
         event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 4100);
+        event(&mut ui, &mut state, &mut host, "left", "up", 0, 0, 4110);
         assert!(state.outgoing.is_none());
         assert_eq!(host.shutdowns, 2);
     }
@@ -1741,20 +2129,20 @@ mod tests {
     fn keyboard_submission_awaits_acknowledgement_without_releasing_a_locked_button() {
         for confirmed in [false, true] {
             let (mut ui, mut state, mut host) = ready();
-            event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10);
+            let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
             host.acks = confirmed;
             host.silent = !confirmed;
             let result = ui.event(
                 &mut state,
                 &mut host,
-                &json!({"t":"submit","id":"keyboard","text":"abc","at":11}),
+                &json!({"t":"submit","id":"keyboard","text":"abc","at":held_at + 1}),
             );
             if confirmed {
                 assert!(result.is_ok());
-                assert_eq!(ui.locked, ["left"]);
+                assert!(ui.buttons[Side::Left as usize].locked());
             } else {
                 assert_eq!(result, Err(remote::answer::STOPPED));
-                assert!(ui.locked.is_empty());
+                assert!(!ui.has_mouse_lock());
             }
             assert!(state.outgoing.is_none());
             assert_eq!(host.shutdowns, 1);
@@ -1794,11 +2182,70 @@ mod tests {
         let (mut ui, mut state, mut host) = ready();
         event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10);
         event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 20);
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 30);
-        assert_eq!(ui.locked, ["right"]);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            HOLD_LOCK_MS + 10,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "right",
+            "up",
+            0,
+            0,
+            HOLD_LOCK_MS + 20,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "down",
+            0,
+            0,
+            HOLD_LOCK_MS + 30,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            HOLD_LOCK_MS + 40,
+        );
+        assert!(!ui.buttons[Side::Left as usize].locked());
+        assert!(ui.buttons[Side::Right as usize].locked());
         assert!(state.outgoing.is_some(), "Right still locked");
-        event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 40);
-        assert!(ui.locked.is_empty());
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "right",
+            "down",
+            0,
+            0,
+            HOLD_LOCK_MS + 50,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "right",
+            "up",
+            0,
+            0,
+            HOLD_LOCK_MS + 60,
+        );
+        assert!(!ui.has_mouse_lock());
         assert_eq!(
             written(&host),
             vec![
@@ -1814,28 +2261,25 @@ mod tests {
     fn a_press_held_still_rotates_its_connection_before_the_other_side_gives_up() {
         let (mut ui, mut state, mut host) = ready();
         event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
-        host.results.push_back(
-            json!({"status":"ok","value":[{"device":"scoped","name":"Computer","online":true}]}),
-        );
-        ui.event(
-            &mut state,
-            &mut host,
-            &json!({"t":"tick","id":"idle","at":5200}),
-        )
-        .unwrap();
+        let held_at = 100 + HOLD_LOCK_MS;
+        for at in [held_at, held_at + 5000] {
+            host.results
+                .push_back(json!({"status":"ok","value":ui.devices}));
+            tick(&mut ui, &mut state, &mut host, at);
+        }
         let lines = String::from_utf8(host.written.clone()).unwrap();
         assert!(
             lines.lines().any(|l| l == remote::CONTINUES),
             "rotated, keeping the press: {lines}"
         );
         assert!(state.outgoing.is_none());
-        assert_eq!(ui.locked, ["left"]);
+        assert!(ui.buttons[Side::Left as usize].locked());
     }
 
     #[test]
     fn a_chosen_device_that_goes_offline_is_unselected_and_said_so_and_nothing_takes_its_place() {
         let (mut ui, mut state, mut host) = ready();
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10);
+        lock_button(&mut ui, &mut state, &mut host, "left", 0);
         host.incoming.push_back(ack(host.written.len() as u64));
         let list = json!([
             {"device":"scoped","name":"Computer","online":false},
@@ -1851,13 +2295,13 @@ mod tests {
             )
             .unwrap();
         assert_eq!(ui.chosen, None, "never redirected to the other device");
-        assert!(ui.locked.is_empty());
+        assert!(!ui.has_mouse_lock());
         assert!(state.outgoing.is_none());
         assert_eq!(host.shutdowns, 1);
         let drawn = page.to_string();
         assert!(drawn.contains("Computer was unselected: it is offline."));
         // The page is the one it was: the buttons, the pad and the keyboard in their places, the chooser closed.
-        let surface = &page["child"]["children"][0]["children"];
+        let surface = &page["child"]["children"][0]["children"][0]["children"];
         assert_eq!(surface.as_array().map(Vec::len), Some(3));
         assert_eq!(surface[0]["children"][1]["id"], "wheel");
         assert_eq!(surface[1]["id"], "pad");
@@ -1866,7 +2310,7 @@ mod tests {
         // A press on the pad or on a button is drawn at rest and sends nothing.
         let before = host.written.len();
         let pressed = event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 2020);
-        assert!(ui.locked.is_empty() && !pressed.to_string().contains("🔒"));
+        assert!(!ui.holding() && !pressed.to_string().contains("🔒"));
         event(&mut ui, &mut state, &mut host, "pad", "down", 0, 0, 2030);
         event(&mut ui, &mut state, &mut host, "pad", "up", 0, 0, 2040);
         assert!(ui.pad.is_none());
@@ -1904,7 +2348,7 @@ mod tests {
     #[test]
     fn a_removed_destination_is_unselected_and_not_replaced() {
         let (mut ui, mut state, mut host) = ready();
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10);
+        lock_button(&mut ui, &mut state, &mut host, "left", 0);
         host.incoming.push_back(ack(host.written.len() as u64));
         host.results.push_back(json!({"status":"ok","value":[
             {"device":"another","name":"Other","online":true}
@@ -1916,7 +2360,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ui.chosen, None);
-        assert!(ui.locked.is_empty());
+        assert!(!ui.has_mouse_lock());
         assert!(state.outgoing.is_none());
         let drawn = ui.tree().to_string();
         assert!(drawn.contains("Computer was unselected: it is no longer paired."));
@@ -2067,7 +2511,7 @@ mod tests {
             before,
             "nothing is sent to a computer that is offline"
         );
-        assert!(ui.locked.is_empty());
+        assert!(!ui.has_mouse_lock());
         assert!(ui.pad.is_none());
         assert!(state.outgoing.is_none());
         assert_eq!(host.shutdowns, 1);
@@ -2206,17 +2650,44 @@ mod tests {
         left_drag(&mut ui, &mut state, &mut host);
         let before = buttons(&host).len();
         // The drag already holds left: the lock joins it without a second press, and the lift leaves it down.
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 130);
-        event(&mut ui, &mut state, &mut host, "pad", "up", 2000, 1000, 140);
+        let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 130);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "pad",
+            "up",
+            2000,
+            1000,
+            held_at + 10,
+        );
         assert_eq!(
             buttons(&host).len(),
             before,
             "no press or release while one of them holds it"
         );
-        assert_eq!(ui.locked, ["left"]);
+        assert!(ui.buttons[Side::Left as usize].locked());
         // The lock's own key lets it go.
-        claim(&mut host);
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 150);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "down",
+            0,
+            0,
+            held_at + 20,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            held_at + 30,
+        );
         assert_eq!(buttons(&host)[before..], [button_input("left", false)]);
     }
 
@@ -2253,39 +2724,158 @@ mod tests {
     }
 
     #[test]
-    fn leaving_the_page_lets_go_of_a_locked_button() {
-        let (mut ui, mut state, mut host) = ready();
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
-        assert!(ui.holding());
-        // Still seen: nothing changes.
-        let seen = json!({"t":"visibility","id":"pad","visible":true,"foreground":true});
-        assert!(ui.event(&mut state, &mut host, &seen).unwrap().is_null());
-        assert!(ui.holding());
-        // The page is no longer seen: the hold ends and the connection with it.
-        let gone = json!({"t":"visibility","id":"pad","visible":false,"foreground":false});
-        ui.event(&mut state, &mut host, &gone).unwrap();
-        assert!(!ui.holding() && ui.locked.is_empty());
-        assert!(state.outgoing.is_none());
+    fn leaving_or_switching_discards_pending_presses_and_releases_locks_on_the_old_device() {
+        let exits = [
+            json!({"t":"visibility","id":"pad","visible":false,"foreground":false}),
+            json!({"t":"visibility","id":"pad","visible":true,"foreground":false}),
+            json!({"t":"choose","id":CHOOSER,"device":"other"}),
+            json!({"t":"open"}),
+        ];
+        for exit in exits {
+            for (held, rotated) in [(false, false), (true, false), (true, true)] {
+                let (mut ui, mut state, mut host) = ready();
+                ui.devices
+                    .push(json!({"device":"other","name":"Other","online":true}));
+                if held {
+                    lock_button(&mut ui, &mut state, &mut host, "left", 100);
+                } else {
+                    event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
+                    host.results.clear(); // no stream was claimed by the pending press
+                }
+                if rotated {
+                    state.rotate(&mut host).unwrap();
+                    claim(&mut host); // after a handoff, a finishing stream goes to the same device
+                }
+                if exit["t"] == "open" {
+                    host.results
+                        .push_back(json!({"status":"ok","value":ui.devices}));
+                }
+
+                let seen = json!({"t":"visibility","id":"pad","visible":true,"foreground":true});
+                assert!(ui.event(&mut state, &mut host, &seen).unwrap().is_null());
+                assert!(ui.holding());
+                ui.event(&mut state, &mut host, &exit).unwrap();
+                event(
+                    &mut ui,
+                    &mut state,
+                    &mut host,
+                    "left",
+                    "up",
+                    0,
+                    0,
+                    HOLD_LOCK_MS + 200,
+                );
+                assert!(!ui.holding() && state.outgoing.is_none(), "{exit}");
+                if exit["t"] == "choose" {
+                    assert_eq!(ui.chosen.as_deref(), Some("other"));
+                }
+                if !held {
+                    assert!(host.opened.is_empty() && host.written.is_empty());
+                    continue;
+                }
+
+                // Feed the sender's stream(s) and EOFs into the real guest receiver. In
+                // particular the `continues` EOF alone must not release a held button.
+                assert_eq!(host.shutdowns, 1 + usize::from(rotated));
+                let mut receiver = State::default();
+                let mut received = Script::default();
+                received.incoming.push_back(host.written);
+                for index in 0..host.shutdowns {
+                    received.results.push_back(
+                        json!({"status":"ok","value":{"settings":{"independent":false}}}),
+                    );
+                    if index == 0 {
+                        received
+                            .results
+                            .push_back(json!({"status":"ok","value":{"applied":1}}));
+                    }
+                    if index + 1 == host.shutdowns {
+                        received
+                            .results
+                            .push_back(json!({"status":"ok","value":{"released":true}}));
+                    }
+                    assert!(remote::handle(&mut received, &mut receiver, &json!({
+                        "type":"call","ticket":index + 1,"method":"receive","args":{"peer":"phone"}
+                    })).is_none());
+                    if index == 0 {
+                        assert_eq!(receiver.next(&mut received), Ok(None)); // replay the press
+                    }
+                    assert_eq!(receiver.next(&mut received), Ok(None)); // process EOF
+                    assert_eq!(received.sent.last().unwrap()["result"]["status"], "ok");
+                }
+                let calls: Vec<_> = received
+                    .sent
+                    .iter()
+                    .filter(|message| message["service"] == "peersus.input")
+                    .map(|message| (message["method"].as_str().unwrap(), message["args"].clone()))
+                    .collect();
+                assert_eq!(
+                    calls,
+                    [
+                        (
+                            "inject",
+                            json!({"owner":"phone","events":[button_input("left", true)]})
+                        ),
+                        ("release", json!({"owner":"phone","keep":false})),
+                    ]
+                );
+                assert!(
+                    host.sent
+                        .iter()
+                        .filter(|message| message["method"] == "send")
+                        .all(|message| message["args"]["device"] == "scoped")
+                );
+            }
+        }
     }
 
     #[test]
     fn a_failed_background_rotation_lets_go_here_and_redraws() {
         let (mut ui, mut state, mut host) = ready();
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
+        let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 100);
         assert!(ui.holding() && ui.opened.is_some());
         // The other side never acknowledges the rotation.
         host.acks = false;
         host.results.push_back(
             json!({"status":"ok","value":[{"device":"scoped","name":"Computer","online":true}]}),
         );
-        let drawn = ui
-            .event(&mut state, &mut host, &json!({"t":"tick","at":100 + 5000}))
-            .unwrap();
-        assert!(
-            !ui.holding() && ui.locked.is_empty(),
-            "nothing is shown held after it"
-        );
+        let drawn = tick(&mut ui, &mut state, &mut host, held_at + 5000);
+        assert!(!ui.holding(), "nothing is shown held after it");
         assert_eq!(drawn, ui.tree());
+    }
+
+    #[test]
+    fn unlocking_an_unreachable_device_redraws_the_button_at_rest() {
+        let (mut ui, mut state, mut host) = ready();
+        let ordinary = ui.tree();
+        let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 100);
+        state.rotate(&mut host).unwrap();
+        let offline = json!({"status":"error","code":"failed","message":"offline"});
+        host.results.extend([offline.clone(), offline]);
+
+        let drawn = event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "down",
+            0,
+            0,
+            held_at + 10,
+        );
+        assert_eq!(drawn, ordinary);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            0,
+            0,
+            held_at + 20,
+        );
+        assert!(!ui.holding() && state.outgoing.is_none());
+        assert_eq!(buttons(&host), [button_input("left", true)]);
     }
 
     #[test]

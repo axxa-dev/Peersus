@@ -235,6 +235,13 @@ impl State {
         const OPTIONS: [(&str, &str); 2] = [("layout-page", "layout"), ("remote-page", "remote")];
         let config = self.call(host, CONFIG, "get", json!({}))?;
         self.readiness.update(&config)?;
+        // CONFIG.changed runs the same read as startup. The open Remote page uses the new
+        // mode on its next event; it does not need a new page instance or placement.
+        let tap_anywhere = config["settings"]
+            .get("tap-anywhere-to-click")
+            .map_or(Some(true), Value::as_bool)
+            .ok_or(answer::NOT_UNDERSTOOD)?;
+        self.ui.set_pad_taps(tap_anywhere);
         let wanted: Vec<&'static str> = OPTIONS
             .iter()
             .filter(|(option, _)| config["settings"][*option].as_bool().unwrap_or(false))
@@ -1735,6 +1742,149 @@ mod tests {
         assert!(super::handle(&mut host, &mut state, &config_event()).is_none());
         assert_eq!(host.sent.len(), before + 1);
         assert_eq!(host.sent.last().unwrap()["method"], "get");
+    }
+
+    #[test]
+    fn live_tap_setting_changes_which_gestures_emit_button_edges() {
+        let mut host = Script {
+            acks: true,
+            ..Script::default()
+        };
+        let mut state = State::default();
+        let peers = json!([{"device":"pc","name":"Computer","online":true}]);
+        let config = |settings| {
+            let mut config = configuration(settings);
+            config["peers"] = json!([{"device":"pc","permissions":[
+                {"owner":"host","name":"peers.send"},{"owner":"control","name":"control.use"}
+            ]}]);
+            ok(config)
+        };
+        let view = |host: &mut Script, state: &mut State, event: Value| {
+            let reply = super::handle(
+                host, state,
+                &json!({"type":"call","ticket":1,"method":"view","args":{"page":"remote","event":event}}),
+            ).unwrap();
+            assert_eq!(reply["result"]["status"], "ok", "{reply}");
+        };
+        let pointer =
+            |id, phase, x, y, at| json!({"t":"pointer","id":id,"phase":phase,"x":x,"y":y,"at":at});
+        let sent_input = |host: &Script, from| {
+            std::str::from_utf8(&host.written[from..])
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .filter(|event| event.get("t").is_some())
+                .collect::<Vec<_>>()
+        };
+        let click = |button| {
+            [
+                json!({"t":"button","button":button,"down":true}),
+                json!({"t":"button","button":button,"down":false}),
+            ]
+        };
+
+        host.results
+            .extend([config(json!({})), ok(json!({})), ok(peers.clone())]);
+        state.configure_pages(&mut host).unwrap();
+        view(&mut host, &mut state, json!({"t":"open"}));
+        view(
+            &mut host,
+            &mut state,
+            json!({"t":"size","id":"pad","x":0,"y":0,"width":100_000,"height":80_000}),
+        );
+        for (x, y, at, button) in [(1000, 1000, 10, "left"), (99_000, 79_000, 400, "right")] {
+            let from = host.written.len();
+            host.results.push_back(ok(json!({"claim":at})));
+            view(&mut host, &mut state, pointer("pad", "down", x, y, at));
+            view(&mut host, &mut state, pointer("pad", "up", x, y, at + 10));
+            assert_eq!(sent_input(&host, from), click(button));
+        }
+
+        // A right tap armed the next gesture: turning taps off cancels that arm without
+        // swallowing its motion, even if the next finger is already down.
+        let from = host.written.len();
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "down", 1000, 1000, 450),
+        );
+        host.results.extend([
+            config(json!({"tap-anywhere-to-click":false})),
+            ok(peers.clone()),
+            ok(json!({"claim":60})),
+        ]);
+        assert!(super::handle(&mut host, &mut state, &config_event()).is_none());
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "move", 3000, 1000, 460),
+        );
+        view(&mut host, &mut state, pointer("pad", "up", 3000, 1000, 470));
+        assert_eq!(
+            sent_input(&host, from),
+            [json!({"t":"move","dx":5.0,"dy":0.0})]
+        );
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "down", 99_000, 79_000, 480),
+        );
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "up", 99_000, 79_000, 490),
+        );
+        assert_eq!(
+            sent_input(&host, from),
+            [json!({"t":"move","dx":5.0,"dy":0.0})]
+        );
+
+        let from = host.written.len();
+        host.results
+            .extend([ok(json!({"claim":100})), ok(json!({"claim":130}))]);
+        view(&mut host, &mut state, pointer("wheel", "down", 0, 0, 500));
+        view(
+            &mut host,
+            &mut state,
+            pointer("wheel", "move", 0, 24_000, 510),
+        );
+        view(
+            &mut host,
+            &mut state,
+            pointer("wheel", "up", 0, 24_000, 520),
+        );
+        view(&mut host, &mut state, pointer("left", "down", 0, 0, 530));
+        view(&mut host, &mut state, pointer("left", "up", 0, 0, 540));
+        let received = sent_input(&host, from);
+        assert_eq!(received.first(), Some(&json!({"t":"scroll","dx":0,"dy":1})));
+        assert_eq!(&received[1..], click("left"));
+
+        // Enabling taps cannot turn the lift of a finger pressed in motion-only mode into a click.
+        let from = host.written.len();
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "down", 1000, 1000, 550),
+        );
+        host.results.extend([
+            config(json!({"tap-anywhere-to-click":true})),
+            ok(peers),
+            ok(json!({"claim":170})),
+        ]);
+        assert!(super::handle(&mut host, &mut state, &config_event()).is_none());
+        view(&mut host, &mut state, pointer("pad", "up", 1000, 1000, 560));
+        assert!(sent_input(&host, from).is_empty());
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "down", 99_000, 79_000, 570),
+        );
+        view(
+            &mut host,
+            &mut state,
+            pointer("pad", "up", 99_000, 79_000, 580),
+        );
+        assert_eq!(sent_input(&host, from), click("right"));
     }
 
     #[test]
