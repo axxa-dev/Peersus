@@ -244,6 +244,11 @@ impl State {
             .map_or(Some(true), Value::as_bool)
             .ok_or(answer::NOT_UNDERSTOOD)?;
         self.ui.set_pad_taps(tap_anywhere);
+        let swipe_to_lock = config["settings"]
+            .get("swipe-to-lock")
+            .map_or(Some(true), Value::as_bool)
+            .ok_or(answer::NOT_UNDERSTOOD)?;
+        self.ui.set_swipe_lock(swipe_to_lock);
         let wanted: Vec<&'static str> = OPTIONS
             .iter()
             .filter(|(option, _)| config["settings"][*option].as_bool().unwrap_or(false))

@@ -198,6 +198,17 @@
         }
       },
       {
+        "id": "swipe-to-lock",
+        "platforms": ["android"],
+        "label": "Swipe a button to lock it",
+        "help": "On: press Left or Right and swipe to hold it down; tap it again to let go. Off: hold it for two seconds instead.",
+        "scope": "global",
+        "kind": {
+          "type": "toggle",
+          "default": true
+        }
+      },
+      {
         "id": "independent",
         "label": "Independent pointer per device",
         "help": "Each device that controls this computer gets a pointer of its own, apart from this computer's mouse. Needs a desktop that draws a pointer per tablet tool, such as GNOME; elsewhere the shared pointer moves.",

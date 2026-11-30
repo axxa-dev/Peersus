@@ -24,6 +24,11 @@ pub struct Ui {
     /// False by default: taps and tap-to-drag are available unless the setting is turned off.
     pad_motion_only: bool,
     pad_mode_changed: bool,
+    /// False by default: a mouse button locks when swiped past [`SWIPE_LOCK_PX`]. True: it locks after a hold of
+    /// [`HOLD_LOCK_MS`]. Each press keeps the way it began with, so changing the setting never converts a press.
+    hold_to_lock: bool,
+    /// The swipe of each mouse button's press that began with swipe-to-lock on.
+    swipes: [Option<Swipe>; 2],
     /// When and on which half the last tap landed: a press soon after it, held and swiped, drags
     /// with that button.
     last_tap: Option<(u64, Side)>,
@@ -74,6 +79,27 @@ enum ButtonState {
     Unlocking(u64),
 }
 
+/// Where a swipe-to-lock press began and how far its finger has moved since (thousandths of a logical pixel).
+#[derive(Clone, Copy)]
+struct Swipe {
+    from: (i32, i32),
+    moved: (i32, i32),
+}
+
+/// What a swipe-to-lock press shows: how far the face slid (whole logical pixels, in thousandths) and the progress
+/// toward the lock in quarters (4 is locked). Compared to redraw only when it changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SwipeLook {
+    slide: [i32; 2],
+    quarters: u8,
+}
+
+impl Swipe {
+    fn distance(self) -> f64 {
+        f64::from(self.moved.0).hypot(f64::from(self.moved.1)) / 1000.
+    }
+}
+
 impl ButtonState {
     fn locked(self) -> bool {
         matches!(self, Self::Held(_) | Self::Locked)
@@ -109,8 +135,13 @@ const TAP_MS: u64 = 250;
 const TAP_TRAVEL: f64 = 8.;
 /// A press this soon after a tap, then swiped, drags with the tapped button.
 const TAP_THEN_HOLD_MS: u64 = 300;
-/// A dedicated mouse button latches after being pressed for this long.
+/// A dedicated mouse button latches after being pressed for this long (with swipe to lock off).
 const HOLD_LOCK_MS: u64 = 2_000;
+/// A mouse button latches when its finger is this far (logical pixels, straight line) from where it went down; a
+/// wobble that stays closer is not a swipe.
+const SWIPE_LOCK_PX: f64 = 40.;
+// A wheel notch is 24 logical pixels of turning; a flick of a notch or two must never look like a swipe.
+const _: () = assert!(SWIPE_LOCK_PX >= 40.);
 /// A held Backspace first repeats after this, then at every tick of the page's clock.
 const REPEAT_AFTER_MS: u64 = 500;
 /// A press, drag or scroll with no gesture activity for this long lost its end: it is let go.
@@ -225,6 +256,42 @@ impl Ui {
                 pad.armed = false;
             }
         }
+    }
+
+    pub(crate) fn set_swipe_lock(&mut self, enabled: bool) {
+        self.hold_to_lock = !enabled;
+    }
+
+    fn swiping(&self, side: Side) -> bool {
+        self.swipes[side as usize].is_some()
+    }
+
+    /// Follows the finger of a swipe-to-lock press; whether it is now past the threshold.
+    fn swipe_to(&mut self, side: Side, x: i32, y: i32) -> bool {
+        let Some(swipe) = &mut self.swipes[side as usize] else {
+            return false;
+        };
+        swipe.moved = (
+            x.saturating_sub(swipe.from.0),
+            y.saturating_sub(swipe.from.1),
+        );
+        swipe.distance() >= SWIPE_LOCK_PX
+    }
+
+    fn swipe_look(&self, side: Side) -> Option<SwipeLook> {
+        let swipe = self.swipes[side as usize]?;
+        let distance = swipe.distance();
+        // The face never leaves the button by more than the distance that locks it.
+        let scale = if distance > SWIPE_LOCK_PX {
+            SWIPE_LOCK_PX / distance
+        } else {
+            1.
+        };
+        let whole = |n: i32| (f64::from(n) * scale / 1000.).round() as i32 * 1000;
+        Some(SwipeLook {
+            slide: [whole(swipe.moved.0), whole(swipe.moved.1)],
+            quarters: ((distance / SWIPE_LOCK_PX * 4.) as u8).min(4),
+        })
     }
 
     fn mark_missing(peer: &mut Value, permission: &Permission) {
@@ -517,6 +584,9 @@ impl Ui {
     /// does not already own the press (or still need it after the lock is released).
     fn set_button(&mut self, side: Side, next: ButtonState, inputs: &mut Vec<Value>) {
         let before = std::mem::replace(&mut self.buttons[side as usize], next);
+        if next.pressed_at().is_none() {
+            self.swipes[side as usize] = None;
+        }
         if before.locked() != next.locked() && !self.pad_holds(side) {
             inputs.push(button_input(side.id(), next.locked()));
         }
@@ -533,7 +603,10 @@ impl Ui {
             let elapsed = at.saturating_sub(since);
             let next = if elapsed >= STUCK_MS {
                 ButtonState::Idle
-            } else if matches!(button, ButtonState::Pending(_)) && elapsed >= HOLD_LOCK_MS {
+            } else if matches!(button, ButtonState::Pending(_))
+                && !self.swiping(side)
+                && elapsed >= HOLD_LOCK_MS
+            {
                 ButtonState::Held(since)
             } else {
                 continue;
@@ -580,6 +653,7 @@ impl Ui {
         self.owed = 0;
         // Ending lets go of everything on the other computer, locked buttons with it.
         self.buttons.fill(ButtonState::Idle);
+        self.swipes.fill(None);
         self.last_input = None;
         self.pad_at = None;
         self.wheel_at = None;
@@ -812,8 +886,16 @@ impl Ui {
                         if button.pressed_at().is_some_and(|down| stamp < down) {
                             return Ok(Value::Null);
                         }
+                        // A press that began with swipe-to-lock on locks by moving, not by waiting.
+                        let swiping = self.swiping(side);
                         let next = match (phase, button) {
                             ("down", ButtonState::Idle) if self.reachable() => {
+                                if !self.hold_to_lock {
+                                    self.swipes[side as usize] = Some(Swipe {
+                                        from: (x, y),
+                                        moved: (0, 0),
+                                    });
+                                }
                                 ButtonState::Pending(stamp)
                             }
                             ("down", ButtonState::Idle) => {
@@ -823,10 +905,34 @@ impl Ui {
                                 return Ok(self.tree());
                             }
                             ("down", ButtonState::Locked) => ButtonState::Unlocking(stamp),
+                            // The face follows the finger, and the lock engages once it is far enough from where it went down.
+                            ("move", ButtonState::Pending(since)) if swiping => {
+                                let before = self.swipe_look(side);
+                                if self.swipe_to(side, x, y)
+                                    && stamp.saturating_sub(since) < STUCK_MS
+                                {
+                                    ButtonState::Held(since)
+                                } else {
+                                    return Ok(if self.swipe_look(side) == before {
+                                        Value::Null
+                                    } else {
+                                        self.tree()
+                                    });
+                                }
+                            }
+                            ("move", ButtonState::Held(_)) if swiping => {
+                                let before = self.swipe_look(side);
+                                self.swipe_to(side, x, y);
+                                return Ok(if self.swipe_look(side) == before {
+                                    Value::Null
+                                } else {
+                                    self.tree()
+                                });
+                            }
                             ("up", ButtonState::Pending(since))
                                 if stamp.saturating_sub(since) < STUCK_MS =>
                             {
-                                if stamp.saturating_sub(since) >= HOLD_LOCK_MS {
+                                if !swiping && stamp.saturating_sub(since) >= HOLD_LOCK_MS {
                                     // The finger stayed down past the threshold, but lifted before a tick saw it.
                                     ButtonState::Locked
                                 } else {
@@ -840,7 +946,7 @@ impl Ui {
                                 }
                             }
                             ("up", ButtonState::Held(since))
-                                if (HOLD_LOCK_MS..STUCK_MS)
+                                if (if swiping { 0 } else { HOLD_LOCK_MS }..STUCK_MS)
                                     .contains(&stamp.saturating_sub(since)) =>
                             {
                                 ButtonState::Locked
@@ -1074,23 +1180,31 @@ impl Ui {
             let state = self.buttons[side as usize];
             let locked = state.locked();
             let pressed = state.pressed_at().is_some();
+            // While swiping toward the lock, the face slides with the finger; the scrim and lock glyph show the progress.
+            let look = self.swipe_look(side);
+            let quarters = look.map_or(0, |look| look.quarters);
+            let slide = look.map_or([0, 0], |look| look.slide);
             let mut layers = Vec::with_capacity(if pressed { 2 } else { 1 });
             if pressed {
                 layers.push(bx(
                     None,
-                    json!({"width":fill(),"height":fill(),"at":[0,0],"background":"scrim","opacity":3000}),
+                    json!({"width":fill(),"height":fill(),"at":[0,0],"background":"scrim",
+                    "opacity":3000 + u16::from(quarters) * 750}),
                     vec![],
                 ));
             }
             let label = if locked {
                 format!("{caption} 🔒")
+            } else if pressed && quarters >= 2 {
+                format!("{caption} 🔓")
             } else {
                 caption.to_owned()
             };
             // Shift only the face, never the pointer capture or the arc that clips it.
             layers.push(bx(
                 None,
-                json!({"width":fill(),"height":fill(),"center":true,"at":[0,if pressed {2000} else {0}]}),
+                json!({"width":fill(),"height":fill(),"center":true,
+                "at":[slide[0],slide[1] + if pressed {2000} else {0}]}),
                 vec![control_caption(&label)],
             ));
             bx(
@@ -1293,6 +1407,12 @@ mod tests {
             .push_back(json!({"status":"ok","value":{"claim":42}}));
         (ui, state, host)
     }
+    /// A page with the hold-to-lock alternative selected: swipe to lock off.
+    fn ready_holding() -> (Ui, State, Script) {
+        let (mut ui, state, host) = ready();
+        ui.set_swipe_lock(false);
+        (ui, state, host)
+    }
     #[test]
     fn a_page_allowed_to_see_no_device_opens_with_none_instead_of_failing() {
         let mut host = Script::default();
@@ -1395,7 +1515,7 @@ mod tests {
     #[test]
     fn a_phone_stops_the_active_drag_on_either_grant_loss_and_only_new_choice_reopens_it() {
         for remote in [false, true] {
-            let (mut ui, mut state, mut host) = ready();
+            let (mut ui, mut state, mut host) = ready_holding();
             let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
             event(
                 &mut ui,
@@ -1511,6 +1631,485 @@ mod tests {
         held_at
     }
 
+    /// The far end of a swipe that locks: past the threshold by a clear margin.
+    const FAR: i32 = (SWIPE_LOCK_PX as i32 + 5) * 1000;
+
+    /// Press, swipe past the threshold and lift, with swipe to lock on (the default). Returns the lift's time.
+    fn swipe_lock(ui: &mut Ui, state: &mut State, host: &mut Script, id: &str, at: u64) -> u64 {
+        event(ui, state, host, id, "down", 1000, 2000, at);
+        event(ui, state, host, id, "move", 1000 + FAR, 2000, at + 10);
+        event(ui, state, host, id, "up", 1000 + FAR, 2000, at + 20);
+        at + 20
+    }
+
+    #[test]
+    fn swipe_to_lock_is_on_by_default_and_a_plain_tap_is_still_one_click() {
+        for (button, up_at) in [("left", 80), ("right", 5_000)] {
+            let (mut ui, mut state, mut host) = ready();
+            event(&mut ui, &mut state, &mut host, button, "down", 0, 0, 0);
+            // Waiting never locks while swipe to lock is on, not even past the old two seconds.
+            if up_at > HOLD_LOCK_MS {
+                // The tick reads the device list again first.
+                host.results
+                    .push_front(json!({"status":"ok","value":ui.devices}));
+            }
+            tick(&mut ui, &mut state, &mut host, up_at - 1);
+            assert!(buttons(&host).is_empty(), "no hold-to-lock");
+            event(&mut ui, &mut state, &mut host, button, "up", 0, 0, up_at);
+            assert_eq!(
+                written(&host),
+                [button_input(button, true), button_input(button, false)]
+            );
+            assert!(!ui.holding() && state.outgoing.is_none());
+        }
+    }
+
+    #[test]
+    fn swiping_past_the_threshold_in_any_direction_locks_the_button_through_the_lift() {
+        for button in ["left", "right"] {
+            for (dx, dy) in [(FAR, 0), (-FAR, 0), (0, FAR), (0, -FAR), (30_000, -30_000)] {
+                let (mut ui, mut state, mut host) = ready();
+                event(
+                    &mut ui, &mut state, &mut host, button, "down", 5000, 5000, 0,
+                );
+                assert!(buttons(&host).is_empty(), "nothing is pressed yet");
+                let drawn = event(
+                    &mut ui,
+                    &mut state,
+                    &mut host,
+                    button,
+                    "move",
+                    5000 + dx,
+                    5000 + dy,
+                    10,
+                );
+                assert!(!drawn.is_null(), "the lock is drawn as soon as it engages");
+                assert_eq!(buttons(&host), [button_input(button, true)], "{dx} {dy}");
+                event(
+                    &mut ui,
+                    &mut state,
+                    &mut host,
+                    button,
+                    "up",
+                    5000 + dx,
+                    5000 + dy,
+                    20,
+                );
+                assert_eq!(buttons(&host), [button_input(button, true)]);
+                assert!(
+                    ui.holding() && state.outgoing.is_some(),
+                    "survives the lift"
+                );
+                let side = if button == "left" {
+                    Side::Left
+                } else {
+                    Side::Right
+                };
+                assert!(ui.buttons[side as usize].locked());
+
+                // The next tap lets go, without an extra click.
+                event(&mut ui, &mut state, &mut host, button, "down", 0, 0, 3000);
+                event(&mut ui, &mut state, &mut host, button, "up", 0, 0, 3010);
+                assert_eq!(
+                    buttons(&host),
+                    [button_input(button, true), button_input(button, false)]
+                );
+                assert!(!ui.holding() && state.outgoing.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_wobble_below_the_threshold_is_a_click_however_far_the_finger_wandered() {
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        // 39 logical pixels out and back is 78 of path but never past the threshold.
+        for (x, y, at) in [
+            (39_000, 0, 10),
+            (0, 0, 20),
+            (0, -39_000, 30),
+            (20_000, 20_000, 40),
+        ] {
+            event(&mut ui, &mut state, &mut host, "left", "move", x, y, at);
+            assert!(buttons(&host).is_empty(), "no lock at {x} {y}");
+        }
+        event(
+            &mut ui, &mut state, &mut host, "left", "up", 20_000, 20_000, 50,
+        );
+        assert_eq!(
+            written(&host),
+            [button_input("left", true), button_input("left", false)]
+        );
+        assert!(!ui.holding() && state.outgoing.is_none());
+    }
+
+    #[test]
+    fn the_pressed_face_follows_the_finger_and_shows_the_lock_from_pointer_events_alone() {
+        let (mut ui, mut state, mut host) = ready();
+        let at_of = |tree: &Value| tree.to_string();
+        let rest = at_of(&ui.tree());
+        assert!(!rest.contains("🔓") && !rest.contains("🔒"));
+
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        // Sub-pixel motion changes nothing visible: no redraw.
+        assert!(event(&mut ui, &mut state, &mut host, "left", "move", 300, 0, 5).is_null());
+        let slid = at_of(&event(
+            &mut ui, &mut state, &mut host, "left", "move", 10_000, 0, 10,
+        ));
+        assert!(
+            slid.contains("\"at\":[10000,2000]"),
+            "face slides with the finger"
+        );
+        assert!(!slid.contains("🔓") && !slid.contains("🔒"));
+        let near = at_of(&event(
+            &mut ui, &mut state, &mut host, "left", "move", 25_000, 0, 20,
+        ));
+        assert!(near.contains("Left 🔓"), "halfway: about to lock");
+        assert!(buttons(&host).is_empty());
+        let locked = at_of(&event(
+            &mut ui, &mut state, &mut host, "left", "move", 90_000, 0, 30,
+        ));
+        assert!(locked.contains("Left 🔒"));
+        assert!(
+            locked.contains("\"at\":[40000,2000]"),
+            "the face never leaves by more than the lock distance"
+        );
+        // The lift puts the face back at rest, locked.
+        let lifted = at_of(&event(
+            &mut ui, &mut state, &mut host, "left", "up", 90_000, 0, 40,
+        ));
+        assert!(lifted.contains("Left 🔒") && !lifted.contains("\"at\":[40000"));
+        // An unlocking press does not slide.
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 50);
+        let unlocking = event(&mut ui, &mut state, &mut host, "left", "move", FAR, 0, 60);
+        assert!(unlocking.is_null());
+    }
+
+    #[test]
+    fn with_swipe_to_lock_off_the_hold_locks_as_before_and_a_swipe_is_just_a_click() {
+        let (mut ui, mut state, mut host) = ready();
+        ui.set_swipe_lock(false);
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        assert!(
+            event(
+                &mut ui,
+                &mut state,
+                &mut host,
+                "left",
+                "move",
+                3 * FAR,
+                0,
+                10
+            )
+            .is_null()
+        );
+        assert!(buttons(&host).is_empty(), "a swipe does nothing special");
+        event(&mut ui, &mut state, &mut host, "left", "up", 3 * FAR, 0, 20);
+        assert_eq!(
+            written(&host),
+            [button_input("left", true), button_input("left", false)]
+        );
+        assert!(!ui.holding());
+
+        let (mut ui, mut state, mut host) = ready();
+        ui.set_swipe_lock(false);
+        event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 0);
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, HOLD_LOCK_MS);
+        assert_eq!(buttons(&host), [button_input("right", true)]);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "right",
+            "up",
+            0,
+            0,
+            HOLD_LOCK_MS + 5,
+        );
+        assert!(ui.holding() && state.outgoing.is_some());
+        event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 3000);
+        event(&mut ui, &mut state, &mut host, "right", "up", 0, 0, 3010);
+        assert_eq!(
+            buttons(&host),
+            [button_input("right", true), button_input("right", false)]
+        );
+        assert!(!ui.holding());
+    }
+
+    #[test]
+    fn changing_the_setting_never_converts_a_press_already_down() {
+        // Down with swipe on, then off: it still locks by swiping and never by the clock.
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        ui.set_swipe_lock(false);
+        host.results
+            .push_front(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, HOLD_LOCK_MS + 1);
+        assert!(buttons(&host).is_empty());
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "move",
+            FAR,
+            0,
+            HOLD_LOCK_MS + 2,
+        );
+        assert_eq!(buttons(&host), [button_input("left", true)]);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            FAR,
+            0,
+            HOLD_LOCK_MS + 3,
+        );
+        assert!(ui.buttons[Side::Left as usize].locked());
+
+        // Down with swipe off, then on: a swipe does nothing and the hold still locks.
+        let (mut ui, mut state, mut host) = ready();
+        ui.set_swipe_lock(false);
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        ui.set_swipe_lock(true);
+        event(&mut ui, &mut state, &mut host, "left", "move", FAR, 0, 10);
+        assert!(buttons(&host).is_empty());
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "left",
+            "up",
+            FAR,
+            0,
+            HOLD_LOCK_MS,
+        );
+        assert!(ui.buttons[Side::Left as usize].locked());
+    }
+
+    #[test]
+    fn a_swipe_lock_is_released_on_every_exit_whether_the_finger_is_down_or_lifted() {
+        let exits = [
+            json!({"t":"visibility","id":"pad","visible":false,"foreground":false}),
+            json!({"t":"visibility","id":"pad","visible":true,"foreground":false}),
+            json!({"t":"choose","id":CHOOSER,"device":"other"}),
+            json!({"t":"open"}),
+        ];
+        for exit in exits {
+            for lifted in [false, true] {
+                let (mut ui, mut state, mut host) = ready();
+                ui.devices
+                    .push(json!({"device":"other","name":"Other","online":true}));
+                event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
+                event(&mut ui, &mut state, &mut host, "left", "move", FAR, 0, 110);
+                if lifted {
+                    event(&mut ui, &mut state, &mut host, "left", "up", FAR, 0, 120);
+                }
+                assert!(ui.holding());
+                if exit["t"] == "open" {
+                    host.results
+                        .push_back(json!({"status":"ok","value":ui.devices}));
+                }
+                ui.event(&mut state, &mut host, &exit).unwrap();
+                // A late lift after the exit changes nothing and clicks nothing.
+                event(&mut ui, &mut state, &mut host, "left", "up", FAR, 0, 130);
+                assert!(!ui.holding() && state.outgoing.is_none(), "{exit}");
+                assert_eq!(buttons(&host), [button_input("left", true)]);
+
+                // The receiver replays the press and then lets go with the stream's end.
+                assert_eq!(host.shutdowns, 1);
+                let mut receiver = State::default();
+                let mut received = Script::default();
+                received.incoming.push_back(host.written);
+                received.results.extend([
+                    json!({"status":"ok","value":{"settings":{"independent":false}}}),
+                    json!({"status":"ok","value":{"applied":1}}),
+                    json!({"status":"ok","value":{"released":true}}),
+                ]);
+                assert!(
+                    remote::handle(
+                        &mut received,
+                        &mut receiver,
+                        &json!({
+                            "type":"call","ticket":1,"method":"receive","args":{"peer":"phone"}
+                        })
+                    )
+                    .is_none()
+                );
+                assert_eq!(receiver.next(&mut received), Ok(None));
+                assert_eq!(receiver.next(&mut received), Ok(None));
+                let calls: Vec<_> = received
+                    .sent
+                    .iter()
+                    .filter(|message| message["service"] == "peersus.input")
+                    .map(|message| (message["method"].as_str().unwrap(), message["args"].clone()))
+                    .collect();
+                assert_eq!(
+                    calls,
+                    [
+                        (
+                            "inject",
+                            json!({"owner":"phone","events":[button_input("left", true)]})
+                        ),
+                        ("release", json!({"owner":"phone","keep":false})),
+                    ]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_swipe_locked_finger_that_is_cancelled_or_never_lifts_lets_go() {
+        // Cancel while the finger is still down after the lock engaged.
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 0);
+        event(&mut ui, &mut state, &mut host, "right", "move", 0, FAR, 10);
+        event(
+            &mut ui, &mut state, &mut host, "right", "cancel", 0, FAR, 20,
+        );
+        assert_eq!(
+            buttons(&host),
+            [button_input("right", true), button_input("right", false)]
+        );
+        assert!(!ui.holding() && state.outgoing.is_none());
+
+        // A lift that never arrives is let go by the stuck-press expiry, as for a hold.
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
+        event(&mut ui, &mut state, &mut host, "left", "move", FAR, 0, 10);
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, STUCK_MS);
+        assert_eq!(
+            buttons(&host),
+            [button_input("left", true), button_input("left", false)]
+        );
+        assert!(!ui.holding() && state.outgoing.is_none());
+    }
+
+    #[test]
+    fn a_swipe_locked_button_survives_the_connection_and_a_tick_without_expiring() {
+        let (mut ui, mut state, mut host) = ready();
+        swipe_lock(&mut ui, &mut state, &mut host, "left", 0);
+        host.results
+            .push_back(json!({"status":"ok","value":ui.devices}));
+        tick(&mut ui, &mut state, &mut host, HOLD_LOCK_MS + 500);
+        assert!(ui.buttons[Side::Left as usize].locked());
+        assert_eq!(buttons(&host), [button_input("left", true)]);
+    }
+
+    #[test]
+    fn a_swipe_that_starts_on_a_button_and_crosses_the_wheel_only_locks_that_button() {
+        // The page captures the touch for the element it started on: everything until the lift is that button's own
+        // `left` event, wherever the finger is, over the wheel or the pad. The left button, wheel and right button sit
+        // side by side at the top and the pad below, so the swipe is drawn across all of them.
+        let (mut ui, mut state, mut host) = ready();
+        event(
+            &mut ui, &mut state, &mut host, "left", "down", 20_000, 20_000, 0,
+        );
+        for (i, (x, y)) in [
+            (60_000, 20_000),  // over the wheel
+            (60_000, 140_000), // down onto the pad
+            (200_000, 200_000),
+            (320_000, 20_000), // back up over the right button
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            event(
+                &mut ui,
+                &mut state,
+                &mut host,
+                "left",
+                "move",
+                x,
+                y,
+                10 + i as u64,
+            );
+        }
+        event(
+            &mut ui, &mut state, &mut host, "left", "up", 320_000, 20_000, 20,
+        );
+        assert_eq!(
+            written(&host),
+            [button_input("left", true)],
+            "locked, with no scroll and no pointer motion"
+        );
+        assert!(ui.buttons[Side::Left as usize].locked());
+        assert!(
+            !ui.buttons[Side::Right as usize].locked() && ui.wheel.is_none() && ui.pad.is_none()
+        );
+        assert_eq!(ui.scrolled, 0, "the wheel did not turn");
+    }
+
+    #[test]
+    fn a_touch_that_starts_on_the_wheel_or_the_pad_never_locks_a_button() {
+        let (mut ui, mut state, mut host) = ready();
+        // The wheel is turned by a long sideways and downward swipe; it scrolls and nothing else.
+        event(&mut ui, &mut state, &mut host, "wheel", "down", 0, 0, 0);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "wheel",
+            "move",
+            3 * FAR,
+            0,
+            10,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "wheel",
+            "move",
+            3 * FAR,
+            3 * FAR,
+            20,
+        );
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "wheel",
+            "up",
+            3 * FAR,
+            3 * FAR,
+            30,
+        );
+        assert!(buttons(&host).is_empty());
+        assert!(written(&host).iter().all(|input| input["t"] == "scroll"));
+        assert!(!written(&host).is_empty(), "the wheel still scrolls");
+        assert!(!ui.has_mouse_lock());
+
+        // A long swipe on the pad only moves the pointer.
+        claim(&mut host);
+        let before = written(&host).len();
+        event(&mut ui, &mut state, &mut host, "pad", "down", 0, 0, 100);
+        event(
+            &mut ui,
+            &mut state,
+            &mut host,
+            "pad",
+            "move",
+            3 * FAR,
+            0,
+            110,
+        );
+        event(&mut ui, &mut state, &mut host, "pad", "up", 3 * FAR, 0, 120);
+        assert!(buttons(&host).is_empty());
+        assert!(
+            written(&host)[before..]
+                .iter()
+                .all(|input| input["t"] == "move")
+        );
+        assert!(!ui.has_mouse_lock());
+    }
+
     #[test]
     fn lifting_before_two_seconds_sends_one_click_and_cannot_lock_later() {
         for (button, up_at) in [("left", 80), ("right", 1999)] {
@@ -1538,7 +2137,7 @@ mod tests {
     #[test]
     fn two_seconds_latches_until_the_next_tap_even_if_a_tick_is_late() {
         for tick_before_lift in [true, false] {
-            let (mut ui, mut state, mut host) = ready();
+            let (mut ui, mut state, mut host) = ready_holding();
             event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
             tick(&mut ui, &mut state, &mut host, 1999);
             assert!(buttons(&host).is_empty());
@@ -1565,7 +2164,7 @@ mod tests {
     #[test]
     fn cancelling_a_button_press_sends_only_a_release_if_it_had_latched() {
         for held in [false, true] {
-            let (mut ui, mut state, mut host) = ready();
+            let (mut ui, mut state, mut host) = ready_holding();
             event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 0);
             if held {
                 host.results
@@ -1601,7 +2200,7 @@ mod tests {
 
     #[test]
     fn a_missing_mouse_button_lift_expires_without_leaving_a_lock() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 0);
         for at in [HOLD_LOCK_MS, STUCK_MS] {
             host.results
@@ -1741,7 +2340,7 @@ mod tests {
 
     #[test]
     fn an_expired_wheel_contact_does_not_clear_a_latched_button() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         event(&mut ui, &mut state, &mut host, "wheel", "down", 0, 0, 0);
         lock_button(
             &mut ui,
@@ -1947,7 +2546,7 @@ mod tests {
 
     #[test]
     fn a_locked_left_drags_with_the_pad_and_only_its_key_lets_it_go() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
         assert!(ui.buttons[Side::Left as usize].locked());
         // With Left locked, the pad only moves: no click of its own, and lifting it lets nothing go.
@@ -2147,7 +2746,7 @@ mod tests {
 
     #[test]
     fn keyboard_uses_the_last_clock_sample_and_a_locked_button_does_not_expire() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         ui.event(
             &mut state,
             &mut host,
@@ -2211,7 +2810,7 @@ mod tests {
     #[test]
     fn keyboard_submission_awaits_acknowledgement_without_releasing_a_locked_button() {
         for confirmed in [false, true] {
-            let (mut ui, mut state, mut host) = ready();
+            let (mut ui, mut state, mut host) = ready_holding();
             let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
             host.acks = confirmed;
             host.silent = !confirmed;
@@ -2262,7 +2861,7 @@ mod tests {
 
     #[test]
     fn left_and_right_lock_together_and_each_key_lets_its_own_go() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 10);
         event(&mut ui, &mut state, &mut host, "right", "down", 0, 0, 20);
         event(
@@ -2342,7 +2941,7 @@ mod tests {
 
     #[test]
     fn a_press_held_still_rotates_its_connection_before_the_other_side_gives_up() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
         let held_at = 100 + HOLD_LOCK_MS;
         for at in [held_at, held_at + 5000] {
@@ -2729,7 +3328,7 @@ mod tests {
 
     #[test]
     fn a_lock_taken_during_a_drag_keeps_the_button_down_when_the_finger_lifts() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         left_drag(&mut ui, &mut state, &mut host);
         let before = buttons(&host).len();
         // The drag already holds left: the lock joins it without a second press, and the lift leaves it down.
@@ -2816,7 +3415,7 @@ mod tests {
         ];
         for exit in exits {
             for (held, rotated) in [(false, false), (true, false), (true, true)] {
-                let (mut ui, mut state, mut host) = ready();
+                let (mut ui, mut state, mut host) = ready_holding();
                 ui.devices
                     .push(json!({"device":"other","name":"Other","online":true}));
                 if held {
@@ -2914,7 +3513,7 @@ mod tests {
 
     #[test]
     fn a_failed_background_rotation_lets_go_here_and_redraws() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 100);
         assert!(ui.holding() && ui.opened.is_some());
         // The other side never acknowledges the rotation.
@@ -2929,7 +3528,7 @@ mod tests {
 
     #[test]
     fn unlocking_an_unreachable_device_redraws_the_button_at_rest() {
-        let (mut ui, mut state, mut host) = ready();
+        let (mut ui, mut state, mut host) = ready_holding();
         let ordinary = ui.tree();
         let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 100);
         state.rotate(&mut host).unwrap();
