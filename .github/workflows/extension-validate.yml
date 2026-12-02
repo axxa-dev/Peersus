@@ -14,6 +14,8 @@ permissions:
   # The readiness gate reads what the reviewer bots report on the head.
   checks: read
   statuses: read
+  # The runner choice reads the Blacksmith ledger artifact.
+  actions: read
 concurrency:
   # Per label, so adding some other label to the PR never cancels a running check.
   group: extension-check-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
@@ -28,6 +30,7 @@ jobs:
       directory: ${{ steps.plan.outputs.directory }}
       plugin: ${{ steps.plan.outputs.id }}
       sdk: ${{ steps.sdk.outputs.sha }}
+      runner: ${{ steps.runner.outputs.vcpu4 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +40,14 @@ jobs:
       - id: sdk
         working-directory: trusted
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # The build's runner: Blacksmith while its free minutes and health allow, else the fallback.
+      - id: runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUNNER_MODE: ${{ vars.CI_RUNNER_MODE }}
+          CI_BLACKSMITH_BUDGET: ${{ vars.CI_BLACKSMITH_BUDGET }}
+          CI_FALLBACK_RUNNER: ${{ vars.CI_FALLBACK_RUNNER }}
+        run: python3 trusted/scripts/ci-runner.py pick --size 4
       # Before any build: every reviewer bot that started on this exact commit finished, at least one did, and every
       # current thread is resolved.
       - name: Reviewers finished and their threads addressed
@@ -68,7 +79,7 @@ jobs:
   build:
     name: Build and test untrusted plugin source
     needs: plan
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ needs.plan.outputs.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
