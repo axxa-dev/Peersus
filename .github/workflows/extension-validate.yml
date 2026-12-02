@@ -4,7 +4,7 @@ name: Extension source submission
 # Still a pull_request run bound to the PR head, as admission requires; contributors cannot add labels.
 on:
   pull_request:
-    branches: [extension]
+    branches: [extensions]
     types: [labeled]
     paths:
       - 'extension/**'
@@ -22,7 +22,7 @@ jobs:
   plan:
     if: github.event.label.name == 'run:ci'
     name: One plugin source submission
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 5
     outputs:
       directory: ${{ steps.plan.outputs.directory }}
@@ -68,7 +68,7 @@ jobs:
   build:
     name: Build and test untrusted plugin source
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,7 +112,7 @@ jobs:
   validate:
     name: Validate built packages on a fresh runner
     needs: [plan, build]
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,7 +141,7 @@ jobs:
     # Linux WASM program through trusted interpreters, never submitted source or native code.
     name: Resource impact against the published version
     needs: [plan, validate]
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 150
     env:
       FORCE_SKIA_BUILD: '1'
@@ -252,7 +252,7 @@ jobs:
     needs: impact
     if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && (needs.impact.result == 'success' || needs.impact.result == 'failure') }}
     name: Resource impact in the PR description
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 5
     concurrency:
       group: resource-impact-description-${{ github.event.pull_request.number }}

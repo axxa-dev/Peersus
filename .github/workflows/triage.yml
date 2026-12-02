@@ -1,7 +1,7 @@
 name: Pull request metadata triage
 on:
   pull_request_target:
-    branches: [main, extension]
+    branches: [main, extensions]
     types: [opened, reopened, synchronize, ready_for_review, edited]
   # A reviewer finishing can make a PR ready for the maintainer. (Resolving a thread has no workflow event;
   # the next review, push or CI completion rechecks it.)
@@ -30,7 +30,7 @@ jobs:
     concurrency:
       group: triage-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha || 'all' }}
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 5
     steps:
       # Trusted default-branch code ONLY. Never checkout the PR head or execute
