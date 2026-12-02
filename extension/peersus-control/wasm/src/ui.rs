@@ -932,8 +932,14 @@ impl Ui {
                             ("up", ButtonState::Pending(since))
                                 if stamp.saturating_sub(since) < STUCK_MS =>
                             {
-                                if !swiping && stamp.saturating_sub(since) >= HOLD_LOCK_MS {
-                                    // The finger stayed down past the threshold, but lifted before a tick saw it.
+                                // Where the finger lifts counts as where it went: a swipe's last stretch may come with the lift
+                                // itself, with no move past the threshold before it.
+                                let swiped_far = swiping && self.swipe_to(side, x, y);
+                                if swiped_far
+                                    || (!swiping && stamp.saturating_sub(since) >= HOLD_LOCK_MS)
+                                {
+                                    // Swiped far enough, or the finger stayed down past the threshold and lifted before a
+                                    // tick saw it.
                                     ButtonState::Locked
                                 } else {
                                     if !self.pad_holds(side) {
@@ -1662,6 +1668,22 @@ mod tests {
             );
             assert!(!ui.holding() && state.outgoing.is_none());
         }
+    }
+
+    #[test]
+    fn a_swipe_whose_last_stretch_comes_with_the_lift_locks_instead_of_clicking() {
+        let (mut ui, mut state, mut host) = ready();
+        event(&mut ui, &mut state, &mut host, "left", "down", 1000, 2000, 0);
+        // Short of the threshold while moving, past it where the finger lifts.
+        let short = (SWIPE_LOCK_PX as i32 - 1) * 1000;
+        event(&mut ui, &mut state, &mut host, "left", "move", 1000 + short, 2000, 10);
+        event(&mut ui, &mut state, &mut host, "left", "up", 1000 + FAR, 2000, 20);
+        assert!(matches!(ui.buttons[Side::Left as usize], ButtonState::Locked));
+        assert_eq!(
+            buttons(&host),
+            [button_input("left", true)],
+            "locked: pressed and held, not a click"
+        );
     }
 
     #[test]
