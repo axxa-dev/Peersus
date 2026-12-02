@@ -17,9 +17,9 @@ and Monitor says why.
 | Card | Shows |
 |---|---|
 | CPU | Its name (one line, cut with an ellipsis), how busy it is in a tile, a graph of the last minute, its clock and cores, its temperature over a bar coloured by warmth |
-| GPU | Who made it, how busy it is, a graph of the last minute, its clock and its own memory used (VRAM), its temperature |
+| GPU | Who made it, how busy it is, a graph of the last minute, its clock and its own memory used (VRAM), its temperature. With more than one card, a choice of which: on its own the card plugged in from outside (an eGPU), as soon as it is plugged in, else the first |
 | Memory | An open ring of how much is used, the share large in it, used of total under it |
-| Storage | The same, for the volume received files go to, else the application's own data, with the system's name of its disk where it has one |
+| Storage | The same, for a disk the system has mounted for writing, with its name: on its own the one received files go to; with more than one disk, a choice of which |
 | Network | A graph of the last minute, download and upload per second, total since the system started |
 | Battery | Charge and battery status, plus the time estimate while charging or discharging, when reported. The card fills from the bottom to show the charge. An unknown status is marked unknown; if nothing about the battery is known, there is no card. A battery not allowed still says "Not allowed". |
 

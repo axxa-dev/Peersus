@@ -36,9 +36,10 @@ pub struct Gauges {
     pub busy: Option<u16>,
     /// Bytes per second received and sent between the last two readings.
     pub speed: Option<(u64, u64)>,
-    /// The processor's busy share, the graphics' and the network's total speed, oldest first.
+    /// The processor's busy share and the network's total speed, oldest first; the graphics' busy share for each card the
+    /// device has, by the card's name for itself, so that the card shown can be changed and still show its last minute.
     pub busy_history: Vec<u64>,
-    pub graphics_history: Vec<u64>,
+    pub graphics_histories: Vec<(String, Vec<u64>)>,
     pub speed_history: Vec<u64>,
 }
 
@@ -62,7 +63,7 @@ impl Gauges {
                 self.busy = None;
                 self.busy_history.clear();
             }
-            Part::Graphics => self.graphics_history.clear(),
+            Part::Graphics => self.graphics_histories.clear(),
             Part::Network => {
                 self.counters.network = None;
                 self.speed = None;
@@ -98,8 +99,26 @@ impl Gauges {
                 }
             }
             Part::Graphics => {
-                if let Some(busy) = value["busy"].as_u64() {
-                    keep(&mut self.graphics_history, busy);
+                let cards = value["cards"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                // A card that is gone takes its minute with it; each card there keeps its own.
+                self.graphics_histories
+                    .retain(|(id, _)| cards.iter().any(|card| card["id"].as_str() == Some(id)));
+                for card in cards {
+                    let (Some(id), Some(busy)) = (card["id"].as_str(), card["busy"].as_u64())
+                    else {
+                        continue;
+                    };
+                    match self
+                        .graphics_histories
+                        .iter_mut()
+                        .find(|(known, _)| known == id)
+                    {
+                        Some((_, history)) => keep(history, busy),
+                        None => self.graphics_histories.push((id.to_owned(), vec![busy])),
+                    }
                 }
             }
             Part::Network => {
@@ -126,5 +145,13 @@ impl Gauges {
             _ => {}
         }
         self.parts[part as usize] = Reading::Known(value);
+    }
+
+    /// The last minute of how busy the card `id` was, oldest first.
+    pub fn graphics_history(&self, id: &str) -> &[u64] {
+        self.graphics_histories
+            .iter()
+            .find(|(known, _)| known == id)
+            .map_or(&[], |(_, history)| history.as_slice())
     }
 }

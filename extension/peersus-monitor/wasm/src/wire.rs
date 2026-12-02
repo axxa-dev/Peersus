@@ -21,13 +21,18 @@ use serde_json::{Map, Value, json};
 /// The service one Monitor sends to another and its version: what the application routes a stream by. A change that an
 /// older Monitor could not read is a new version, never a changed word.
 pub const SERVICE: &str = "monitor.readings";
-pub const VERSION: u32 = 1;
-/// Most bytes of a question and of an answer. A question is one short line; an answer holds six parts of a few numbers
-/// and, for two of them, a name.
+pub const VERSION: u32 = 2;
+/// Most bytes of a question and of an answer. A question is one short line; an answer holds six parts of a few numbers,
+/// the names of a processor and of each graphics card, and the names of the disks.
 pub const ASK_MAX: usize = 512;
 pub const ANSWER_MAX: usize = 8 * 1024;
-/// Most characters of a name of a processor or a graphics card.
+/// Most characters of a name of a processor, a graphics card or a disk.
 const NAME_MAX: usize = 128;
+/// Most characters of a card's own name for itself, which only tells one card from another.
+const ID_MAX: usize = 64;
+/// Most graphics cards and disks one answer says: the application's own bounds.
+pub const MAX_CARDS: usize = 8;
+pub const MAX_VOLUMES: usize = 16;
 /// The longest a battery can say it will last, in minutes: the application's own bound.
 const MINUTES_MAX: u64 = 7 * 24 * 60;
 
@@ -200,21 +205,36 @@ pub fn value(part: Part, raw: &Value) -> Value {
             "celsius": celsius(&raw["celsius"]),
         }),
         Part::Graphics => json!({
-            "name": name(&raw["name"]),
-            "mhz": clock("mhz"),
-            "memory_used": count("memory_used"),
-            "memory_total": count("memory_total"),
-            "busy": share("busy"),
-            "celsius": celsius(&raw["celsius"]),
+            "cards": list(&raw["cards"], MAX_CARDS, |card| {
+                let id = card["id"].as_str().filter(|id| {
+                    !id.is_empty() && id.len() <= ID_MAX && id.bytes().all(|b| b.is_ascii_graphic())
+                })?;
+                Some(json!({
+                    "id": id,
+                    "name": name(&card["name"]),
+                    "external": card["external"].as_bool().unwrap_or(false),
+                    "mhz": card["mhz"].as_u64().filter(|mhz| (1..100_000).contains(mhz)),
+                    "memory_used": card["memory_used"].as_u64(),
+                    "memory_total": card["memory_total"].as_u64(),
+                    "busy": card["busy"].as_u64().filter(|share| *share <= 10_000),
+                    "celsius": celsius(&card["celsius"]),
+                }))
+            }),
         }),
         Part::Memory => json!({
             "total": count("total"),
             "available": count("available"),
         }),
         Part::Storage => json!({
-            "device": name(&raw["device"]),
-            "total": count("total"),
-            "available": count("available"),
+            "volumes": list(&raw["volumes"], MAX_VOLUMES, |volume| {
+                let total = volume["total"].as_u64();
+                Some(json!({
+                    "device": name(&volume["device"]),
+                    "total": total,
+                    "available": volume["available"].as_u64().filter(|free| total.is_none_or(|total| *free <= total)),
+                    "received": volume["received"].as_bool().unwrap_or(false),
+                }))
+            }),
         }),
         Part::Network => json!({
             "received": count("received"),
@@ -236,6 +256,14 @@ pub fn value(part: Part, raw: &Value) -> Value {
             })
         }
     }
+}
+
+/// The entries of a list a part says, each kept by `entry` (or left out when it says nothing that can be told apart), at most
+/// `most` of them; what is not a list is an empty one.
+fn list(said: &Value, most: usize, entry: impl Fn(&Value) -> Option<Value>) -> Vec<Value> {
+    said.as_array()
+        .map(|entries| entries.iter().take(most).filter_map(&entry).collect())
+        .unwrap_or_default()
 }
 
 /// A name that a person can read: some text, not long, with no control character.
@@ -427,9 +455,24 @@ mod tests {
         assert_eq!(
             value(
                 Part::Storage,
-                &json!({"device":"nvme0n1p2","total":5,"available":2,"path":"/home"})
+                &json!({"volumes":[{"device":"md127","total":5,"available":2,"received":true,"path":"/data"},
+                                   {"device":"nvme0n1p3","total":9,"available":10}]})
             ),
-            json!({"device":"nvme0n1p2","total":5,"available":2})
+            json!({"volumes":[{"device":"md127","total":5,"available":2,"received":true},
+                              {"device":"nvme0n1p3","total":9,"available":null,"received":false}]})
+        );
+        // Not a list, or more disks than the application lists: no more than it may say.
+        assert_eq!(
+            value(Part::Storage, &json!({"device":"sda1","total":5})),
+            json!({"volumes":[]})
+        );
+        let many = vec![json!({"device":"sda1","total":1,"available":1}); MAX_VOLUMES + 3];
+        assert_eq!(
+            value(Part::Storage, &json!({"volumes":many}))["volumes"]
+                .as_array()
+                .unwrap()
+                .len(),
+            MAX_VOLUMES
         );
         assert_eq!(
             value(Part::Memory, &json!({"total":5,"available":2,"swap":1})),
@@ -461,17 +504,30 @@ mod tests {
         assert_eq!(
             value(
                 Part::Graphics,
-                &json!({"name":"AMD","mhz":2375,"memory_used":1,"memory_total":2,"busy":10_000,"celsius":150})
+                &json!({"cards":[{"id":"a1","name":"AMD","external":true,"mhz":2375,"memory_used":1,"memory_total":2,"busy":10_000,"celsius":150,"slot":"0000:05:00.0"}]})
             ),
-            json!({"name":"AMD","mhz":2375,"memory_used":1,"memory_total":2,"busy":10_000,"celsius":150.0})
+            json!({"cards":[{"id":"a1","name":"AMD","external":true,"mhz":2375,"memory_used":1,"memory_total":2,"busy":10_000,"celsius":150.0}]})
         );
         assert_eq!(
             value(
                 Part::Graphics,
-                &json!({"busy":10_001,"celsius":150.5,"memory_used":-1})
+                &json!({"cards":[{"id":"b2","busy":10_001,"celsius":150.5,"memory_used":-1,"external":"yes"}]})
             ),
-            json!({"name":null,"mhz":null,"memory_used":null,"memory_total":null,"busy":null,"celsius":null})
+            json!({"cards":[{"id":"b2","name":null,"external":false,"mhz":null,"memory_used":null,"memory_total":null,"busy":null,"celsius":null}]})
         );
+        // A card that cannot be told apart from another (no name of its own, or one that is not plain) is left out.
+        for id in [
+            json!(null),
+            json!(""),
+            json!("a b"),
+            json!("x".repeat(ID_MAX + 1)),
+        ] {
+            assert_eq!(
+                value(Part::Graphics, &json!({"cards":[{"id":id,"name":"AMD"}]})),
+                json!({"cards":[]}),
+                "{id}"
+            );
+        }
         assert_eq!(
             value(
                 Part::Battery,

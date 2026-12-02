@@ -16,9 +16,9 @@ fn refused_send(id: &Value) -> Value {
 fn readings(busy: u64, total: u64, received: u64) -> Value {
     json!({
         "processor":{"name":"Ryzen","cores":8,"busy":busy,"total":total,"celsius":55.4},
-        "graphics":{"name":"AMD","busy":2500,"celsius":null},
+        "graphics":{"cards":[{"id":"c0","name":"AMD","busy":2500,"celsius":null}]},
         "memory":{"total":16_000_000_000u64,"available":4_000_000_000u64},
-        "storage":{"total":1_000_000_000_000u64,"available":250_000_000_000u64},
+        "storage":{"volumes":[{"device":"nvme0n1p2","total":1_000_000_000_000u64,"available":250_000_000_000u64,"received":true}]},
         "network":{"received":received,"sent":0},
         "battery":{"charge":null,"status":null,"plugged":null,"minutes":null}
     })
@@ -925,7 +925,11 @@ fn pages() -> Vec<(String, Value)> {
             1000,
         );
         gauges.read(Part::Memory, json!({"total":10,"available":4}), 1000);
-        gauges.read(Part::Storage, json!({"total":10,"available":4}), 1000);
+        gauges.read(
+            Part::Storage,
+            json!({"volumes":[{"device":"sda1","total":10,"available":4,"received":true}]}),
+            1000,
+        );
         gauges.read(Part::Network, json!({"received":5,"sent":4}), 1000);
         gauges.deny(Part::Battery);
         state.talk.answered = true;
@@ -977,19 +981,19 @@ fn the_card_of_the_graphics_says_why_a_number_is_missing_and_not_before_it_is_kn
     assert!(!page(&mut state).contains("publish"));
     // A system that publishes nothing of its graphics says so, and where the application can read them.
     let mut said = readings(1, 2, 3);
-    said["graphics"] = json!({"name":null,"busy":null,"celsius":null});
+    said["graphics"] = json!({"cards":[]});
     tick(&mut state, 1000, Some(&peers()), &said, &[]);
     let page1 = page(&mut state);
     assert!(page1.contains("This device's system does not publish its graphics to the application: it reads them only on Linux and Android, from the graphics driver."));
     assert!(page1.contains(r#""text":"Not available""#));
     // A driver that gives who made the card but not how busy it is says that, and only that.
-    said["graphics"] = json!({"name":"Intel","busy":null,"celsius":61.0});
+    said["graphics"] = json!({"cards":[{"id":"c0","name":"Intel","busy":null,"celsius":61.0}]});
     tick(&mut state, 2000, Some(&peers()), &said, &[]);
     let page2 = page(&mut state);
     assert!(page2.contains("This device's graphics driver does not publish how busy it is."));
     assert!(!page2.contains("does not publish its graphics"));
     // A whole answer needs no excuse.
-    said["graphics"] = json!({"name":"AMD","busy":2500,"celsius":61.0});
+    said["graphics"] = json!({"cards":[{"id":"c0","name":"AMD","busy":2500,"celsius":61.0}]});
     tick(&mut state, 3000, Some(&peers()), &said, &[]);
     assert!(!page(&mut state).contains("does not publish"));
     // Nor does a part that was not allowed: it was not told, so nothing is said of what it would have said.
@@ -1008,4 +1012,101 @@ fn the_card_of_the_graphics_says_why_a_number_is_missing_and_not_before_it_is_kn
     let page5 = page(&mut state);
     assert!(page5.contains("Desk's system does not publish its graphics to the application"));
     assert!(!page5.contains("This device's system"));
+}
+
+/// The choice node `id` of a page, if the page draws one.
+fn choice_in(page: &Value, id: &str) -> Option<Value> {
+    if page["k"] == "choice" && page["id"] == id {
+        return Some(page.clone());
+    }
+    let children = page["children"].as_array().into_iter().flatten();
+    children
+        .chain(page.get("child"))
+        .find_map(|child| choice_in(child, id))
+}
+/// The id of the option of `choice` that reads `label`.
+fn option(choice: &Value, label: &str) -> String {
+    choice["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["label"] == label)
+        .unwrap_or_else(|| panic!("no option {label:?} in {choice}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_card_plugged_in_from_outside_is_shown_on_its_own_and_any_card_can_be_chosen_by_what_it_is() {
+    let built_in = json!({"id":"igpu","name":"AMD","busy":400,"celsius":40.0});
+    let outside = json!({"id":"egpu","name":"AMD","external":true,"busy":9900,"celsius":70.0});
+    let mut state = State::default();
+    let mut said = readings(1, 2, 3);
+    // One card: nothing to choose.
+    said["graphics"] = json!({"cards":[built_in.clone()]});
+    tick(&mut state, 1000, Some(&peers()), &said, &[]);
+    let page1 = state.answer(&json!({"t":"tick","id":"watch","at":0}));
+    assert!(choice_in(&page1, "graphics-card").is_none());
+    assert!(page1.to_string().contains(r#""text":"4%""#));
+    // A card in its own box comes in: shown on its own.
+    said["graphics"] = json!({"cards":[built_in.clone(),outside.clone()]});
+    tick(&mut state, 2000, Some(&peers()), &said, &[]);
+    let page2 = state.answer(&json!({"t":"tick","id":"watch","at":0}));
+    let choice = choice_in(&page2, "graphics-card").expect("two cards offer a choice");
+    assert_eq!(choice["chosen"], "automatic");
+    assert_eq!(option(&choice, "Automatic: AMD (external)"), "automatic");
+    assert!(page2.to_string().contains(r#""text":"99%""#));
+    // The built-in one, chosen by its option: kept by what it is when the system lists the cards in another order.
+    let pick = option(&choice, "AMD");
+    state.answer(&json!({"t":"select","id":"graphics-card","option":pick}));
+    said["graphics"] = json!({"cards":[outside.clone(),built_in.clone()]});
+    tick(&mut state, 3000, Some(&peers()), &said, &[]);
+    let page3 = state.answer(&json!({"t":"tick","id":"watch","at":0}));
+    assert!(page3.to_string().contains(r#""text":"4%""#), "{page3}");
+    assert_eq!(
+        choice_in(&page3, "graphics-card").unwrap()["chosen"],
+        pick.as_str()
+    );
+    // An option no card answers to any more changes nothing.
+    state.answer(&json!({"t":"select","id":"graphics-card","option":"c0000000000000000"}));
+    assert!(page(&mut state).contains(r#""text":"4%""#));
+    // Another device has choices of its own; back on this one, its choice is still there.
+    choose(&mut state, Some("a"));
+    choose(&mut state, None);
+    tick(&mut state, 4000, Some(&peers()), &said, &[]);
+    assert!(page(&mut state).contains(r#""text":"4%""#));
+    // The chosen card unplugged: the page picks again.
+    said["graphics"] = json!({"cards":[outside.clone()]});
+    tick(&mut state, 5000, Some(&peers()), &said, &[]);
+    assert!(page(&mut state).contains(r#""text":"99%""#));
+}
+
+#[test]
+fn the_disk_received_files_go_to_is_shown_until_the_person_chooses_another() {
+    let mut state = State::default();
+    let mut said = readings(1, 2, 3);
+    said["storage"] = json!({"volumes":[
+        {"device":"md127","total":4_000_000_000_000u64,"available":1_000_000_000_000u64,"received":true},
+        {"device":"nvme0n1p3","total":1_000_000_000_000u64,"available":500_000_000_000u64}
+    ]});
+    tick(&mut state, 1000, Some(&peers()), &said, &[]);
+    let first = state.answer(&json!({"t":"tick","id":"watch","at":0}));
+    let choice = choice_in(&first, "storage-disk").expect("two disks offer a choice");
+    assert_eq!(
+        choice["chosen"],
+        option(&choice, "md127 (received files)").as_str()
+    );
+    assert!(first.to_string().contains("2794.0 / 3725.3 GiB"), "{first}");
+    // The disk's picture is in the chooser, not a second one beside it.
+    assert_eq!(choice["lead"]["shapes"][0]["path"], crate::SMALL_DISK);
+    assert!(!first.to_string().contains(crate::DISK), "{first}");
+    let other = option(&choice, "nvme0n1p3");
+    state.answer(&json!({"t":"select","id":"storage-disk","option":other}));
+    let chosen = page(&mut state);
+    assert!(chosen.contains("465.7 / 931.3 GiB"), "{chosen}");
+    // Back to the received one: it follows that folder again.
+    let received = option(&choice, "md127 (received files)");
+    state.answer(&json!({"t":"select","id":"storage-disk","option":received}));
+    assert!(page(&mut state).contains("2794.0 / 3725.3 GiB"));
 }

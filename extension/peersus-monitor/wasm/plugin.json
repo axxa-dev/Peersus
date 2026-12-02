@@ -91,7 +91,7 @@
     },
     {
       "service": "monitor.readings",
-      "version": 1,
+      "version": 2,
       "description": "Carries Monitor's questions and answers between two paired devices: what one device asks of the other, and the numbers the other is allowed to answer with.",
       "consumers": [
         "host"

@@ -597,9 +597,11 @@ mod tests {
             ok(
                 json!({"name":"Ryzen","cores":8,"busy":busy,"total":total,"celsius":55.4,"serial":"X1"}),
             ),
-            ok(json!({"name":"AMD","busy":2500,"celsius":null})),
+            ok(json!({"cards":[{"id":"c0","name":"AMD","busy":2500,"celsius":null}]})),
             ok(json!({"total":16_000_000_000u64,"available":4_000_000_000u64})),
-            ok(json!({"total":1_000_000_000_000u64,"available":250_000_000_000u64})),
+            ok(
+                json!({"volumes":[{"device":"nvme0n1p2","total":1_000_000_000_000u64,"available":250_000_000_000u64,"received":true}]}),
+            ),
             ok(json!({"received":received,"sent":1_000})),
             ok(json!({"charge":4250,"status":"discharging","plugged":false,"minutes":135})),
         ]
@@ -674,7 +676,7 @@ mod tests {
         assert_eq!(send.len(), 1);
         assert_eq!(
             send[0]["args"],
-            json!({"device":"a","service":"monitor.readings","version":1})
+            json!({"device":"a","service":"monitor.readings","version":2})
         );
         // The question is written whole on the stream issued for it, which is closed once it is acknowledged.
         assert_eq!(host.opened, [(true, 9)]);
@@ -1164,7 +1166,7 @@ mod tests {
         );
         assert_eq!(
             host.sent[6]["args"],
-            json!({"device":"alex","service":"monitor.readings","version":1})
+            json!({"device":"alex","service":"monitor.readings","version":2})
         );
         assert!(host.sent.iter().all(|call| call["timeout_ms"] == CALL_MS));
         // The ticket's stream was read, the claim's was written, and what was written is the answer to this question,
@@ -1537,7 +1539,7 @@ mod tests {
         assert_eq!(reply["result"]["status"], "ok");
         assert_eq!(
             there_host.sent.last().unwrap()["args"],
-            json!({"device":"alex","service":"monitor.readings","version":1})
+            json!({"device":"alex","service":"monitor.readings","version":2})
         );
         // The answer travels to this device, which hears it from Desk.
         here_host.incoming.push_back(there_host.written.clone());

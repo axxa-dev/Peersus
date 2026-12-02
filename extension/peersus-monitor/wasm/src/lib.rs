@@ -43,6 +43,9 @@ const PADDING: u32 = 16;
 const BATTERY: u32 = 180;
 /// The id of the page's device chooser.
 const CHOOSER: &str = "device";
+/// The ids of the choices of the graphics card and of the disk a card shows, when the device has more than one.
+const CARD_CHOICE: &str = "graphics-card";
+const DISK_CHOICE: &str = "storage-disk";
 /// Most devices kept from one answer of the application.
 const DEVICES: usize = 64;
 /// What stands where a number is not known.
@@ -160,6 +163,30 @@ impl Pending {
     }
 }
 
+/// What the person chose of one kind of thing (a graphics card, a disk), for each device they chose it on: a choice made while
+/// looking at one device is never applied to another. As many devices as the application lists, at most.
+#[derive(Default)]
+struct Choices(Vec<(String, String)>);
+
+impl Choices {
+    fn of(&self, device: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(of, _)| of == device)
+            .map(|(_, chosen)| chosen.as_str())
+    }
+    /// `None` leaves it to the page again.
+    fn set(&mut self, device: &str, chosen: Option<String>) {
+        self.0.retain(|(of, _)| of != device);
+        if let Some(chosen) = chosen {
+            if self.0.len() == DEVICES {
+                self.0.remove(0);
+            }
+            self.0.push((device.to_owned(), chosen));
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     readiness: Readiness,
@@ -175,6 +202,10 @@ pub struct State {
     /// The paired device whose numbers are shown, by the name the application gave this extension for it.
     /// `None`: this device.
     chosen: Option<String>,
+    /// The graphics card and the disk the person chose for each device, by the device's name (`""` for this device) and the
+    /// card's own name or the disk's system name. A device with none: the page picks (see [`shown_card`], [`shown_volume`]).
+    cards_chosen: Choices,
+    disks_chosen: Choices,
     /// What the page says of a chosen device that stopped being online.
     dropped: Option<String>,
     /// The page's width in pixels, as the application measured it.
@@ -338,6 +369,8 @@ fn warmth(celsius: &Value) -> Vec<Value> {
 const THERMOMETER: &str = "M 10 4 A 2 2 0 0 1 14 4 L 14 14 A 4 4 0 1 1 10 14 Z";
 /// The outline of a disk, on a 24-pixel square.
 const DISK: &str = "M 4 6 L 20 6 L 20 11 L 4 11 Z M 4 13 L 20 13 L 20 18 L 4 18 Z M 7 8.5 L 8 8.5 M 7 15.5 L 8 15.5";
+/// The outline of a disk, on a 16-pixel square: the small picture in the disk chooser.
+const SMALL_DISK: &str = "M 2.5 4 L 13.5 4 L 13.5 7.5 L 2.5 7.5 Z M 2.5 8.5 L 13.5 8.5 L 13.5 12 L 2.5 12 Z M 4.5 5.75 L 5 5.75 M 4.5 10.25 L 5 10.25";
 /// An outline on a 24-pixel square, in `colour`.
 fn picture(path: &str, colour: &str) -> Value {
     json!({"k":"drawing","width":24,"height":24,"shapes":[
@@ -548,6 +581,175 @@ fn space(value: &Value) -> Space {
             said: "Not available".to_owned(),
         },
     }
+}
+
+/// Words that fit an option of a choice with what is said before and after them: the application takes options of up to 80
+/// characters, and `Automatic: …  (external) #2` adds 25.
+fn short(words: &str) -> String {
+    words.chars().take(50).collect()
+}
+
+/// The words of each of several things, told apart: the same words a second time get the place they come in.
+fn told_apart(words: Vec<String>) -> Vec<String> {
+    let mut told = Vec::with_capacity(words.len());
+    for (index, said) in words.iter().enumerate() {
+        let before = words[..index].iter().filter(|other| *other == said).count();
+        let again = words[index + 1..].iter().any(|other| other == said);
+        told.push(if before > 0 || again {
+            format!("{said} #{}", before + 1)
+        } else {
+            said.clone()
+        });
+    }
+    told
+}
+
+/// The graphics cards a device said, each an object with its own `id`.
+fn cards(graphics: &Value) -> &[Value] {
+    graphics["cards"].as_array().map_or(&[], Vec::as_slice)
+}
+/// The card shown: the one chosen while it is there; else, on its own, the one plugged in from outside, else the first.
+fn shown_card<'a>(cards: &'a [Value], chosen: Option<&str>) -> Option<&'a Value> {
+    chosen
+        .and_then(|id| cards.iter().find(|card| card["id"].as_str() == Some(id)))
+        .or_else(|| cards.iter().find(|card| card["external"] == true))
+        .or_else(|| cards.first())
+}
+/// How each card is called in the choice: its maker, and whether it is plugged in from outside.
+fn card_words(cards: &[Value]) -> Vec<String> {
+    told_apart(
+        cards
+            .iter()
+            .map(|card| {
+                let maker = short(card["name"].as_str().unwrap_or("Graphics card"));
+                if card["external"] == true {
+                    format!("{maker} (external)")
+                } else {
+                    maker
+                }
+            })
+            .collect(),
+    )
+}
+/// The option a choice offers for a card or a disk named `name`, as the application takes an option's id (letters, digits, `.`,
+/// `_`, `-`), whatever the name is: what the device says is never the id itself, only where it comes from. The option that
+/// leaves the choice to the page is [`AUTOMATIC`].
+fn option_id(kind: char, name: &str) -> String {
+    let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{kind}{hash:016x}")
+}
+const AUTOMATIC: &str = "automatic";
+
+/// The choice of the card shown, first the one the page picks on its own: `None` with one card or none.
+fn card_choice(cards: &[Value], chosen: Option<&str>) -> Option<Value> {
+    if cards.len() < 2 {
+        return None;
+    }
+    let words = card_words(cards);
+    let automatic = shown_card(cards, None)
+        .and_then(|card| cards.iter().position(|other| other == card))
+        .map_or_else(
+            || "Automatic".to_owned(),
+            |at| format!("Automatic: {}", words[at]),
+        );
+    let mut options = vec![json!({"id":AUTOMATIC,"label":automatic})];
+    for (card, label) in cards.iter().zip(words) {
+        let Some(id) = card["id"].as_str().map(|id| option_id('c', id)) else {
+            continue;
+        };
+        // A card said twice is offered once.
+        if !options.iter().any(|option| option["id"] == id.as_str()) {
+            options.push(json!({"id":id,"label":label}));
+        }
+    }
+    let chosen = chosen
+        .filter(|id| cards.iter().any(|card| card["id"].as_str() == Some(id)))
+        .map_or_else(|| AUTOMATIC.to_owned(), |id| option_id('c', id));
+    Some(json!({"k":"choice","id":CARD_CHOICE,"options":options,"chosen":chosen}))
+}
+/// The card an option picks, by the cards as they are now: `Some(None)` leaves it to the page; `None` for an option no card
+/// answers to any more (unplugged between the drawing and the press), which changes nothing.
+fn picked_card(cards: &[Value], option: &str) -> Option<Option<String>> {
+    if option == AUTOMATIC {
+        return Some(None);
+    }
+    cards
+        .iter()
+        .filter_map(|card| card["id"].as_str())
+        .find(|id| option_id('c', id) == option)
+        .map(|id| Some(id.to_owned()))
+}
+
+/// The disks a device said.
+fn volumes(storage: &Value) -> &[Value] {
+    storage["volumes"].as_array().map_or(&[], Vec::as_slice)
+}
+/// The disk shown: the one chosen while it is there, else the one received files go to, else the first.
+fn shown_volume<'a>(volumes: &'a [Value], chosen: Option<&str>) -> Option<&'a Value> {
+    chosen
+        .and_then(|device| {
+            volumes
+                .iter()
+                .find(|volume| volume["device"].as_str() == Some(device))
+        })
+        .or_else(|| volumes.iter().find(|volume| volume["received"] == true))
+        .or_else(|| volumes.first())
+}
+/// The option of a disk: by its system name, or, for the received folder on no disk the system names, that folder's.
+fn disk_option(volume: &Value) -> String {
+    volume["device"]
+        .as_str()
+        .map_or_else(|| RECEIVED.to_owned(), |device| option_id('d', device))
+}
+const RECEIVED: &str = "received";
+/// The choice of the disk shown, by the system's name of each, the one received files go to said so: `None` with one disk or
+/// none.
+fn disk_choice(volumes: &[Value], chosen: Option<&str>) -> Option<Value> {
+    if volumes.len() < 2 {
+        return None;
+    }
+    let words = told_apart(
+        volumes
+            .iter()
+            .map(|volume| {
+                let device = short(volume["device"].as_str().unwrap_or("Disk"));
+                if volume["received"] == true {
+                    format!("{device} (received files)")
+                } else {
+                    device
+                }
+            })
+            .collect(),
+    );
+    let mut options: Vec<Value> = Vec::new();
+    for (volume, label) in volumes.iter().zip(words) {
+        let id = disk_option(volume);
+        // A disk said twice is offered once.
+        if !options.iter().any(|option| option["id"] == id.as_str()) {
+            options.push(json!({"id":id,"label":label}));
+        }
+    }
+    let chosen = shown_volume(volumes, chosen).map_or_else(|| RECEIVED.to_owned(), disk_option);
+    let lead = json!({"k":"drawing","width":16,"height":16,"shapes":[
+        {"path":SMALL_DISK,"stroke":"text","line":14,"round":true}
+    ]});
+    (options.len() > 1).then(
+        || json!({"k":"choice","id":DISK_CHOICE,"options":options,"chosen":chosen,"lead":lead}),
+    )
+}
+/// The disk an option picks, by the disks as they are now: `Some(None)` follows the folder received files go to; `None` for an
+/// option no disk answers to any more, which changes nothing.
+fn picked_disk(volumes: &[Value], option: &str) -> Option<Option<String>> {
+    let volume = volumes
+        .iter()
+        .find(|volume| disk_option(volume) == option)?;
+    Some(if volume["received"] == true {
+        None
+    } else {
+        volume["device"].as_str().map(str::to_owned)
+    })
 }
 
 /// The widths the page's cards get, worked out from the page's measured width, so that each graph is drawn as wide
@@ -933,6 +1135,27 @@ impl State {
                     }
                 }
             },
+            // The card or the disk shown on the device shown now, by the option's own id: looked up in what that device said
+            // last, so that a list that changed since the page was drawn cannot pick another; an option nothing answers to any
+            // more changes nothing.
+            (Some("select"), Some(CARD_CHOICE)) => {
+                if let Some(picked) = event["option"]
+                    .as_str()
+                    .and_then(|option| picked_card(cards(self.known(Part::Graphics)), option))
+                {
+                    let device = self.device_key().to_owned();
+                    self.cards_chosen.set(&device, picked);
+                }
+            }
+            (Some("select"), Some(DISK_CHOICE)) => {
+                if let Some(picked) = event["option"]
+                    .as_str()
+                    .and_then(|option| picked_disk(volumes(self.known(Part::Storage)), option))
+                {
+                    let device = self.device_key().to_owned();
+                    self.disks_chosen.set(&device, picked);
+                }
+            }
             _ => {}
         }
         self.page()
@@ -1046,9 +1269,10 @@ impl State {
     /// What the card of the graphics says of what its device does not publish, so that a number that is missing is
     /// explained and not only left empty. Only of an answer that came: before it, nothing is known to be missing.
     fn graphics_note(&self) -> Option<String> {
-        let Reading::Known(value) = self.reading(Part::Graphics) else {
+        let Reading::Known(_) = self.reading(Part::Graphics) else {
             return None;
         };
+        let value = self.graphics();
         let whose = self.whose();
         match (
             value["name"].is_string(),
@@ -1147,14 +1371,17 @@ impl State {
         if let Some(card) = self.part_refusal(part, &width) {
             return card;
         }
-        let value = self.known(part);
+        let value = match part {
+            Part::Graphics => self.graphics(),
+            _ => self.known(part),
+        };
         let about = value["name"].as_str().unwrap_or("Not available");
         let shown = self.shown();
         let (busy, history) = match part {
             Part::Processor => (shown.busy, &shown.busy_history[..]),
             _ => (
                 value["busy"].as_u64().and_then(|n| u16::try_from(n).ok()),
-                &shown.graphics_history[..],
+                shown.graphics_history(value["id"].as_str().unwrap_or_default()),
             ),
         };
         let compact = layout.compact();
@@ -1189,8 +1416,15 @@ impl State {
             tile("Clock", &clock(value["mhz"].as_u64()), compact),
             second,
         ];
-        let mut body = vec![
-            beside(if compact { 6 } else { 10 }, head),
+        let mut body = vec![beside(if compact { 6 } else { 10 }, head)];
+        // Which card, when the device has more than one: a card plugged in from outside is shown on its own once it is there.
+        if part == Part::Graphics {
+            body.extend(card_choice(
+                cards(self.known(Part::Graphics)),
+                self.card_chosen(),
+            ));
+        }
+        body.extend([
             graph(layout.graph(part), history),
             if tight {
                 let tiles = tiles
@@ -1204,7 +1438,7 @@ impl State {
             } else {
                 beside(if compact { 6 } else { 8 }, tiles)
             },
-        ];
+        ]);
         body.extend(warmth(&value["celsius"]));
         if part == Part::Graphics
             && let Some(note) = self.graphics_note()
@@ -1249,7 +1483,7 @@ impl State {
         if let Some(card) = self.part_refusal(Part::Storage, &width) {
             return card;
         }
-        let value = self.known(Part::Storage);
+        let value = self.disk();
         let space = space(value);
         // On a narrow card its name over a ring with the sizes under it, as the memory's; on a wide one the ring beside
         // its name and sizes, as in the concept.
@@ -1274,15 +1508,42 @@ impl State {
                 ],
             )]
         };
-        if let Some(device) = value["device"].as_str() {
-            body.push(bx(
+        // Which disk: the one received files go to, or another the person chose, when the device has more than one.
+        match disk_choice(volumes(self.known(Part::Storage)), self.disk_chosen()) {
+            Some(choice) => body.push(choice),
+            None if value["device"].is_string() => body.push(bx(
                 None,
                 json!({"width":fill(),"horizontal":true,"gap":8,"padding":10,"radius":[14,14,14,14],
                     "background":"border","center":true}),
-                vec![picture(DISK, "text"), text(device, "body")],
-            ));
+                vec![
+                    picture(DISK, "text"),
+                    text(value["device"].as_str().unwrap_or_default(), "body"),
+                ],
+            )),
+            None => {}
         }
         card(width, body)
+    }
+    /// The device shown, as the choices of it are kept: its name, or `""` for this device.
+    fn device_key(&self) -> &str {
+        self.chosen.as_deref().unwrap_or_default()
+    }
+    /// The card and the disk the person chose on the device shown, if any.
+    fn card_chosen(&self) -> Option<&str> {
+        self.cards_chosen.of(self.device_key())
+    }
+    fn disk_chosen(&self) -> Option<&str> {
+        self.disks_chosen.of(self.device_key())
+    }
+    /// The graphics card shown of the device shown (see [`shown_card`]), `null` throughout when none is known.
+    fn graphics(&self) -> &Value {
+        static NOTHING: Value = Value::Null;
+        shown_card(cards(self.known(Part::Graphics)), self.card_chosen()).unwrap_or(&NOTHING)
+    }
+    /// The disk shown of the device shown (see [`shown_volume`]), `null` throughout when none is known.
+    fn disk(&self) -> &Value {
+        static NOTHING: Value = Value::Null;
+        shown_volume(volumes(self.known(Part::Storage)), self.disk_chosen()).unwrap_or(&NOTHING)
     }
     /// The card of the network: its name, the last minute of its speed, the speeds now and what it carried.
     fn network(&self, layout: Layout) -> Value {
