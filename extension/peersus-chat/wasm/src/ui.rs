@@ -641,12 +641,14 @@ impl Bindings {
         Node::Button {
             id: self.bind(id, action),
             label: label.into(),
+            overflow: Default::default(),
         }
     }
     fn button(&mut self, action: Action, label: impl Into<String>) -> Node {
         Node::Button {
             id: self.id(action),
             label: label.into(),
+            overflow: Default::default(),
         }
     }
     fn action(&self, id: &str) -> Option<Action> {
@@ -1361,12 +1363,14 @@ impl Page {
                         tone: Tone::Body,
                         lines: Some(1),
                         size: None,
+                        overflow: Default::default(),
                     },
                     Node::Text {
                         text: one_line(&preview),
                         tone: Tone::Muted,
                         lines: Some(1),
                         size: Some(13),
+                        overflow: Default::default(),
                     },
                 ]),
                 boxed(
@@ -1438,12 +1442,14 @@ impl Page {
                 tone: Tone::Body,
                 lines: Some(1),
                 size: None,
+                overflow: Default::default(),
             },
             Node::Text {
                 text: status,
                 tone: Tone::Muted,
                 lines: Some(1),
                 size: Some(12),
+                overflow: Default::default(),
             },
         ]));
         header.push(b.button_at(
@@ -1835,6 +1841,7 @@ impl Page {
                 tone: Tone::Title,
                 lines: Some(1),
                 size: Some(13),
+                overflow: Default::default(),
             });
         }
         let mut narrow = true;
@@ -1913,6 +1920,7 @@ impl Page {
                                 tone: Tone::Muted,
                                 lines: Some(1),
                                 size: Some(12),
+                                overflow: Default::default(),
                             });
                         }
                         // The waveform its writer measured, or the one measured here from the sound itself.
@@ -1939,6 +1947,7 @@ impl Page {
                                     tone: Tone::Body,
                                     lines: Some(1),
                                     size: Some(15),
+                                    overflow: Default::default(),
                                 },
                             ],
                         ));
@@ -1961,6 +1970,7 @@ impl Page {
                                     tone: Tone::Body,
                                     lines: Some(2),
                                     size: None,
+                                    overflow: Default::default(),
                                 },
                             ),
                             Node::Text {
@@ -1972,6 +1982,7 @@ impl Page {
                                 tone: Tone::Muted,
                                 lines: Some(1),
                                 size: Some(12),
+                                overflow: Default::default(),
                             },
                         ],
                     ));
@@ -1989,6 +2000,7 @@ impl Page {
                     tone: Tone::Body,
                     lines: Some(1),
                     size: Some(size),
+                    overflow: Default::default(),
                 });
             }
             if row.mine {
@@ -2384,6 +2396,7 @@ impl Page {
                             tone: Tone::Body,
                             lines: Some(1),
                             size: None,
+                            overflow: Default::default(),
                         },
                     ),
                     Node::Text {
@@ -2395,6 +2408,7 @@ impl Page {
                         tone: Tone::Muted,
                         lines: Some(1),
                         size: Some(12),
+                        overflow: Default::default(),
                     },
                 ]),
                 b.button_at(
@@ -2627,6 +2641,7 @@ impl Page {
                             tone: Tone::Muted,
                             lines: Some(2),
                             size: Some(13),
+                            overflow: Default::default(),
                         });
                     }
                 }
@@ -2965,12 +2980,14 @@ fn profile(c: Context<'_>, b: &mut Bindings, room: &RoomKey, row: &Row) -> Node 
         tone: Tone::Muted,
         lines: Some(1),
         size: Some(size),
+        overflow: Default::default(),
     };
     let mut lines = vec![Node::Text {
         text: short(&name, 80),
         tone: Tone::Title,
         lines: Some(1),
         size: Some(20),
+        overflow: Default::default(),
     }];
     if let Some(device) = peer.as_ref().and_then(|id| c.directory.get(id))
         && device.name != name
@@ -3103,6 +3120,7 @@ fn reacted(c: Context<'_>, room: &RoomKey, row: &Row) -> Vec<Node> {
                 tone: Tone::Body,
                 lines: Some(1),
                 size: Some(14),
+                overflow: Default::default(),
             })
         })
         .collect()
@@ -3130,6 +3148,7 @@ fn portrait(c: Context<'_>, peer: Option<&ScopeId>, name: &str, size: u16) -> No
                 tone: Tone::Title,
                 lines: Some(1),
                 size: Some(u8::try_from(size / 3).unwrap_or(14).max(10)),
+                overflow: Default::default(),
             }],
         ),
     };
@@ -3209,6 +3228,7 @@ fn quote(c: Context<'_>, room: &RoomKey, answered: Option<&Row>) -> Node {
                 tone: Tone::Title,
                 lines: Some(1),
                 size: Some(12),
+                overflow: Default::default(),
             });
             summary(l, row)
         }
@@ -3224,6 +3244,7 @@ fn quote(c: Context<'_>, room: &RoomKey, answered: Option<&Row>) -> Node {
         tone: Tone::Muted,
         lines: Some(2),
         size: Some(12),
+        overflow: Default::default(),
     });
     boxed(
         Style {
@@ -3447,6 +3468,7 @@ fn text(value: impl Into<String>, tone: Tone) -> Node {
         tone,
         lines: None,
         size: None,
+        overflow: Default::default(),
     }
 }
 fn boxed(style: Style, children: Vec<Node>) -> Node {
@@ -3516,6 +3538,7 @@ fn pill(label: String) -> Node {
             tone: Tone::Body,
             lines: Some(1),
             size: Some(12),
+            overflow: Default::default(),
         }],
     )
 }
@@ -3537,6 +3560,7 @@ fn badge(count: usize) -> Node {
             tone: Tone::Body,
             lines: Some(1),
             size: Some(12),
+            overflow: Default::default(),
         }],
     )
 }
@@ -3672,6 +3696,7 @@ fn voice_pill(lead: Node, levels: &[u8], played: Option<usize>, time: String) ->
                 tone: Tone::Body,
                 lines: Some(1),
                 size: Some(16),
+                overflow: Default::default(),
             },
         ],
     )

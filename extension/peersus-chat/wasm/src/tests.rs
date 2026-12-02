@@ -777,7 +777,7 @@ fn a_message_keeps_its_id_and_observer_while_its_menu_opens_over_it() {
     fn inspect(node: &Node, ids: &mut BTreeSet<String>, buttons: &mut BTreeMap<String, String>) {
         let id = match node {
             Node::Box { id, .. } => id.as_ref(),
-            Node::Button { id, label } => {
+            Node::Button { id, label, .. } => {
                 buttons.insert(label.clone(), id.clone());
                 Some(id)
             }
@@ -991,7 +991,7 @@ fn a_group_message_s_menu_and_details_show_its_writer_s_profile_and_offer_to_wri
             Node::Interval { child, .. } => walk(child, seen),
             Node::Text { text, .. } => seen.texts.push(text.clone()),
             Node::Avatar { device, size, .. } => seen.avatars.push((device.clone(), *size)),
-            Node::Button { id, label } => {
+            Node::Button { id, label, .. } => {
                 seen.buttons.insert(label.clone(), id.clone());
             }
             _ => {}
@@ -1156,7 +1156,7 @@ fn back_closes_what_is_open_then_leaves_the_conversation_and_my_own_message_show
             Node::Interval { child, .. } => walk(child, seen),
             Node::Text { text, .. } => seen.texts.push(text.clone()),
             Node::Avatar { device, .. } => seen.avatars.push(device.clone()),
-            Node::Button { id, label } => {
+            Node::Button { id, label, .. } => {
                 seen.buttons.insert(label.clone(), id.clone());
             }
             _ => {}
@@ -1359,7 +1359,7 @@ fn an_audio_message_this_device_holds_plays_in_its_bubble_and_shows_how_far_it_i
                 }
                 Node::Interval { child, .. } => walk(child, texts, buttons),
                 Node::Text { text, .. } => texts.push(text.clone()),
-                Node::Button { id, label } => {
+                Node::Button { id, label, .. } => {
                     buttons.insert(label.clone(), id.clone());
                 }
                 _ => {}
@@ -1658,7 +1658,7 @@ fn replies_sit_in_the_thread_of_the_message_they_answer_and_the_menu_starts_one(
             }
             Node::Interval { child, .. } => walk(child, seen),
             Node::Text { text, .. } => seen.texts.push(text.clone()),
-            Node::Button { id, label } => {
+            Node::Button { id, label, .. } => {
                 seen.buttons.insert(label.clone(), id.clone());
             }
             _ => {}
