@@ -230,6 +230,33 @@ fn a_reading_whose_next_question_ran_out_stops_showing_the_last_one() {
 }
 
 #[test]
+fn malformed_memory_refresh_clears_the_previous_reading() {
+    let mut state = State::default();
+    let first = state.ask(&call(json!({"t":"open","at":0})));
+    let memory = first
+        .iter()
+        .find(|call| call["method"] == "memory")
+        .unwrap();
+    state.told(&ok(&memory["id"], json!({"total":10,"available":5})));
+    assert!(page(&mut state).contains("5 / 10 B"));
+
+    let refresh = state.ask(&call(json!({"t":"tick","at":1000})));
+    let memory = refresh
+        .iter()
+        .find(|call| call["method"] == "memory")
+        .unwrap();
+    state.told(&ok(&memory["id"], Value::Null));
+    assert_eq!(state.own.parts[Part::Memory as usize], Reading::Unavailable);
+    assert!(!page(&mut state).contains("5 / 10 B"));
+    assert!(
+        state
+            .ask(&call(json!({"t":"tick","at":2000})))
+            .iter()
+            .any(|call| call["method"] == "memory")
+    );
+}
+
+#[test]
 fn a_battery_no_longer_readable_does_not_keep_showing_its_previous_state() {
     for result in [
         json!({"status":"error","code":"unavailable","message":"gone"}),

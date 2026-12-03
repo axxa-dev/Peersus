@@ -945,7 +945,7 @@ impl State {
     }
 
     /// The application's answer to the last question of a kind, and what it leads to be asked: placing the page
-    /// when its setting changed. Any other delivery changes nothing; a malformed battery answer clears that reading, and
+    /// when its setting changed. Any other delivery changes nothing; a malformed answer clears that part's reading, and
     /// a refusal of a part or of the devices is said where they would be.
     pub fn told(&mut self, delivery: &Value) -> Vec<Value> {
         if delivery["type"] != "result" {
@@ -981,7 +981,7 @@ impl State {
             } else if let Some(value) = value.filter(|value| value.is_object()) {
                 // Bounded as a reading from another device is: what the application says is data like any other.
                 self.own.read(part, wire::value(part, value), asked.at);
-            } else if result["status"] == "error" || part == Part::Battery {
+            } else {
                 // Not read now: what was read before is not shown as if it were current.
                 self.own.unavailable(part);
             }

@@ -78,7 +78,7 @@ pub fn ask(seq: u64) -> Vec<u8> {
     serde_json::to_vec(&json!({"ask":{"seq":seq,"parts":parts}})).unwrap_or_default()
 }
 
-/// The answer to question `seq`.
+/// The answer to question `seq`, fitting it to the wire limit if needed.
 pub fn answer(seq: u64, parts: &[(Part, Outcome)]) -> Vec<u8> {
     let mut said = Map::new();
     for (part, outcome) in parts {
@@ -89,7 +89,84 @@ pub fn answer(seq: u64, parts: &[(Part, Outcome)]) -> Vec<u8> {
         };
         said.insert(part.method().to_owned(), outcome);
     }
-    serde_json::to_vec(&json!({"answer":{"seq":seq,"parts":said}})).unwrap_or_default()
+    let mut answer = json!({"answer":{"seq":seq,"parts":said}});
+    let bytes = serde_json::to_vec(&answer).unwrap_or_default();
+    if bytes.len() <= ANSWER_MAX {
+        return bytes;
+    }
+
+    if let Some(parts) = answer["answer"]["parts"].as_object_mut() {
+        let excess = omit_labels(parts, bytes.len() - ANSWER_MAX);
+        if excess != 0 {
+            omit_volumes(parts, excess);
+        }
+    }
+    serde_json::to_vec(&answer).unwrap_or_default()
+}
+
+/// Omit the costliest optional display labels first. Disk names are identities, not labels.
+fn omit_labels(parts: &mut Map<String, Value>, mut excess: usize) -> usize {
+    fn saving(label: &mut Value) -> Option<(usize, &mut Value)> {
+        let encoded = serde_json::to_string(label.as_str()?).ok()?.len();
+        let saved = encoded.checked_sub(b"null".len())?;
+        (saved > 0).then_some((saved, label))
+    }
+
+    let mut labels = Vec::new();
+    for (part, outcome) in parts {
+        let Some(value) = outcome.get_mut("value") else {
+            continue;
+        };
+        match Part::of(part) {
+            Some(Part::Processor) => labels.extend(value.get_mut("name").and_then(saving)),
+            Some(Part::Graphics) => {
+                if let Some(cards) = value.get_mut("cards").and_then(Value::as_array_mut) {
+                    labels.extend(
+                        cards
+                            .iter_mut()
+                            .filter_map(|card| card.get_mut("name").and_then(saving)),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    labels.sort_by_key(|(saved, _)| std::cmp::Reverse(*saved));
+    for (saved, label) in labels {
+        *label = Value::Null;
+        if saved >= excess {
+            return 0;
+        }
+        excess -= saved;
+    }
+    excess
+}
+
+/// Keep the default disk and as many earlier entries as fit; never rewrite their identities.
+fn omit_volumes(parts: &mut Map<String, Value>, mut excess: usize) {
+    let Some(volumes) = parts
+        .get_mut(Part::Storage.method())
+        .and_then(|part| part.get_mut("value"))
+        .and_then(|value| value.get_mut("volumes"))
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let received = volumes.iter().position(|volume| volume["received"] == true);
+    for index in (0..volumes.len()).rev() {
+        if Some(index) == received {
+            continue;
+        }
+        let Ok(encoded) = serde_json::to_vec(&volumes[index]) else {
+            continue;
+        };
+        let saved = encoded.len() + usize::from(volumes.len() > 1);
+        volumes.remove(index);
+        if saved >= excess {
+            break;
+        }
+        excess -= saved;
+    }
 }
 
 /// What `bytes` say, or that they are not understood: a question or an answer, whole, with the words and the fields of
@@ -425,21 +502,84 @@ mod tests {
         // What nests deeper than the reader follows is refused, not followed.
         let deep = format!("{}{}", "[".repeat(4000), "]".repeat(4000));
         assert_eq!(parse(deep.as_bytes()), Err(NotUnderstood));
-        // Nothing this device writes is larger than the sizes it holds others to.
-        let longest = "x".repeat(NAME_MAX);
-        let parts: Vec<(Part, Outcome)> = PARTS
-            .iter()
-            .map(|part| {
-                (
-                    *part,
-                    Outcome::Ok(value(
-                        *part,
-                        &json!({"name":longest,"device":longest,"busy":1,"total":2,"available":3,"received":4,"sent":5,"charge":6,"minutes":7,"status":"discharging","plugged":false,"celsius":8.5,"cores":9,"mhz":99_999,"memory_used":u64::MAX,"memory_total":u64::MAX}),
-                    )),
-                )
-            })
-            .collect();
-        assert!(answer(u64::MAX, &parts).len() <= ANSWER_MAX);
+    }
+
+    #[test]
+    fn a_full_answer_keeps_the_readings_within_the_serialized_size_limit() {
+        for label in ["🛰", "\\"] {
+            let longest = label.repeat(NAME_MAX);
+            let cards: Vec<_> = (0..MAX_CARDS)
+                .map(|index| {
+                    json!({"id":format!("{index}{}","\\".repeat(ID_MAX - 1)),
+                           "name":longest,"mhz":99_999,"memory_used":u64::MAX,"memory_total":u64::MAX,
+                           "busy":10_000,"celsius":149.12345678901234,"external":false})
+                })
+                .collect();
+            let volumes: Vec<_> = (0..MAX_VOLUMES)
+                .map(|index| {
+                    json!({"device":format!("{index:x}{}", label.repeat(NAME_MAX - 1)),
+                           "total":u64::MAX,"available":u64::MAX,
+                           "received":index == MAX_VOLUMES - 1})
+                })
+                .collect();
+            let parts = PARTS.map(|part| {
+                let raw = match part {
+                    Part::Graphics => json!({"cards":cards}),
+                    Part::Storage => json!({"volumes":volumes}),
+                    _ => json!({"name":longest,"cores":4096,"mhz":99_999,"busy":u64::MAX,
+                                "total":u64::MAX,"available":u64::MAX,"received":u64::MAX,
+                                "sent":u64::MAX,"charge":10_000,"minutes":MINUTES_MAX,
+                                "status":"discharging","plugged":false,"celsius":150}),
+                };
+                (part, Outcome::Ok(value(part, &raw)))
+            });
+            let bytes = answer(u64::MAX, &parts);
+            assert!(bytes.len() <= ANSWER_MAX, "{label:?}: {}", bytes.len());
+            let Ok(Message::Answer(heard)) = parse(&bytes) else {
+                panic!("a complete answer must parse");
+            };
+            assert_eq!(heard.seq, u64::MAX);
+            assert_eq!(heard.parts.len(), PARTS.len());
+
+            let mut labels_omitted = 0;
+            for ((part, mut actual), (expected_part, mut expected)) in
+                heard.parts.into_iter().zip(parts)
+            {
+                assert_eq!(part, expected_part);
+                let mut restore = |field: &mut Value| {
+                    if field.is_null() {
+                        labels_omitted += 1;
+                        *field = json!(longest);
+                    } else {
+                        assert_eq!(*field, longest);
+                    }
+                };
+                if let Outcome::Ok(value) = &mut actual {
+                    match part {
+                        Part::Processor => restore(&mut value["name"]),
+                        Part::Graphics => {
+                            for card in value["cards"].as_array_mut().unwrap() {
+                                restore(&mut card["name"]);
+                            }
+                        }
+                        Part::Storage => {
+                            let kept = value["volumes"].as_array().unwrap();
+                            let Outcome::Ok(expected) = &mut expected else {
+                                panic!("storage was read");
+                            };
+                            let volumes = expected["volumes"].as_array_mut().unwrap();
+                            assert_eq!(kept.last(), volumes.last());
+                            let mut ordered = volumes.iter();
+                            assert!(kept.iter().all(|item| ordered.any(|volume| item == volume)));
+                            volumes.clone_from(kept);
+                        }
+                        _ => {}
+                    }
+                }
+                assert_eq!(actual, expected);
+            }
+            assert!(labels_omitted > 0, "{label:?}");
+        }
     }
 
     #[test]

@@ -25,11 +25,11 @@ const SEND: &str = "peers.send";
 const SHARE: &str = "monitor.share";
 /// How long the application is given to answer a call that is waited for here, in milliseconds.
 const CALL_MS: u32 = 2_000;
-/// Longest wait for a stream to be readable, in milliseconds. A stream whose other end is silent costs this much, once.
+/// Total blocking poll budget per stream, in milliseconds.
 const WAIT_MS: i32 = 400;
-/// Most reads of one stream before its end. What the application carries to this extension arrives in a piece or two,
-/// so a stream that comes in more is not one a device made of a question or an answer, and cannot hold this guest for
-/// as long as it chooses to drip: this many waits are less than the five seconds the application gives a page to answer.
+/// Charge one slice for each blocking poll: the guest ABI exposes no elapsed time.
+const POLL_SLICE_MS: i32 = 100;
+/// Most reads of a stream, even if each piece is ready immediately.
 const MOST_READS: usize = 12;
 /// Most deliveries kept for later while something is waited for. The application's own queue for this extension holds
 /// no more at a time.
@@ -38,8 +38,8 @@ const MOST_KEPT: usize = 64;
 const ALIAS_MAX: usize = 128;
 /// A question goes no sooner than this after the last one (page clock, milliseconds): about once a second.
 pub const MIN_GAP: u64 = 900;
-/// A question not answered after this long (page clock, milliseconds) is lost.
-pub const ANSWER_MS: u64 = 3_000;
+/// Six serial reads plus the return claim, with time left for transport.
+pub const ANSWER_MS: u64 = (crate::PARTS.len() as u64 + 1) * CALL_MS as u64 + 2_000;
 /// Questions in a row that are lost before the device is let be.
 pub const MOST_SILENT: u8 = 3;
 
@@ -196,15 +196,6 @@ impl State {
         }
     }
 
-    /// Put aside what arrived while something else was waited for. One delivery too many is refused.
-    fn keep(&mut self, delivery: Value) -> Result<(), &'static str> {
-        if self.waiting.len() >= MOST_KEPT {
-            return Err(fail::BUSY);
-        }
-        self.waiting.push_back(delivery);
-        Ok(())
-    }
-
     /// Whether call `ticket` was cancelled, while it waited or while something else was waited for. A call withdrawn
     /// is not started, and one withdrawn meanwhile gets no late reply and causes no late send.
     fn withdrawn(&self, ticket: u64) -> bool {
@@ -238,10 +229,14 @@ impl State {
         {
             return Err(Blocked::MissingPermission(permission).into());
         }
+        if self.waiting.len() >= MOST_KEPT {
+            return Err(fail::BUSY.into());
+        }
         let (id, mut call) = self.call(service, method, args);
         call["timeout_ms"] = json!(CALL_MS);
         host.send(call)?;
-        loop {
+        while self.waiting.len() < MOST_KEPT {
+            // Until it is read, the next delivery could be unrelated.
             let delivery = host.receive()?;
             if delivery["type"] == "result" && delivery["id"].as_u64() == Some(id) {
                 let result = &delivery["result"];
@@ -266,25 +261,37 @@ impl State {
                     _ => Err(fail::REFUSED.into()),
                 };
             }
-            self.keep(delivery)?;
+            self.waiting.push_back(delivery);
         }
+        Err(fail::BUSY.into())
     }
 
-    /// Wait until `handle` can be read (bytes, or the end of the stream), for [`WAIT_MS`] at most since anything last
-    /// arrived. What the application delivers first is kept for later, and only so much of it is: a wait does not last
-    /// as long as the other side keeps the application talking.
-    fn wait<H: Wire + Data>(&mut self, host: &mut H, handle: Handle) -> Result<(), &'static str> {
-        for _ in 0..=MOST_KEPT {
-            match host.poll(&[handle], WAIT_MS)? {
-                Some(ready) if ready == handle => return Ok(()),
-                Some(_) => {
-                    let delivery = host.receive()?;
-                    self.keep(delivery)?;
+    /// Wait for bytes or EOF, preserving unrelated deliveries without renewing the stream's poll budget.
+    fn wait<H: Wire + Data>(
+        &mut self,
+        host: &mut H,
+        handle: Handle,
+        remaining: &mut i32,
+    ) -> Result<(), &'static str> {
+        loop {
+            let ready = match host.poll(&[handle], 0)? {
+                None if *remaining > 0 => {
+                    let slice = (*remaining).min(POLL_SLICE_MS);
+                    *remaining -= slice;
+                    host.poll(&[handle], slice)?
                 }
-                None => return Err(fail::TIMED_OUT),
+                ready => ready,
+            };
+            match ready {
+                Some(ready) if ready == handle => return Ok(()),
+                Some(_) if self.waiting.len() < MOST_KEPT => {
+                    self.waiting.push_back(host.receive()?);
+                }
+                Some(_) => return Err(fail::BUSY),
+                None if *remaining == 0 => return Err(fail::TIMED_OUT),
+                None => {}
             }
         }
-        Err(fail::BUSY)
     }
 
     /// Write `bytes` as the whole of the stream the application issued `claim` for, and wait for the acknowledgement
@@ -309,7 +316,8 @@ impl State {
     ) -> Result<(), Refusal> {
         write_all(host, handle, bytes).map_err(|_| fail::STOPPED)?;
         host.shutdown(handle).map_err(|_| fail::STOPPED)?;
-        self.wait(host, handle)?;
+        let mut remaining = WAIT_MS;
+        self.wait(host, handle, &mut remaining)?;
         match read_ack(host, handle) {
             Ok(DeliveryAck::Delivered(count))
                 if u64::try_from(bytes.len()).is_ok_and(|sent| sent == count) =>
@@ -336,8 +344,9 @@ impl State {
     ) -> Result<Vec<u8>, &'static str> {
         let mut bytes = Vec::new();
         let mut chunk = [0u8; 4096];
+        let mut remaining = WAIT_MS;
         for _ in 0..MOST_READS {
-            self.wait(host, handle)?;
+            self.wait(host, handle, &mut remaining)?;
             // One byte more than the most, so that something longer is seen to be longer.
             let room = chunk.len().min(wire::ANSWER_MAX + 1 - bytes.len());
             let count = host
@@ -886,20 +895,41 @@ mod tests {
     }
 
     #[test]
-    fn a_question_that_is_lost_is_asked_again_and_a_device_that_loses_three_is_let_be() {
+    fn a_slow_answer_can_still_refresh_the_original_question() {
         let mut state = showing(&[("a", "Desk")]);
         let mut host = script();
         tick(&mut state, &mut host, 1000, 9);
+
+        assert!(sends(&state.ask(&event("tick", 14_000))).is_empty());
+        host.incoming.push_back(answer_of(1, &said(1, 2, 3)));
+        state.receive(&mut host, &receive_call(5, "a")).unwrap();
+        assert_eq!(state.talk.link(), Link::Live);
+        assert_eq!(state.talk.silent, 0);
+        assert!(page(&state).contains("Ryzen"));
+    }
+
+    #[test]
+    fn a_question_that_is_lost_is_asked_again_and_a_device_that_loses_three_is_let_be() {
+        let mut state = showing(&[("a", "Desk")]);
+        let mut host = script();
+        let start = 1000;
+        tick(&mut state, &mut host, start, 9);
         // Not lost while it is waited for.
-        assert!(sends(&state.ask(&event("tick", 3999))).is_empty());
-        // Lost after three seconds, and the next one goes at once.
-        assert_eq!(sends(&tick(&mut state, &mut host, 4000, 10)).len(), 1);
+        assert!(sends(&state.ask(&event("tick", start + ANSWER_MS - 1))).is_empty());
+        // Lost at the deadline, and the next one goes at once.
+        assert_eq!(
+            sends(&tick(&mut state, &mut host, start + ANSWER_MS, 10)).len(),
+            1
+        );
         assert_eq!(state.talk.silent, 1);
-        assert_eq!(sends(&tick(&mut state, &mut host, 7000, 11)).len(), 1);
+        assert_eq!(
+            sends(&tick(&mut state, &mut host, start + 2 * ANSWER_MS, 11)).len(),
+            1
+        );
         assert_eq!(state.talk.silent, 2);
         // The third is lost, and there is no fourth; that it does not answer is told once, through the application's
         // notifications, and not written on the page.
-        let told = tick(&mut state, &mut host, 10_000, 12);
+        let told = tick(&mut state, &mut host, start + 3 * ANSWER_MS, 12);
         assert!(sends(&told).is_empty());
         assert_eq!((state.talk.silent, state.talk.link()), (3, Link::Silent));
         let shown: Vec<&Value> = told
@@ -911,7 +941,7 @@ mod tests {
             shown[0]["args"]["text"],
             "Desk did not answer. Check that Monitor is installed there and allows this device, then choose it again."
         );
-        let later = tick(&mut state, &mut host, 20_000, 13);
+        let later = tick(&mut state, &mut host, start + 4 * ANSWER_MS, 13);
         assert!(sends(&later).is_empty());
         assert!(!later.iter().any(|call| call["service"] == "peersus.notify"));
         let page = page(&state);
@@ -920,7 +950,10 @@ mod tests {
         assert!(!page.contains("Ryzen"));
         // Choosing it again in the application's chooser is asking again.
         state.answer(&json!({"t":"choose","id":"device","device":"a"}));
-        assert_eq!(sends(&tick(&mut state, &mut host, 22_000, 14)).len(), 1);
+        assert_eq!(
+            sends(&tick(&mut state, &mut host, start + 5 * ANSWER_MS, 14)).len(),
+            1
+        );
         assert_eq!(state.talk.silent, 0);
     }
 
@@ -934,7 +967,7 @@ mod tests {
         assert!(page(&state).contains("Ryzen"));
         tick(&mut state, &mut host, 2000, 10);
         // Lost: what it said before is not kept as if it still held.
-        tick(&mut state, &mut host, 5000, 11);
+        tick(&mut state, &mut host, 2000 + ANSWER_MS, 11);
         let page = page(&state);
         assert!(!page.contains("Ryzen") && !page.contains("12 GB"));
         assert!(page.contains("Asking Desk…"));
@@ -956,7 +989,7 @@ mod tests {
             ..Script::default()
         };
         tick(&mut state, &mut host, 1000, 9);
-        assert_eq!(host.waits, [WAIT_MS]);
+        assert_eq!(host.waits.iter().sum::<i32>(), WAIT_MS);
         assert_eq!((state.talk.silent, host.closed), (1, 1));
         // The application gave no stream: the same.
         let mut state = showing(&[("a", "Desk")]);
@@ -1108,10 +1141,11 @@ mod tests {
     fn opening_the_page_again_starts_afresh() {
         let mut state = showing(&[("a", "Desk")]);
         let mut host = script();
-        tick(&mut state, &mut host, 1000, 9);
-        tick(&mut state, &mut host, 4000, 10);
-        tick(&mut state, &mut host, 7000, 11);
-        let last = tick(&mut state, &mut host, 10_000, 12);
+        let start = 1000;
+        tick(&mut state, &mut host, start, 9);
+        tick(&mut state, &mut host, start + ANSWER_MS, 10);
+        tick(&mut state, &mut host, start + 2 * ANSWER_MS, 11);
+        let last = tick(&mut state, &mut host, start + 3 * ANSWER_MS, 12);
         assert!(sends(&last).is_empty());
         let old = state.asked_send;
         assert_eq!(state.talk.link(), Link::Silent);
@@ -1368,7 +1402,7 @@ mod tests {
         };
         let reply = state.receive(&mut host, &receive_call(3, "alex")).unwrap();
         assert_eq!(reply["result"]["code"], "unavailable");
-        assert_eq!(host.waits, [WAIT_MS]);
+        assert_eq!(host.waits.iter().sum::<i32>(), WAIT_MS);
         assert_eq!((host.closed, host.sent.len()), (1, 0));
     }
 
@@ -1410,6 +1444,45 @@ mod tests {
         assert_eq!(reply["result"]["code"], "busy");
         assert_eq!(state.waiting.len(), MOST_KEPT);
         assert!(host.sent.is_empty());
+        // The unbuffered delivery stays on the host. Replay must cover both sides of the capacity boundary.
+        for ticket in 0..=MOST_KEPT as u64 {
+            assert_eq!(state.next(&mut host).unwrap(), event_with(ticket));
+        }
+    }
+
+    #[test]
+    fn a_full_replay_queue_leaves_the_next_control_delivery_on_the_host_during_a_call() {
+        let mut state = State::default();
+        let mut host = script();
+        let capacity = MOST_KEPT as u64;
+        state.waiting.extend((0..capacity - 1).map(event_with));
+        host.deliveries
+            .extend((capacity - 1..=capacity).map(event_with));
+        host.results
+            .push_back(ok(json!({"total":10,"available":5})));
+
+        assert!(matches!(
+            state.call_now(&mut host, SYSTEM, "memory", json!({})),
+            Err(Refusal::Other(fail::BUSY))
+        ));
+        for ticket in 0..=capacity {
+            assert_eq!(state.next(&mut host).unwrap(), event_with(ticket));
+        }
+    }
+
+    #[test]
+    fn servicing_control_during_a_stream_wait_does_not_restart_the_wait_budget() {
+        let mut state = State::default();
+        let mut host = Script {
+            silent: true,
+            ..Script::default()
+        };
+        let delivery = event_with(12);
+        host.deliveries.push_back(delivery.clone());
+        let reply = state.receive(&mut host, &receive_call(3, "alex")).unwrap();
+        assert_eq!(reply["result"]["code"], "unavailable");
+        assert_eq!(host.waits.iter().sum::<i32>(), WAIT_MS);
+        assert_eq!(state.next(&mut host).unwrap(), delivery);
     }
 
     #[test]
