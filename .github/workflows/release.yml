@@ -1,0 +1,368 @@
+name: Application release
+# Explicit request only (Actions → Run workflow). Signs the selected channel with its own update key and the Android
+# app signing key, then publishes v<version>-<channel>.<build>. Only stable is a normal, latest release.
+# Nothing runs on push, tag or schedule.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel to publish
+        type: choice
+        options: [dev, pre, stable]
+        default: dev
+      build:
+        description: Build number, greater than every tagged build of any channel (Android version code is this number plus one)
+        type: string
+        required: true
+      runtime_sha256:
+        description: Optional. The SHA-256 of the AppImage type2-runtime for x86_64; empty uses the pin in packaging/linux/appimage-runtime.sha256.
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: private-release
+  cancel-in-progress: false
+jobs:
+  runner:
+    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    name: Runner choice
+    # Blacksmith while its free minutes and health allow, else the fallback (scripts/ci-runner.py).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      heavy: ${{ steps.pick.outputs.vcpu8 }}
+      version: ${{ steps.identity.outputs.version }}
+      tag: ${{ steps.identity.outputs.tag }}
+    env:
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/ci-runner.py
+            Cargo.toml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Release identity
+        id: identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$PEERSUS_BUILD_NUMBER" in ''|*[!0-9]*|0*) echo "build must be a whole number of at least 1"; exit 1 ;; esac
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          case "$CHANNEL" in dev|pre|stable) ;; *) echo "unknown channel $CHANNEL"; exit 1 ;; esac
+          # One build sequence for every channel: Android installs a package only over a lower version, so moving a
+          # device from one channel to another needs a higher build than any it may hold.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+            | sed -n 's#^refs/tags/v[0-9.]*-[a-z0-9]*\.\([0-9]*\)$#\1#p' | sort -n | tail -n 1)
+          if [ -n "$newest" ] && [ "$PEERSUS_BUILD_NUMBER" -le "$newest" ]; then
+            echo "build $PEERSUS_BUILD_NUMBER is not newer than the published build $newest"; exit 1
+          fi
+          printf 'version=%s\ntag=v%s-%s.%s\n' "$version" "$version" "$CHANNEL" "$PEERSUS_BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUNNER_MODE: ${{ vars.CI_RUNNER_MODE }}
+          CI_BLACKSMITH_BUDGET: ${{ vars.CI_BLACKSMITH_BUDGET }}
+          CI_FALLBACK_RUNNER: ${{ vars.CI_FALLBACK_RUNNER }}
+        run: python3 scripts/ci-runner.py pick --size 8
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    needs: runner
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    env:
+      VERSION: ${{ needs.runner.outputs.version }}
+      TAG: ${{ needs.runner.outputs.tag }}
+      FORCE_SKIA_BUILD: '1'
+      PEERSUS_PRIVATE_STORE_BUILD: '0'
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      CHANNEL: ${{ inputs.channel }}
+      PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
+      # The certificate of the app signing key (public): every package is signed with it and with the proof that it follows
+      # the earlier fixed key (android/signing/lineage.bin), so Android accepts each one as an update of either. Google Play
+      # signs its installs with the same key.
+      ANDROID_SIGNER_SHA256: a9d6368db5f339bf0e38a2e43a62d77875c37f015799e648b23a73b6522a90bf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install declared toolchain
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+      - run: sh scripts/install-linux-deps.sh
+      - name: Desktop programs (development build, optimized)
+        run: |
+          export CARGO_TARGET_DIR="$PWD/target/dev-deploy"
+          cargo xtask dev-deploy
+          python3 scripts/stage-linux.py --out target/release-stage/linux
+          # The archive holds the programs only, stripped: the updater carries one artifact of at most 128 MiB.
+          mkdir target/release-stage/programs
+          cp target/release-stage/linux/bin/* target/release-stage/programs/
+          strip --strip-unneeded target/release-stage/programs/*
+          tar -czf target/release-stage/programs.tar.gz -C target/release-stage/programs \
+            peersus peersus-ui peersus-wasm-host peersus-wasm-canvas-host peersus-native-host peersus-store-fetch peersus-diag
+      - name: AppImage (host graphics libraries)
+        env:
+          RUNTIME_SHA256: ${{ inputs.runtime_sha256 }}
+        run: |
+          # The runtime is pinned in the repository; a dispatch may name another digest for one release.
+          RUNTIME_SHA256=${RUNTIME_SHA256:-$(tr -d '[:space:]' < packaging/linux/appimage-runtime.sha256)}
+          # Stripped as the archive's programs are: the updater takes one artifact of at most 128 MiB.
+          (cd target/release-stage/linux/bin && strip --strip-unneeded peersus peersus-ui peersus-wasm-host \
+            peersus-wasm-canvas-host peersus-native-host peersus-store-fetch peersus-diag)
+          sudo apt-get install -y squashfs-tools desktop-file-utils
+          curl --fail --location --silent --show-error -o target/runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          python3 scripts/build-appimage.py --runtime target/runtime-x86_64 --runtime-sha256 "$RUNTIME_SHA256" \
+            --stage target/release-stage/linux --output target/release-stage/appimage
+      - name: Android prerequisites
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' > /dev/null
+          rustup target add aarch64-linux-android x86_64-linux-android wasm32-unknown-unknown
+          cargo install cargo-ndk --version 4.1.2 --locked
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-36/android.jar" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+      - name: Android signing keys
+        env:
+          ANDROID_SIGNING_KEYSTORE: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
+          ANDROID_APP_SIGNING_KEYSTORE: ${{ secrets.ANDROID_APP_SIGNING_KEYSTORE }}
+        run: |
+          test -n "$ANDROID_SIGNING_KEYSTORE" || { echo "the ANDROID_SIGNING_KEYSTORE secret is not set"; exit 1; }
+          test -n "$ANDROID_APP_SIGNING_KEYSTORE" || { echo "the ANDROID_APP_SIGNING_KEYSTORE secret is not set"; exit 1; }
+          # Gradle signs the development package with the debug keystore of the Android user folder; here that is the
+          # earlier fixed key, which the rotation proof starts from. The folder is named outright: the runner image may
+          # point Android's tools at another one.
+          mkdir -p "$HOME/.android"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          printf '%s' "$ANDROID_APP_SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/app-signing.p12"
+      - name: Android packages (development build, one per ABI)
+        env:
+          # One package holding both ABIs is past the updater's 128 MiB bound for one artifact; each device takes the
+          # package of its own architecture.
+          PEERSUS_ANDROID_ABI_SPLIT: '1'
+          PEERSUS_ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_APP_SIGNING_PASSWORD }}
+        run: |
+          PEERSUS_ANDROID_SIGNING_KEYSTORE="$RUNNER_TEMP/app-signing.p12" cargo xtask android-dev
+          for pair in arm64-v8a:aarch64 x86_64:x86_64; do
+            apk="target/distribution/android/community/debug/app-community-${pair%%:*}-debug.apk"
+            signer=$(apksigner verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            [ "$signer" = "$ANDROID_SIGNER_SHA256" ] || { echo "$apk is not signed with the app signing key (signer: ${signer:-none})"; exit 1; }
+            cp "$apk" "target/release-stage/peersus-${pair##*:}.apk"
+            ls -l "target/release-stage/peersus-${pair##*:}.apk"
+          done
+      - name: Forget the Android signing keys
+        if: always()
+        run: rm -f "$HOME/.android/debug.keystore" "$RUNNER_TEMP/app-signing.p12"
+      # Google Play: the Play flavour's bundle, checked as every release artifact is, signed with the upload key (Google
+      # re-signs it with the app signing key it holds). Not part of the GitHub release; uploaded to Play by the maintainer.
+      - name: Google Play bundle
+        env:
+          PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$PLAY_UPLOAD_KEYSTORE" && test -n "$PLAY_UPLOAD_KEYSTORE_PASSWORD" || { echo "the Play upload key secrets are not set"; exit 1; }
+          cargo xtask android
+          bundle=target/android/gradle/app/outputs/bundle/playRelease/app-play-release.aab
+          mkdir -p target/play
+          cp "$bundle" "target/play/peersus-${TAG#v}-play.aab"
+          umask 077
+          printf '%s' "$PLAY_UPLOAD_KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          aab="target/play/peersus-${TAG#v}-play.aab"
+          jarsigner -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env PLAY_UPLOAD_KEYSTORE_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 "$aab" upload > /dev/null
+          # The upload key is self-signed, which -strict refuses: check the signature, then that its signer is that key.
+          want="$(keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env PLAY_UPLOAD_KEYSTORE_PASSWORD -alias upload | sed -n 's/.*(SHA-256): //p')"
+          rm -f "$RUNNER_TEMP/upload.p12"
+          jarsigner -verify "$aab" > /dev/null
+          test -n "$want" && test "$want" = "$(keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256: //p')"
+          cp target/distribution/android-size.json target/play/
+      - name: Forget the Play upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: play-bundle
+          path: target/play/
+          if-no-files-found: error
+          retention-days: 14
+      # Signed once every platform's files exist (the Windows programs are built on their own runner): see `sign`.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-application
+          path: |
+            target/release-stage/programs.tar.gz
+            target/release-stage/peersus-aarch64.apk
+            target/release-stage/peersus-x86_64.apk
+            target/release-stage/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 3
+      - name: Disk left on the runner (after a failure)
+        if: failure()
+        run: df -h . /tmp
+
+  windows:
+    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    needs: runner
+    uses: ./.github/workflows/windows.yml
+    with:
+      build: ${{ inputs.build }}
+      channel: ${{ inputs.channel }}
+
+  sign:
+    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    name: Name and sign the release
+    needs: [runner, build, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.runner.outputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install declared toolchain
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned-application
+          path: stage
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-programs
+          path: stage/windows
+      - name: Name and sign the release
+        env:
+          # Select the secret name first, so an unset channel key never falls back to another.
+          APP_UPDATE_SIGNING_KEY: ${{ secrets[inputs.channel == 'stable' && 'APP_UPDATE_SIGNING_KEY_STABLE' || inputs.channel == 'pre' && 'APP_UPDATE_SIGNING_KEY_PRE' || 'APP_UPDATE_SIGNING_KEY'] }}
+        run: |
+          test -n "$APP_UPDATE_SIGNING_KEY" || { echo "the $CHANNEL channel's update signing secret is not set"; exit 1; }
+          set -- --artifact linux:x86_64:stage/programs.tar.gz \
+            --artifact windows:x86_64:stage/windows/programs.tar.gz \
+            --artifact android:aarch64:stage/peersus-aarch64.apk \
+            --artifact android:x86_64:stage/peersus-x86_64.apk
+          for image in stage/appimage/*.AppImage; do
+            [ -f "$image" ] && set -- "$@" --artifact "linux:x86_64:$image"
+          done
+          cargo xtask update-sign --channel "$CHANNEL" --version "$VERSION" --build "$PEERSUS_BUILD_NUMBER" \
+            --out target/release-out "$@"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-application-release
+          path: target/release-out/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  flatpak:
+    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    name: Flatpak bundle
+    needs: runner
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # The updater installs no Flatpak, so the bundle is not in the signed update list; it carries build provenance.
+      id-token: write
+      attestations: write
+    env:
+      FORCE_SKIA_BUILD: '1'
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install declared toolchain and Flatpak's builder
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 org.freedesktop.Sdk.Extension.rust-stable//26.08 org.freedesktop.Sdk.Extension.llvm22//26.08
+      - run: cargo xtask flatpak
+      - name: Name the bundle as the release names its files
+        env:
+          TAG: ${{ needs.runner.outputs.tag }}
+        run: |
+          bundles=(target/distribution/flatpak-*/Peersus.flatpak)
+          [ "${#bundles[@]}" = 1 ] && [ -f "${bundles[0]}" ] || { echo "expected one Flatpak bundle, found: ${bundles[*]}"; exit 1; }
+          mkdir -p target/release-extra
+          cp "${bundles[0]}" "target/release-extra/peersus-${TAG#v}-linux-x86_64.flatpak"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/release-extra/*.flatpak
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak-bundle
+          path: target/release-extra/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Disk left on the runner (after a failure)
+        if: failure()
+        run: df -h . /tmp
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    needs: [runner, sign, flatpak]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: application-release-publication
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-application-release
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: flatpak-bundle
+          path: extra
+      - name: Publish the signed release under the owner's account
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+          EXPECTED_LOGIN: DarkPhilosophy
+          TAG: ${{ needs.runner.outputs.tag }}
+          VERSION: ${{ needs.runner.outputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "RELEASE_PUBLISH_TOKEN is required"; exit 1; }
+          login=$(gh api user --jq .login)
+          [[ ${login,,} == "${EXPECTED_LOGIN,,}" ]] || { echo "Release credential does not belong to the expected account"; exit 1; }
+          test -s signed/SHA256SUMS && test -s signed/SHA256SUMS.sig
+          prerelease=true
+          latest=false
+          if [[ $CHANNEL == stable ]]; then
+            prerelease=false
+            latest=true
+          fi
+          gh release create "$TAG" signed/* extra/*.flatpak --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease="$prerelease" --latest=false \
+            --title "Peersus $VERSION $CHANNEL build $BUILD" \
+            --notes "Built from $GITHUB_SHA. Linux and Windows archives, AppImage and APKs: verify with SHA256SUMS and SHA256SUMS.sig ($CHANNEL update key). The Windows archive is updated by hand: download the next one. Flatpak bundle: gh attestation verify FILE --repo $GITHUB_REPOSITORY."
+          author=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json author --jq .author.login)
+          [[ ${author,,} == "${EXPECTED_LOGIN,,}" ]] || { echo "Release draft author does not match the expected account"; exit 1; }
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$latest"
