@@ -19,7 +19,7 @@ serde_json.workspace = true
 # `auto-dispatch`: the fast tail-call interpreter loop where the target and the optimization level allow it, and the
 # portable loop otherwise. The workspace profile keeps the interpreter optimized with its checks off, which the
 # tail calls need (see the root manifest); `portable-dispatch` cost about three times the work per guest instruction.
-wasmi = { version = "=2.0.3", default-features = false, features = ["std", "validate", "auto-dispatch", "memory64"] }
+wasmi = { version = "=2.0.4", default-features = false, features = ["std", "validate", "auto-dispatch", "memory64"] }
 
 [dev-dependencies]
 wat.workspace = true
