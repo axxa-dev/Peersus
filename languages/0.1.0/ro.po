@@ -161,14 +161,8 @@ msgstr "Vede ce stări arată dispozitivele tale asociate și este anunțată c�
 msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
 msgstr "Vede procesorul acestui dispozitiv: numele lui, câte nuclee are, cât de repede merge, cât de ocupat și cât de cald este."
 
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "Vede placa grafică a acestui dispozitiv: cine a făcut-o, cât de repede merge, câtă din memoria ei e folosită, cât de ocupată și cât de caldă este."
-
 msgid "See how much memory this device has and how much of it is free."
 msgstr "Vede câtă memorie are acest dispozitiv și cât din ea e liberă."
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "Vede cât de mare este spațiul dosarului în care ajung fișierele primite, cât e liber din el și numele pe care sistemul îl dă discului. Nu vede niciun fișier sau nume de dosar."
 
 msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
 msgstr "Vede câți octeți a primit și a trimis rețeaua acestui dispozitiv de la pornire. Nu vede rețele, adrese sau ce s-a transmis."
@@ -776,9 +770,6 @@ msgstr "Numește acest dispozitiv"
 msgid "Your other devices will list it by this name, so pick one you will recognise."
 msgstr "Celelalte dispozitive îl vor afișa cu acest nume. Alege unul ușor de recunoscut."
 
-msgid "For example: Alex's laptop"
-msgstr "De exemplu: laptopul lui Alex"
-
 msgid "Paste the code"
 msgstr "Lipește codul"
 
@@ -823,9 +814,6 @@ msgstr "IMPORTANT — RISCURI PRIVIND DATELE ȘI SECURITATEA"
 
 msgid "THE TRANSFER PORTAL"
 msgstr "PORTALUL DE TRANSFER"
-
-msgid "WELCOME"
-msgstr "BUN VENIT"
 
 msgid "HISTORY"
 msgstr "ISTORIC"
@@ -1291,9 +1279,6 @@ msgstr "Criptarea acestor conexiuni."
 
 msgid "The cryptographic building blocks under rustls."
 msgstr "Componentele criptografice folosite de rustls."
-
-msgid "Fetches what the application needs over HTTPS."
-msgstr "Descarcă prin HTTPS ce are nevoie aplicația."
 
 msgid "Runs many transfers at once without waiting on each other."
 msgstr "Rulează mai multe transferuri simultan, fără să se blocheze reciproc."
@@ -3556,9 +3541,6 @@ msgstr "EXTENSII"
 msgid "Extension pages in one place"
 msgstr "Paginile extensiilor într-un singur loc"
 
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
-msgstr "Paginile adăugate de extensii împart un singur loc în navigare, Extensii, care comută între ele. Dezactivat, fiecare are locul ei."
-
 msgid "Choose a device"
 msgstr "Alege un dispozitiv"
 
@@ -3840,9 +3822,6 @@ msgstr "Macrocomenzi întreținute pentru alipirea tokenurilor, folosite de patc
 
 msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
 msgstr "Codare AV1 în lanțul de dependențe pentru imagini, cu migrarea locală a dependenței la pastey."
-
-msgid "Network interface monitoring. The local 0.19.3 compatibility patch backports the maintained netlink dependency set; remaining dependency advisories are not suppressed."
-msgstr "Monitorizează interfețele de rețea. Patch-ul local de compatibilitate pentru 0.19.3 portează setul de dependențe netlink întreținute la această versiune mai veche; avertismentele rămase privind dependențele nu sunt suprimate."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Descarcă prin HTTPS catalogul de extensii și extensiile aprobate și încarcă fișiere prin HTTPS."
@@ -4317,3 +4296,351 @@ msgstr "Transferul a fost refuzat sau anulat"
 
 msgid "Transfer connection failed"
 msgstr "Conexiunea pentru transfer a eșuat"
+
+msgid "Settings copied. Paste them on the other device."
+msgstr "Setările au fost copiate. Lipește-le pe celălalt dispozitiv."
+
+msgid "The settings could not be copied."
+msgstr "Setările nu au putut fi copiate."
+
+msgid "Settings saved to a file."
+msgstr "Setările au fost salvate într-un fișier."
+
+msgid "The settings file could not be saved."
+msgstr "Fișierul cu setări nu a putut fi salvat."
+
+msgid "There is no text on the clipboard."
+msgstr "Nu există text în clipboard."
+
+msgid "The settings file could not be opened."
+msgstr "Fișierul cu setări nu a putut fi deschis."
+
+msgid "The settings file could not be read."
+msgstr "Fișierul cu setări nu a putut fi citit."
+
+msgid "A settings file must be at most 64 KiB."
+msgstr "Un fișier cu setări poate avea cel mult 64 KiB."
+
+msgid "This is not a Peersus settings file."
+msgstr "Acesta nu este un fișier cu setări Peersus."
+
+msgid "This settings file is from another version of Peersus."
+msgstr "Acest fișier cu setări este de la altă versiune Peersus."
+
+msgid "Settings applied."
+msgstr "Setările au fost aplicate."
+
+msgid "Nothing was changed."
+msgstr "Nu s-a schimbat nimic."
+
+msgid "Peersus settings"
+msgstr "Setări Peersus"
+
+msgid "Save as…"
+msgstr "Salvează ca…"
+
+msgid "Select a file…"
+msgstr "Alege un fișier…"
+
+msgid "EXPORT"
+msgstr "EXPORT"
+
+msgid "IMPORT"
+msgstr "IMPORT"
+
+msgid "COPY SETTINGS"
+msgstr "COPIAZĂ SETĂRILE"
+
+msgid "Apply"
+msgstr "Aplică"
+
+msgid "Copy how Peersus looks and behaves, and your extensions' settings, to another device. Each device keeps its own name, network, folders, pairings and identity."
+msgstr "Copiază pe alt dispozitiv cum arată și cum se comportă Peersus, plus setările extensiilor. Fiecare dispozitiv își păstrează numele, rețeaua, folderele, asocierile și identitatea."
+
+msgid "Use these settings on this device? They replace how it looks and behaves; its name, network, folders, pairings and identity stay as they are."
+msgstr "Folosești aceste setări pe acest dispozitiv? Ele înlocuiesc cum arată și cum se comportă; numele, rețeaua, folderele, asocierile și identitatea lui rămân neschimbate."
+
+msgid "See this device's graphics cards, a card plugged in from outside too: who made each, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "Vede plăcile grafice ale acestui dispozitiv, inclusiv o placă conectată din exterior: cine a făcut-o pe fiecare, cât de repede merge, câtă din memoria ei e folosită, cât de ocupată și cât de caldă este."
+
+msgid "See how large this device's disks are, how much of each is free, the name the system gives each, and which one received files go to. It sees no files or folder names."
+msgstr "Vede cât de mari sunt discurile acestui dispozitiv, cât spațiu liber are fiecare, numele dat de sistem fiecăruia și pe care ajung fișierele primite. Nu vede niciun fișier și niciun nume de dosar."
+
+msgid "Notifications: {count}"
+msgstr "Notificări: {count}"
+
+msgid "Window buttons"
+msgstr "Butoanele ferestrei"
+
+msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Setări, minimizare, maximizare și închidere: mereu în bară sau ascunse din ea cât timp cursorul nu este lângă butonul de control al ferestrei de la capătul ei."
+
+msgid "Always shown"
+msgstr "Afișate mereu"
+
+msgid "Show on approach"
+msgstr "Afișate la apropiere"
+
+msgid "Window controls"
+msgstr "Controalele ferestrei"
+
+msgid "Reads pairing QR codes from camera frames, including at a slant."
+msgstr "Citește codurile QR de asociere din cadrele camerei, inclusiv când sunt înclinate."
+
+msgid "Clear all"
+msgstr "Șterge tot"
+
+msgid "The signed list names another release channel"
+msgstr "Lista semnată indică alt canal de lansare"
+
+msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
+msgstr "Paginile adăugate de extensii au un singur loc comun în navigare, Extensii, care comută între ele. Dacă există o singură pagină, aceasta își păstrează propriul loc. Când opțiunea e dezactivată, fiecare are propriul loc."
+
+msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
+msgstr "Monitorizarea interfețelor de rețea. Copia locală 0.20.2 raportează erorile de trimitere în loc să le ignore și ține biblioteca chrono neîntreținută în afara versiunii pentru Windows; avertismentele rămase despre dependențe nu sunt suprimate."
+
+msgid "Show the tutorial again"
+msgstr "Arată din nou tutorialul"
+
+msgid "A short practice with made-up devices: sending, receiving, pairing and the lists. Nothing real is sent."
+msgstr "Un exercițiu scurt cu dispozitive inventate: trimitere, primire, asociere și liste. Nu se trimite nimic real."
+
+msgid "Skip tutorial"
+msgstr "Omite tutorialul"
+
+msgid "Start"
+msgstr "Începe"
+
+msgid "Skip"
+msgstr "Omite"
+
+msgid "Show the tutorial"
+msgstr "Arată tutorialul"
+
+msgid "Make files fly."
+msgstr "Fă fișierele să zboare."
+
+msgid "Send between your devices, directly, without an account or a cloud folder."
+msgstr "Trimite direct între dispozitivele tale, fără cont și fără dosar în cloud."
+
+msgid "Practice · nothing is sent"
+msgstr "Exercițiu · nu se trimite nimic"
+
+msgid "Scroll up to find it."
+msgstr "Derulează în sus ca să-l găsești."
+
+msgid "Scroll down to find it."
+msgstr "Derulează în jos ca să-l găsești."
+
+msgid "Ana’s phone"
+msgstr "Telefonul Anei"
+
+msgid "Laptop"
+msgstr "Laptop"
+
+msgid "Mihai’s phone"
+msgstr "Telefonul lui Mihai"
+
+msgid "Tablet"
+msgstr "Tabletă"
+
+msgid "the device"
+msgstr "dispozitivul"
+
+msgid "Choose the name others will see, then press Show the tutorial."
+msgstr "Alege numele pe care îl vor vedea ceilalți, apoi apasă Arată tutorialul."
+
+msgid "Press the circle to choose what to send."
+msgstr "Apasă cercul ca să alegi ce trimiți."
+
+msgid "Choose the bundled postcard. It stays on this device."
+msgstr "Alege cartea poștală inclusă. Rămâne pe acest dispozitiv."
+
+msgid "Choose the example file"
+msgstr "Alege fișierul exemplu"
+
+msgid "This practice uses only the example files."
+msgstr "Acest exercițiu folosește doar fișierele exemplu."
+
+msgid "The example code could not be made"
+msgstr "Codul exemplu nu a putut fi creat"
+
+msgid "That practice action is not available now"
+msgstr "Această acțiune de exercițiu nu este disponibilă acum"
+
+msgid "Not available in this local session"
+msgstr "Nu este disponibil în această sesiune locală"
+
+msgid "Other phone"
+msgstr "Alt telefon"
+
+msgid "Sending to a device you haven’t paired? Press the circle again to show a QR code."
+msgstr "Trimiți către un dispozitiv pe care nu l-ai asociat? Apasă din nou cercul ca să afișezi un cod QR."
+
+msgid "The practice send is complete. Press Continue."
+msgstr "Trimiterea de exercițiu s-a încheiat. Apasă Continuă."
+
+msgid "Saved devices are listed here. Choose one device to send to."
+msgstr "Dispozitivele salvate sunt listate aici. Alege un dispozitiv căruia să-i trimiți."
+
+msgid "Hold the circle until it fills. A short press won’t send."
+msgstr "Ține apăsat cercul până se umple. O apăsare scurtă nu trimite."
+
+msgid "The practice send to {name} is complete. Press Continue."
+msgstr "Trimiterea de exercițiu către {name} s-a încheiat. Apasă Continuă."
+
+msgid "{name} is offering you a file. Press Accept to take it."
+msgstr "{name} îți oferă un fișier. Apasă Acceptă ca să-l primești."
+
+msgid "The practice file from {name} arrived. Press Peers to find your saved devices."
+msgstr "Fișierul de exercițiu de la {name} a sosit. Apasă Dispozitive ca să găsești dispozitivele salvate."
+
+msgid "These are your saved devices. Press Add device to practise pairing."
+msgstr "Acestea sunt dispozitivele tale salvate. Apasă Adaugă dispozitiv ca să exersezi asocierea."
+
+msgid "Choose the number {name} chose."
+msgstr "Alege numărul ales de {name}."
+
+msgid "{name} is paired. Press Transfers to see what was sent and received."
+msgstr "{name} este asociat. Apasă Transferuri ca să vezi ce s-a trimis și s-a primit."
+
+msgid "Each transfer shows its state: moving, failed or done. Press Cancel on the one moving to stop it."
+msgstr "Fiecare transfer își arată starea: în curs, eșuat sau finalizat. Apasă Anulează la cel în curs ca să-l oprești."
+
+msgid "Cancelled stays in the list, like failed (with its reason) and done. Press Extensions to continue."
+msgstr "Cele anulate rămân în listă, ca cele eșuate (cu motivul lor) și cele finalizate. Apasă Extensii ca să continui."
+
+msgid "Open the extension switcher beside the logo to see the example pages."
+msgstr "Deschide comutatorul de extensii de lângă logo ca să vezi paginile exemplu."
+
+msgid "Choose Tutorial from the extension switcher."
+msgstr "Alege Tutorial din comutatorul de extensii."
+
+msgid "Press Continue to finish."
+msgstr "Apasă Continuă ca să termini."
+
+msgid "Add device"
+msgstr "Adaugă dispozitiv"
+
+msgid "Practice QR code"
+msgstr "Cod QR de exercițiu"
+
+msgid "RECEIVE › SCAN"
+msgstr "PRIMIRE › SCANARE"
+
+msgid "Code read"
+msgstr "Cod citit"
+
+msgid "Aim at the code"
+msgstr "Îndreaptă camera spre cod"
+
+msgid "On the other phone, open Receive › Scan and aim at your QR code. Once it’s read, the file goes directly between the devices."
+msgstr "Pe celălalt telefon, deschide Primire › Scanare și îndreaptă camera spre codul tău QR. După ce este citit, fișierul merge direct între dispozitive."
+
+msgid "{done} of {total} · {time} elapsed"
+msgstr "{done} din {total} · {time} scurs"
+
+msgid "In practice the offer stays, so that you can try Accept."
+msgstr "În exercițiu oferta rămâne, ca să poți încerca Acceptă."
+
+msgid "{name} shows the same three numbers and chose one."
+msgstr "{name} afișează aceleași trei numere și a ales unul."
+
+msgid "The numbers are the same on both devices, but not in the same places. Match the number, not the place."
+msgstr "Numerele sunt aceleași pe ambele dispozitive, dar nu în aceleași locuri. Potrivește numărul, nu locul."
+
+msgid "Not the same number"
+msgstr "Nu este același număr"
+
+msgid "You chose {number}, but {name} chose another. Pairing with a different number is refused, so it starts again with new numbers."
+msgstr "Ai ales {number}, dar {name} a ales altul. Asocierea cu un număr diferit este refuzată, așa că reîncepe cu numere noi."
+
+msgid "Refused"
+msgstr "Refuzat"
+
+msgid "In practice the pairing starts again, with new numbers."
+msgstr "În exercițiu asocierea reîncepe, cu numere noi."
+
+msgid "Application stopped before transfer completion"
+msgstr "Aplicația s-a oprit înainte de finalizarea transferului"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Location"
+msgstr "Locație"
+
+msgid "Tutorial"
+msgstr "Tutorial"
+
+msgid "Practice fireworks. No extension was installed."
+msgstr "Artificii de exercițiu. Nu s-a instalat nicio extensie."
+
+msgid "A map of devices that allowed location sharing."
+msgstr "O hartă a dispozitivelor care au permis partajarea locației."
+
+msgid "Conversations with your devices"
+msgstr "Conversații cu dispozitivele tale"
+
+msgid "{name}: I sent you the photos."
+msgstr "{name}: Ți-am trimis fotografiile."
+
+msgid "You’re all set."
+msgstr "Totul e gata."
+
+msgid "You can show the tutorial again in Settings › About."
+msgstr "Poți afișa din nou tutorialul din Setări › Despre."
+
+msgid "Swipe inward from the edge to go back one step, here and in Settings. You can try it now."
+msgstr "Glisează spre interior de la margine ca să revii cu un pas, aici și în Setări. Poți încerca acum."
+
+msgid "Privacy policy"
+msgstr "Politica de confidențialitate"
+
+msgid "Update channel"
+msgstr "Canal de actualizare"
+
+msgid "Stable"
+msgstr "Stabil"
+
+msgid "Pre-release"
+msgstr "Pre-lansare"
+
+msgid "Stable receives only stable releases. Pre-release also receives test builds. If you switch to Stable, this build stays installed until a newer Stable release is available."
+msgstr "Stabil primește doar versiuni stabile. Pre-lansare primește și versiuni de test. Dacă treci la Stabil, această versiune rămâne instalată până apare o versiune Stabilă mai nouă."
+
+msgid "No newer Stable release is available."
+msgstr "Nu există o versiune Stabilă mai nouă."
+
+msgid "Google Play testing program"
+msgstr "Programul de testare Google Play"
+
+msgid "Google Play delivers Stable or a test version depending on whether you join its testing program."
+msgstr "Google Play livrează versiunea Stabilă sau una de test, în funcție de înscrierea ta în programul de testare."
+
+msgid "Checking the store for updates…"
+msgstr "Se caută actualizări în magazin…"
+
+msgid "Build {build} is available from the store."
+msgstr "Versiunea {build} este disponibilă în magazin."
+
+msgid "Waiting for the store’s confirmation…"
+msgstr "Se așteaptă confirmarea magazinului…"
+
+msgid "Downloading the update… {percent}%"
+msgstr "Se descarcă actualizarea… {percent}%"
+
+msgid "The store has downloaded the update. Restart to install it."
+msgstr "Magazinul a descărcat actualizarea. Repornește ca s-o instalezi."
+
+msgid "Restart to finish"
+msgstr "Repornește pentru a finaliza"
+
+msgid "The store could not check for or apply the update. Try opening the app again."
+msgstr "Magazinul nu a putut căuta sau aplica actualizarea. Încearcă să deschizi din nou aplicația."
+
+msgid "The store’s update channel page could not be opened."
+msgstr "Pagina canalului de actualizare din magazin nu a putut fi deschisă."
+
+msgid "The store could not be opened for this update."
+msgstr "Magazinul nu a putut fi deschis pentru această actualizare."

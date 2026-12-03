@@ -162,14 +162,8 @@ msgstr "查看已配对设备显示的状态，并在其变化时收到通知。
 msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
 msgstr "查看此设备的处理器：名称、核心数量、运行速度、繁忙程度和温度。"
 
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "查看此设备的显卡：制造商、运行速度、显存已用多少、繁忙程度和温度。"
-
 msgid "See how much memory this device has and how much of it is free."
 msgstr "查看此设备有多少内存以及其中有多少可用。"
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "查看接收文件所存放文件夹的存储空间有多大、剩余多少，以及系统给其磁盘的名称。看不到任何文件或文件夹名称。"
 
 msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
 msgstr "查看此设备的网络自启动以来接收和发送了多少字节。看不到网络、地址或传输的内容。"
@@ -777,9 +771,6 @@ msgstr "为此设备命名"
 msgid "Your other devices will list it by this name, so pick one you will recognise."
 msgstr "你的其他设备会以此名称显示它，请选一个容易认出的名称。"
 
-msgid "For example: Alex's laptop"
-msgstr "例如：小明的笔记本电脑"
-
 msgid "Paste the code"
 msgstr "粘贴代码"
 
@@ -824,9 +815,6 @@ msgstr "重要提示 — 数据与安全风险"
 
 msgid "THE TRANSFER PORTAL"
 msgstr "传输门户"
-
-msgid "WELCOME"
-msgstr "欢迎"
 
 msgid "HISTORY"
 msgstr "历史记录"
@@ -1292,9 +1280,6 @@ msgstr "这些连接的加密。"
 
 msgid "The cryptographic building blocks under rustls."
 msgstr "rustls 底层的密码学基础组件。"
-
-msgid "Fetches what the application needs over HTTPS."
-msgstr "通过 HTTPS 获取应用所需的内容。"
 
 msgid "Runs many transfers at once without waiting on each other."
 msgstr "同时运行多个传输，互不等待。"
@@ -3545,9 +3530,6 @@ msgstr "扩展"
 msgid "Extension pages in one place"
 msgstr "扩展页面合并到一个位置"
 
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
-msgstr "扩展添加的页面在导航中共用一个位置“扩展”，可在它们之间切换。关闭时，每个页面各占一个位置。"
-
 msgid "Choose a device"
 msgstr "选择设备"
 
@@ -3829,9 +3811,6 @@ msgstr "维护中的令牌拼接宏，供 Freya 和 rav1e 的本地兼容补丁�
 
 msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
 msgstr "图像依赖链中的 AV1 编码，含本地 pastey 依赖迁移。"
-
-msgid "Network interface monitoring. The local 0.19.3 compatibility patch backports the maintained netlink dependency set; remaining dependency advisories are not suppressed."
-msgstr "网络接口监控。本地 0.19.3 兼容性补丁向后移植了仍在维护的 netlink 依赖集；其余依赖安全公告未被屏蔽。"
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "通过 HTTPS 下载扩展目录和已批准的扩展，并上传文件。"
@@ -4306,3 +4285,351 @@ msgstr "传输被拒绝或取消"
 
 msgid "Transfer connection failed"
 msgstr "传输连接失败"
+
+msgid "Settings copied. Paste them on the other device."
+msgstr "设置已复制。请在另一台设备上粘贴。"
+
+msgid "The settings could not be copied."
+msgstr "无法复制设置。"
+
+msgid "Settings saved to a file."
+msgstr "设置已保存到文件。"
+
+msgid "The settings file could not be saved."
+msgstr "无法保存设置文件。"
+
+msgid "There is no text on the clipboard."
+msgstr "剪贴板中没有文本。"
+
+msgid "The settings file could not be opened."
+msgstr "无法打开设置文件。"
+
+msgid "The settings file could not be read."
+msgstr "无法读取设置文件。"
+
+msgid "A settings file must be at most 64 KiB."
+msgstr "设置文件最大为 64 KiB。"
+
+msgid "This is not a Peersus settings file."
+msgstr "这不是 Peersus 设置文件。"
+
+msgid "This settings file is from another version of Peersus."
+msgstr "此设置文件来自另一个版本的 Peersus。"
+
+msgid "Settings applied."
+msgstr "设置已应用。"
+
+msgid "Nothing was changed."
+msgstr "没有任何更改。"
+
+msgid "Peersus settings"
+msgstr "Peersus 设置"
+
+msgid "Save as…"
+msgstr "另存为…"
+
+msgid "Select a file…"
+msgstr "选择文件…"
+
+msgid "EXPORT"
+msgstr "导出"
+
+msgid "IMPORT"
+msgstr "导入"
+
+msgid "COPY SETTINGS"
+msgstr "复制设置"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Copy how Peersus looks and behaves, and your extensions' settings, to another device. Each device keeps its own name, network, folders, pairings and identity."
+msgstr "将 Peersus 的外观和行为以及扩展的设置复制到另一台设备。每台设备保留自己的名称、网络、文件夹、配对和身份。"
+
+msgid "Use these settings on this device? They replace how it looks and behaves; its name, network, folders, pairings and identity stay as they are."
+msgstr "在此设备上使用这些设置吗？它们会替换此设备的外观和行为；其名称、网络、文件夹、配对和身份保持不变。"
+
+msgid "See this device's graphics cards, a card plugged in from outside too: who made each, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "查看此设备的显卡（包括外接显卡）：每块的制造商、运行速度、显存已用多少、繁忙程度和温度。"
+
+msgid "See how large this device's disks are, how much of each is free, the name the system gives each, and which one received files go to. It sees no files or folder names."
+msgstr "查看此设备各磁盘的容量、可用空间、系统为其指定的名称，以及接收的文件保存到哪个磁盘。它看不到任何文件或文件夹名称。"
+
+msgid "Notifications: {count}"
+msgstr "通知：{count}"
+
+msgid "Window buttons"
+msgstr "窗口按钮"
+
+msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "设置、最小化、最大化和关闭：始终显示在栏中，或在指针靠近栏末端的窗口控制按钮时才显示。"
+
+msgid "Always shown"
+msgstr "始终显示"
+
+msgid "Show on approach"
+msgstr "靠近时显示"
+
+msgid "Window controls"
+msgstr "窗口控制"
+
+msgid "Reads pairing QR codes from camera frames, including at a slant."
+msgstr "从摄像头画面中读取配对二维码，倾斜时也可识别。"
+
+msgid "Clear all"
+msgstr "全部清除"
+
+msgid "The signed list names another release channel"
+msgstr "签名列表指定了另一个发布渠道"
+
+msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
+msgstr "扩展添加的页面在导航中共用一个位置“扩展”，可在其间切换。只有一个页面时，它保留自己的位置。关闭后，每个页面各有自己的位置。"
+
+msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
+msgstr "网络接口监控。本地 0.20.2 副本会报告发送错误而非丢弃，并将无人维护的 chrono 排除在 Windows 构建之外；其余依赖安全公告未被屏蔽。"
+
+msgid "Show the tutorial again"
+msgstr "再次显示教程"
+
+msgid "A short practice with made-up devices: sending, receiving, pairing and the lists. Nothing real is sent."
+msgstr "使用虚拟设备的简短练习：发送、接收、配对和列表。不会发送任何真实内容。"
+
+msgid "Skip tutorial"
+msgstr "跳过教程"
+
+msgid "Start"
+msgstr "开始"
+
+msgid "Skip"
+msgstr "跳过"
+
+msgid "Show the tutorial"
+msgstr "显示教程"
+
+msgid "Make files fly."
+msgstr "让文件飞起来。"
+
+msgid "Send between your devices, directly, without an account or a cloud folder."
+msgstr "在你的设备之间直接传输，无需账户或云文件夹。"
+
+msgid "Practice · nothing is sent"
+msgstr "练习 · 不会发送任何内容"
+
+msgid "Scroll up to find it."
+msgstr "向上滚动即可找到。"
+
+msgid "Scroll down to find it."
+msgstr "向下滚动即可找到。"
+
+msgid "Ana’s phone"
+msgstr "Ana 的手机"
+
+msgid "Laptop"
+msgstr "笔记本电脑"
+
+msgid "Mihai’s phone"
+msgstr "Mihai 的手机"
+
+msgid "Tablet"
+msgstr "平板电脑"
+
+msgid "the device"
+msgstr "该设备"
+
+msgid "Choose the name others will see, then press Show the tutorial."
+msgstr "选择其他人将看到的名称，然后按“显示教程”。"
+
+msgid "Press the circle to choose what to send."
+msgstr "按下圆圈，选择要发送的内容。"
+
+msgid "Choose the bundled postcard. It stays on this device."
+msgstr "选择内置的明信片。它会保留在此设备上。"
+
+msgid "Choose the example file"
+msgstr "选择示例文件"
+
+msgid "This practice uses only the example files."
+msgstr "此练习仅使用示例文件。"
+
+msgid "The example code could not be made"
+msgstr "无法生成示例代码"
+
+msgid "That practice action is not available now"
+msgstr "该练习操作现在不可用"
+
+msgid "Not available in this local session"
+msgstr "在此本地会话中不可用"
+
+msgid "Other phone"
+msgstr "另一部手机"
+
+msgid "Sending to a device you haven’t paired? Press the circle again to show a QR code."
+msgstr "要发送到未配对的设备？再按一次圆圈即可显示二维码。"
+
+msgid "The practice send is complete. Press Continue."
+msgstr "练习发送已完成。请按“继续”。"
+
+msgid "Saved devices are listed here. Choose one device to send to."
+msgstr "已保存的设备列在这里。选择一台设备进行发送。"
+
+msgid "Hold the circle until it fills. A short press won’t send."
+msgstr "按住圆圈直到填满。短按不会发送。"
+
+msgid "The practice send to {name} is complete. Press Continue."
+msgstr "向 {name} 的练习发送已完成。请按“继续”。"
+
+msgid "{name} is offering you a file. Press Accept to take it."
+msgstr "{name} 正在向你发送文件。按“接受”即可接收。"
+
+msgid "The practice file from {name} arrived. Press Peers to find your saved devices."
+msgstr "来自 {name} 的练习文件已到达。按“设备”查找你保存的设备。"
+
+msgid "These are your saved devices. Press Add device to practise pairing."
+msgstr "这些是你保存的设备。按“添加设备”练习配对。"
+
+msgid "Choose the number {name} chose."
+msgstr "选择 {name} 所选的数字。"
+
+msgid "{name} is paired. Press Transfers to see what was sent and received."
+msgstr "{name} 已配对。按“传输”查看发送和接收的内容。"
+
+msgid "Each transfer shows its state: moving, failed or done. Press Cancel on the one moving to stop it."
+msgstr "每项传输都会显示其状态：进行中、失败或完成。在进行中的传输上按“取消”即可停止。"
+
+msgid "Cancelled stays in the list, like failed (with its reason) and done. Press Extensions to continue."
+msgstr "已取消的传输会保留在列表中，与失败（附原因）和完成的一样。按“扩展”继续。"
+
+msgid "Open the extension switcher beside the logo to see the example pages."
+msgstr "打开徽标旁的扩展切换器，查看示例页面。"
+
+msgid "Choose Tutorial from the extension switcher."
+msgstr "从扩展切换器中选择“教程”。"
+
+msgid "Press Continue to finish."
+msgstr "按“继续”完成。"
+
+msgid "Add device"
+msgstr "添加设备"
+
+msgid "Practice QR code"
+msgstr "练习二维码"
+
+msgid "RECEIVE › SCAN"
+msgstr "接收 › 扫描"
+
+msgid "Code read"
+msgstr "已读取代码"
+
+msgid "Aim at the code"
+msgstr "对准代码"
+
+msgid "On the other phone, open Receive › Scan and aim at your QR code. Once it’s read, the file goes directly between the devices."
+msgstr "在另一部手机上打开“接收 › 扫描”，并对准你的二维码。读取后，文件将直接在设备之间传输。"
+
+msgid "{done} of {total} · {time} elapsed"
+msgstr "{done}/{total} · 已用时 {time}"
+
+msgid "In practice the offer stays, so that you can try Accept."
+msgstr "练习中该请求会保留，方便你尝试“接受”。"
+
+msgid "{name} shows the same three numbers and chose one."
+msgstr "{name} 显示相同的三个数字，并选择了其中一个。"
+
+msgid "The numbers are the same on both devices, but not in the same places. Match the number, not the place."
+msgstr "两台设备上的数字相同，但位置不同。请匹配数字，而不是位置。"
+
+msgid "Not the same number"
+msgstr "数字不一致"
+
+msgid "You chose {number}, but {name} chose another. Pairing with a different number is refused, so it starts again with new numbers."
+msgstr "你选择了 {number}，但 {name} 选择了另一个数字。数字不同时配对会被拒绝，因此将使用新数字重新开始。"
+
+msgid "Refused"
+msgstr "已拒绝"
+
+msgid "In practice the pairing starts again, with new numbers."
+msgstr "练习中配对会使用新数字重新开始。"
+
+msgid "Application stopped before transfer completion"
+msgstr "应用在传输完成前停止"
+
+msgid "Chat"
+msgstr "聊天"
+
+msgid "Location"
+msgstr "位置"
+
+msgid "Tutorial"
+msgstr "教程"
+
+msgid "Practice fireworks. No extension was installed."
+msgstr "练习烟花。未安装任何扩展。"
+
+msgid "A map of devices that allowed location sharing."
+msgstr "允许共享位置的设备地图。"
+
+msgid "Conversations with your devices"
+msgstr "与你的设备的对话"
+
+msgid "{name}: I sent you the photos."
+msgstr "{name}：我把照片发给你了。"
+
+msgid "You’re all set."
+msgstr "一切就绪。"
+
+msgid "You can show the tutorial again in Settings › About."
+msgstr "你可以在“设置 › 关于”中再次显示教程。"
+
+msgid "Swipe inward from the edge to go back one step, here and in Settings. You can try it now."
+msgstr "从边缘向内滑动可返回上一步，在这里和设置中均可使用。你现在就可以试试。"
+
+msgid "Privacy policy"
+msgstr "隐私政策"
+
+msgid "Update channel"
+msgstr "更新渠道"
+
+msgid "Stable"
+msgstr "稳定版"
+
+msgid "Pre-release"
+msgstr "预发布版"
+
+msgid "Stable receives only stable releases. Pre-release also receives test builds. If you switch to Stable, this build stays installed until a newer Stable release is available."
+msgstr "稳定版仅接收稳定版本。预发布版还会接收测试版本。如果切换到稳定版，当前版本将保持安装，直到有更新的稳定版本可用。"
+
+msgid "No newer Stable release is available."
+msgstr "没有更新的稳定版本可用。"
+
+msgid "Google Play testing program"
+msgstr "Google Play 测试计划"
+
+msgid "Google Play delivers Stable or a test version depending on whether you join its testing program."
+msgstr "Google Play 根据你是否加入其测试计划来提供稳定版或测试版。"
+
+msgid "Checking the store for updates…"
+msgstr "正在商店中检查更新…"
+
+msgid "Build {build} is available from the store."
+msgstr "商店中有版本 {build} 可用。"
+
+msgid "Waiting for the store’s confirmation…"
+msgstr "正在等待商店确认…"
+
+msgid "Downloading the update… {percent}%"
+msgstr "正在下载更新… {percent}%"
+
+msgid "The store has downloaded the update. Restart to install it."
+msgstr "商店已下载更新。重启即可安装。"
+
+msgid "Restart to finish"
+msgstr "重启以完成"
+
+msgid "The store could not check for or apply the update. Try opening the app again."
+msgstr "商店无法检查或应用更新。请尝试重新打开应用。"
+
+msgid "The store’s update channel page could not be opened."
+msgstr "无法打开商店的更新渠道页面。"
+
+msgid "The store could not be opened for this update."
+msgstr "无法为此更新打开商店。"

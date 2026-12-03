@@ -162,14 +162,8 @@ msgstr "Vidět, jaké stavy zobrazují vaše spárovaná zařízení, a dozvěd�
 msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
 msgstr "Vidět procesor tohoto zařízení: jeho název, počet jader, jak rychle běží, vytížení a teplotu."
 
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "Vidět grafiku tohoto zařízení: kdo ji vyrobil, jak rychle běží, kolik její paměti je využito, její vytížení a teplotu."
-
 msgid "See how much memory this device has and how much of it is free."
 msgstr "Vidět, kolik paměti toto zařízení má a kolik je volné."
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "Vidět, jak velké je úložiště složky, do které jdou přijaté soubory, kolik z něj je volné a jak systém jmenuje jeho disk. Nevidí žádné soubory ani názvy složek."
 
 msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
 msgstr "Vidět, kolik bajtů síť tohoto zařízení přijala a odeslala od spuštění. Nevidí sítě, adresy ani přenesený obsah."
@@ -777,9 +771,6 @@ msgstr "Pojmenuj toto zařízení"
 msgid "Your other devices will list it by this name, so pick one you will recognise."
 msgstr "Ostatní zařízení zobrazí tento název. Vyber takový, který poznáš."
 
-msgid "For example: Alex's laptop"
-msgstr "Například: Alexův notebook"
-
 msgid "Paste the code"
 msgstr "Vlož kód"
 
@@ -824,9 +815,6 @@ msgstr "DŮLEŽITÉ — RIZIKA PRO DATA A BEZPEČNOST"
 
 msgid "THE TRANSFER PORTAL"
 msgstr "PORTÁL PŘENOSŮ"
-
-msgid "WELCOME"
-msgstr "VÍTEJ"
 
 msgid "HISTORY"
 msgstr "HISTORIE"
@@ -1292,9 +1280,6 @@ msgstr "Šifrování těchto spojení."
 
 msgid "The cryptographic building blocks under rustls."
 msgstr "Kryptografické stavební bloky rustls."
-
-msgid "Fetches what the application needs over HTTPS."
-msgstr "Načítá přes HTTPS to, co aplikace potřebuje."
 
 msgid "Runs many transfers at once without waiting on each other."
 msgstr "Spouští více přenosů současně bez vzájemného čekání."
@@ -3557,9 +3542,6 @@ msgstr "ROZŠÍŘENÍ"
 msgid "Extension pages in one place"
 msgstr "Stránky rozšíření na jednom místě"
 
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
-msgstr "Stránky přidané rozšířeními sdílejí jedno místo v navigaci, Rozšíření, které mezi nimi přepíná. Vypnuto: každá má vlastní místo."
-
 msgid "Choose a device"
 msgstr "Vyber zařízení"
 
@@ -3841,9 +3823,6 @@ msgstr "Udržovaná makra pro spojování tokenů používaná místními zápla
 
 msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
 msgstr "Kódování AV1 v řetězci závislostí pro obrázky s místní migrací závislosti pastey."
-
-msgid "Network interface monitoring. The local 0.19.3 compatibility patch backports the maintained netlink dependency set; remaining dependency advisories are not suppressed."
-msgstr "Sledování síťových rozhraní. Místní záplata kompatibility 0.19.3 zpětně přenáší udržovanou sadu závislostí netlink; zbývající bezpečnostní upozornění k závislostem nejsou potlačena."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Stahuje katalog rozšíření a schválená rozšíření a nahrává soubory přes HTTPS."
@@ -4318,3 +4297,351 @@ msgstr "Přenos byl odmítnut nebo zrušen"
 
 msgid "Transfer connection failed"
 msgstr "Připojení pro přenos se nezdařilo"
+
+msgid "Settings copied. Paste them on the other device."
+msgstr "Nastavení zkopírováno. Vložte ho na druhém zařízení."
+
+msgid "The settings could not be copied."
+msgstr "Nastavení se nepodařilo zkopírovat."
+
+msgid "Settings saved to a file."
+msgstr "Nastavení uloženo do souboru."
+
+msgid "The settings file could not be saved."
+msgstr "Soubor s nastavením se nepodařilo uložit."
+
+msgid "There is no text on the clipboard."
+msgstr "Ve schránce není žádný text."
+
+msgid "The settings file could not be opened."
+msgstr "Soubor s nastavením se nepodařilo otevřít."
+
+msgid "The settings file could not be read."
+msgstr "Soubor s nastavením se nepodařilo přečíst."
+
+msgid "A settings file must be at most 64 KiB."
+msgstr "Soubor s nastavením může mít nejvýše 64 KiB."
+
+msgid "This is not a Peersus settings file."
+msgstr "Toto není soubor s nastavením Peersus."
+
+msgid "This settings file is from another version of Peersus."
+msgstr "Tento soubor s nastavením je z jiné verze Peersus."
+
+msgid "Settings applied."
+msgstr "Nastavení použito."
+
+msgid "Nothing was changed."
+msgstr "Nic se nezměnilo."
+
+msgid "Peersus settings"
+msgstr "Nastavení Peersus"
+
+msgid "Save as…"
+msgstr "Uložit jako…"
+
+msgid "Select a file…"
+msgstr "Vybrat soubor…"
+
+msgid "EXPORT"
+msgstr "EXPORT"
+
+msgid "IMPORT"
+msgstr "IMPORT"
+
+msgid "COPY SETTINGS"
+msgstr "KOPÍROVAT NASTAVENÍ"
+
+msgid "Apply"
+msgstr "Použít"
+
+msgid "Copy how Peersus looks and behaves, and your extensions' settings, to another device. Each device keeps its own name, network, folders, pairings and identity."
+msgstr "Zkopírujte na jiné zařízení vzhled a chování Peersus a nastavení svých rozšíření. Každé zařízení si ponechá vlastní název, síť, složky, spárování a identitu."
+
+msgid "Use these settings on this device? They replace how it looks and behaves; its name, network, folders, pairings and identity stay as they are."
+msgstr "Použít toto nastavení na tomto zařízení? Nahradí jeho vzhled a chování; název, síť, složky, spárování a identita zůstanou beze změny."
+
+msgid "See this device's graphics cards, a card plugged in from outside too: who made each, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "Vidět grafické karty tohoto zařízení, včetně karty připojené zvenčí: kdo kterou vyrobil, jak rychle běží, kolik její paměti je využito, její vytížení a teplotu."
+
+msgid "See how large this device's disks are, how much of each is free, the name the system gives each, and which one received files go to. It sees no files or folder names."
+msgstr "Vidět, jak velké jsou disky tohoto zařízení, kolik místa je na každém volné, název, který každému dává systém, a na který se ukládají přijaté soubory. Nevidí žádné názvy souborů ani složek."
+
+msgid "Notifications: {count}"
+msgstr "Oznámení: {count}"
+
+msgid "Window buttons"
+msgstr "Tlačítka okna"
+
+msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Nastavení, minimalizace, maximalizace a zavření: vždy na liště, nebo mimo ni, dokud není ukazatel u tlačítka ovládání okna na jejím konci."
+
+msgid "Always shown"
+msgstr "Vždy zobrazeno"
+
+msgid "Show on approach"
+msgstr "Zobrazit při přiblížení"
+
+msgid "Window controls"
+msgstr "Ovládání okna"
+
+msgid "Reads pairing QR codes from camera frames, including at a slant."
+msgstr "Čte párovací QR kódy ze snímků kamery, i když jsou natočené."
+
+msgid "Clear all"
+msgstr "Vymazat vše"
+
+msgid "The signed list names another release channel"
+msgstr "Podepsaný seznam uvádí jiný kanál vydání"
+
+msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
+msgstr "Stránky přidané rozšířeními sdílejí v navigaci jedno místo, Rozšíření, které mezi nimi přepíná. Je-li stránka jen jedna, má vlastní místo. Při vypnutí má každá vlastní místo."
+
+msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
+msgstr "Sledování síťových rozhraní. Místní kopie 0.20.2 hlásí chyby odesílání místo jejich zahazování a drží neudržovanou knihovnu chrono mimo sestavení pro Windows; zbývající upozornění k závislostem nejsou potlačena."
+
+msgid "Show the tutorial again"
+msgstr "Zobrazit výukový průvodce znovu"
+
+msgid "A short practice with made-up devices: sending, receiving, pairing and the lists. Nothing real is sent."
+msgstr "Krátké procvičení s vymyšlenými zařízeními: odesílání, přijímání, párování a seznamy. Nic skutečného se neodešle."
+
+msgid "Skip tutorial"
+msgstr "Přeskočit průvodce"
+
+msgid "Start"
+msgstr "Začít"
+
+msgid "Skip"
+msgstr "Přeskočit"
+
+msgid "Show the tutorial"
+msgstr "Zobrazit průvodce"
+
+msgid "Make files fly."
+msgstr "Ať soubory létají."
+
+msgid "Send between your devices, directly, without an account or a cloud folder."
+msgstr "Posílejte mezi svými zařízeními, přímo, bez účtu a bez cloudové složky."
+
+msgid "Practice · nothing is sent"
+msgstr "Procvičení · nic se neodesílá"
+
+msgid "Scroll up to find it."
+msgstr "Najdete to posunutím nahoru."
+
+msgid "Scroll down to find it."
+msgstr "Najdete to posunutím dolů."
+
+msgid "Ana’s phone"
+msgstr "Telefon Any"
+
+msgid "Laptop"
+msgstr "Notebook"
+
+msgid "Mihai’s phone"
+msgstr "Telefon Mihaie"
+
+msgid "Tablet"
+msgstr "Tablet"
+
+msgid "the device"
+msgstr "zařízení"
+
+msgid "Choose the name others will see, then press Show the tutorial."
+msgstr "Zvolte jméno, které uvidí ostatní, a pak stiskněte Zobrazit průvodce."
+
+msgid "Press the circle to choose what to send."
+msgstr "Stiskněte kruh a vyberte, co odeslat."
+
+msgid "Choose the bundled postcard. It stays on this device."
+msgstr "Vyberte přiloženou pohlednici. Zůstane v tomto zařízení."
+
+msgid "Choose the example file"
+msgstr "Vybrat ukázkový soubor"
+
+msgid "This practice uses only the example files."
+msgstr "Toto procvičení používá jen ukázkové soubory."
+
+msgid "The example code could not be made"
+msgstr "Ukázkový kód se nepodařilo vytvořit"
+
+msgid "That practice action is not available now"
+msgstr "Tato akce procvičení teď není dostupná"
+
+msgid "Not available in this local session"
+msgstr "V této místní relaci není dostupné"
+
+msgid "Other phone"
+msgstr "Jiný telefon"
+
+msgid "Sending to a device you haven’t paired? Press the circle again to show a QR code."
+msgstr "Posíláte do zařízení, které nemáte spárované? Stiskněte kruh znovu a zobrazí se QR kód."
+
+msgid "The practice send is complete. Press Continue."
+msgstr "Cvičné odeslání je dokončeno. Stiskněte Pokračovat."
+
+msgid "Saved devices are listed here. Choose one device to send to."
+msgstr "Zde jsou uložená zařízení. Vyberte jedno, do kterého chcete posílat."
+
+msgid "Hold the circle until it fills. A short press won’t send."
+msgstr "Držte kruh, dokud se nenaplní. Krátké stisknutí nic neodešle."
+
+msgid "The practice send to {name} is complete. Press Continue."
+msgstr "Cvičné odeslání do zařízení {name} je dokončeno. Stiskněte Pokračovat."
+
+msgid "{name} is offering you a file. Press Accept to take it."
+msgstr "{name} vám nabízí soubor. Stisknutím Přijmout ho převezmete."
+
+msgid "The practice file from {name} arrived. Press Peers to find your saved devices."
+msgstr "Cvičný soubor od {name} dorazil. Stisknutím Zařízení najdete svá uložená zařízení."
+
+msgid "These are your saved devices. Press Add device to practise pairing."
+msgstr "Toto jsou vaše uložená zařízení. Stisknutím Přidat zařízení si vyzkoušíte párování."
+
+msgid "Choose the number {name} chose."
+msgstr "Vyberte číslo, které zvolilo {name}."
+
+msgid "{name} is paired. Press Transfers to see what was sent and received."
+msgstr "{name} je spárováno. Stisknutím Přenosy uvidíte, co bylo odesláno a přijato."
+
+msgid "Each transfer shows its state: moving, failed or done. Press Cancel on the one moving to stop it."
+msgstr "Každý přenos ukazuje svůj stav: probíhá, selhal nebo hotovo. Probíhající zastavíte stisknutím Zrušit."
+
+msgid "Cancelled stays in the list, like failed (with its reason) and done. Press Extensions to continue."
+msgstr "Zrušený přenos zůstává v seznamu, stejně jako neúspěšný (s důvodem) a hotový. Pokračujte stisknutím Rozšíření."
+
+msgid "Open the extension switcher beside the logo to see the example pages."
+msgstr "Otevřete přepínač rozšíření vedle loga a podívejte se na ukázkové stránky."
+
+msgid "Choose Tutorial from the extension switcher."
+msgstr "V přepínači rozšíření vyberte Průvodce."
+
+msgid "Press Continue to finish."
+msgstr "Stisknutím Pokračovat dokončíte."
+
+msgid "Add device"
+msgstr "Přidat zařízení"
+
+msgid "Practice QR code"
+msgstr "Cvičný QR kód"
+
+msgid "RECEIVE › SCAN"
+msgstr "PŘIJMOUT › SKENOVAT"
+
+msgid "Code read"
+msgstr "Kód načten"
+
+msgid "Aim at the code"
+msgstr "Namiřte na kód"
+
+msgid "On the other phone, open Receive › Scan and aim at your QR code. Once it’s read, the file goes directly between the devices."
+msgstr "Na druhém telefonu otevřete Přijmout › Skenovat a namiřte na svůj QR kód. Po načtení putuje soubor přímo mezi zařízeními."
+
+msgid "{done} of {total} · {time} elapsed"
+msgstr "{done} z {total} · uplynulo {time}"
+
+msgid "In practice the offer stays, so that you can try Accept."
+msgstr "V procvičení nabídka zůstává, abyste mohli vyzkoušet Přijmout."
+
+msgid "{name} shows the same three numbers and chose one."
+msgstr "{name} zobrazuje stejná tři čísla a jedno zvolilo."
+
+msgid "The numbers are the same on both devices, but not in the same places. Match the number, not the place."
+msgstr "Čísla jsou na obou zařízeních stejná, ale ne na stejných místech. Shodujte číslo, ne místo."
+
+msgid "Not the same number"
+msgstr "Není to stejné číslo"
+
+msgid "You chose {number}, but {name} chose another. Pairing with a different number is refused, so it starts again with new numbers."
+msgstr "Zvolili jste {number}, ale {name} zvolilo jiné. Párování s jiným číslem je odmítnuto, takže začne znovu s novými čísly."
+
+msgid "Refused"
+msgstr "Odmítnuto"
+
+msgid "In practice the pairing starts again, with new numbers."
+msgstr "V procvičení párování začne znovu s novými čísly."
+
+msgid "Application stopped before transfer completion"
+msgstr "Aplikace se zastavila před dokončením přenosu"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Location"
+msgstr "Poloha"
+
+msgid "Tutorial"
+msgstr "Průvodce"
+
+msgid "Practice fireworks. No extension was installed."
+msgstr "Cvičný ohňostroj. Žádné rozšíření nebylo nainstalováno."
+
+msgid "A map of devices that allowed location sharing."
+msgstr "Mapa zařízení, která povolila sdílení polohy."
+
+msgid "Conversations with your devices"
+msgstr "Konverzace s vašimi zařízeními"
+
+msgid "{name}: I sent you the photos."
+msgstr "{name}: Poslal jsem ti fotky."
+
+msgid "You’re all set."
+msgstr "Vše je připraveno."
+
+msgid "You can show the tutorial again in Settings › About."
+msgstr "Průvodce můžete znovu zobrazit v Nastavení › O aplikaci."
+
+msgid "Swipe inward from the edge to go back one step, here and in Settings. You can try it now."
+msgstr "Přejetím od okraje dovnitř se vrátíte o krok zpět, zde i v Nastavení. Můžete to zkusit hned."
+
+msgid "Privacy policy"
+msgstr "Zásady ochrany osobních údajů"
+
+msgid "Update channel"
+msgstr "Kanál aktualizací"
+
+msgid "Stable"
+msgstr "Stabilní"
+
+msgid "Pre-release"
+msgstr "Předběžná verze"
+
+msgid "Stable receives only stable releases. Pre-release also receives test builds. If you switch to Stable, this build stays installed until a newer Stable release is available."
+msgstr "Stabilní kanál dostává jen stabilní vydání. Předběžné verze dostávají i testovací sestavení. Pokud přepnete na Stabilní, toto sestavení zůstane nainstalované, dokud nebude k dispozici novější stabilní vydání."
+
+msgid "No newer Stable release is available."
+msgstr "Žádné novější stabilní vydání není k dispozici."
+
+msgid "Google Play testing program"
+msgstr "Testovací program Google Play"
+
+msgid "Google Play delivers Stable or a test version depending on whether you join its testing program."
+msgstr "Google Play dodává stabilní nebo testovací verzi podle toho, zda se zapojíte do jeho testovacího programu."
+
+msgid "Checking the store for updates…"
+msgstr "Kontrola aktualizací v obchodě…"
+
+msgid "Build {build} is available from the store."
+msgstr "Sestavení {build} je k dispozici v obchodě."
+
+msgid "Waiting for the store’s confirmation…"
+msgstr "Čekání na potvrzení obchodu…"
+
+msgid "Downloading the update… {percent}%"
+msgstr "Stahování aktualizace… {percent} %"
+
+msgid "The store has downloaded the update. Restart to install it."
+msgstr "Obchod stáhl aktualizaci. Restartujte a nainstalujte ji."
+
+msgid "Restart to finish"
+msgstr "Dokončit restartem"
+
+msgid "The store could not check for or apply the update. Try opening the app again."
+msgstr "Obchod nemohl zkontrolovat ani použít aktualizaci. Zkuste aplikaci otevřít znovu."
+
+msgid "The store’s update channel page could not be opened."
+msgstr "Stránku kanálu aktualizací v obchodě se nepodařilo otevřít."
+
+msgid "The store could not be opened for this update."
+msgstr "Obchod se pro tuto aktualizaci nepodařilo otevřít."

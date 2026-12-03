@@ -162,14 +162,8 @@ msgstr "Sehen, welche Status deine gekoppelten Geräte zeigen, und erfahren, wen
 msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
 msgstr "Den Prozessor dieses Geräts sehen: seinen Namen, wie viele Kerne er hat, wie schnell er läuft, wie ausgelastet und wie warm er ist."
 
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "Die Grafik dieses Geräts sehen: wer sie hergestellt hat, wie schnell sie läuft, wie viel ihres Speichers belegt ist, wie ausgelastet und wie warm sie ist."
-
 msgid "See how much memory this device has and how much of it is free."
 msgstr "Sehen, wie viel Arbeitsspeicher dieses Gerät hat und wie viel davon frei ist."
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "Sehen, wie groß der Speicher des Ordners für empfangene Dateien ist, wie viel davon frei ist und welchen Namen das System seinem Datenträger gibt. Es sieht keine Dateien oder Ordnernamen."
 
 msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
 msgstr "Sehen, wie viele Bytes das Netzwerk dieses Geräts seit dem Start empfangen und gesendet hat. Es sieht keine Netzwerke, Adressen oder Inhalte."
@@ -777,9 +771,6 @@ msgstr "Benenne dieses Gerät"
 msgid "Your other devices will list it by this name, so pick one you will recognise."
 msgstr "Deine anderen Geräte zeigen diesen Namen an. Wähle einen, den du wiedererkennst."
 
-msgid "For example: Alex's laptop"
-msgstr "Zum Beispiel: Alex’ Laptop"
-
 msgid "Paste the code"
 msgstr "Code einfügen"
 
@@ -824,9 +815,6 @@ msgstr "WICHTIG — DATEN- UND SICHERHEITSRISIKEN"
 
 msgid "THE TRANSFER PORTAL"
 msgstr "DAS TRANSFERPORTAL"
-
-msgid "WELCOME"
-msgstr "WILLKOMMEN"
 
 msgid "HISTORY"
 msgstr "VERLAUF"
@@ -1292,9 +1280,6 @@ msgstr "Die Verschlüsselung dieser Verbindungen."
 
 msgid "The cryptographic building blocks under rustls."
 msgstr "Die kryptografischen Bausteine unter rustls."
-
-msgid "Fetches what the application needs over HTTPS."
-msgstr "Lädt über HTTPS, was die Anwendung benötigt."
 
 msgid "Runs many transfers at once without waiting on each other."
 msgstr "Führt viele Übertragungen gleichzeitig und unabhängig aus."
@@ -3551,9 +3536,6 @@ msgstr "ERWEITERUNGEN"
 msgid "Extension pages in one place"
 msgstr "Erweiterungsseiten an einem Platz"
 
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
-msgstr "Die von Erweiterungen hinzugefügten Seiten teilen sich in der Navigation den Platz „Erweiterungen“, der zwischen ihnen wechselt. Aus: Jede Seite hat einen eigenen Platz."
-
 msgid "Choose a device"
 msgstr "Wähle ein Gerät"
 
@@ -3835,9 +3817,6 @@ msgstr "Gepflegte Token-Pasting-Makros, die von lokalen Kompatibilitätspatches 
 
 msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
 msgstr "AV1-Kodierung in der Abhängigkeitskette für Bilder, mit einer lokalen Migration der pastey-Abhängigkeit."
-
-msgid "Network interface monitoring. The local 0.19.3 compatibility patch backports the maintained netlink dependency set; remaining dependency advisories are not suppressed."
-msgstr "Überwachung der Netzwerkschnittstellen. Der lokale Kompatibilitätspatch für 0.19.3 portiert die gepflegten netlink-Abhängigkeiten zurück; verbleibende Sicherheitshinweise zu Abhängigkeiten werden nicht unterdrückt."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Lädt den Erweiterungskatalog und genehmigte Erweiterungen herunter und lädt Dateien hoch, über HTTPS."
@@ -4312,3 +4291,351 @@ msgstr "Übertragung wurde abgelehnt oder abgebrochen"
 
 msgid "Transfer connection failed"
 msgstr "Verbindung für die Übertragung fehlgeschlagen"
+
+msgid "Settings copied. Paste them on the other device."
+msgstr "Einstellungen kopiert. Füge sie auf dem anderen Gerät ein."
+
+msgid "The settings could not be copied."
+msgstr "Die Einstellungen konnten nicht kopiert werden."
+
+msgid "Settings saved to a file."
+msgstr "Einstellungen in einer Datei gespeichert."
+
+msgid "The settings file could not be saved."
+msgstr "Die Einstellungsdatei konnte nicht gespeichert werden."
+
+msgid "There is no text on the clipboard."
+msgstr "In der Zwischenablage ist kein Text."
+
+msgid "The settings file could not be opened."
+msgstr "Die Einstellungsdatei konnte nicht geöffnet werden."
+
+msgid "The settings file could not be read."
+msgstr "Die Einstellungsdatei konnte nicht gelesen werden."
+
+msgid "A settings file must be at most 64 KiB."
+msgstr "Eine Einstellungsdatei darf höchstens 64 KiB groß sein."
+
+msgid "This is not a Peersus settings file."
+msgstr "Dies ist keine Peersus-Einstellungsdatei."
+
+msgid "This settings file is from another version of Peersus."
+msgstr "Diese Einstellungsdatei stammt aus einer anderen Version von Peersus."
+
+msgid "Settings applied."
+msgstr "Einstellungen übernommen."
+
+msgid "Nothing was changed."
+msgstr "Es wurde nichts geändert."
+
+msgid "Peersus settings"
+msgstr "Peersus-Einstellungen"
+
+msgid "Save as…"
+msgstr "Speichern unter…"
+
+msgid "Select a file…"
+msgstr "Datei auswählen…"
+
+msgid "EXPORT"
+msgstr "EXPORT"
+
+msgid "IMPORT"
+msgstr "IMPORT"
+
+msgid "COPY SETTINGS"
+msgstr "EINSTELLUNGEN KOPIEREN"
+
+msgid "Apply"
+msgstr "Übernehmen"
+
+msgid "Copy how Peersus looks and behaves, and your extensions' settings, to another device. Each device keeps its own name, network, folders, pairings and identity."
+msgstr "Kopiere, wie Peersus aussieht und sich verhält, sowie die Einstellungen deiner Erweiterungen auf ein anderes Gerät. Jedes Gerät behält seinen eigenen Namen, sein Netzwerk, seine Ordner, Kopplungen und seine Identität."
+
+msgid "Use these settings on this device? They replace how it looks and behaves; its name, network, folders, pairings and identity stay as they are."
+msgstr "Diese Einstellungen auf diesem Gerät verwenden? Sie ersetzen, wie es aussieht und sich verhält; Name, Netzwerk, Ordner, Kopplungen und Identität bleiben unverändert."
+
+msgid "See this device's graphics cards, a card plugged in from outside too: who made each, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "Die Grafikkarten dieses Geräts sehen, auch eine extern angeschlossene: wer sie jeweils hergestellt hat, wie schnell sie läuft, wie viel ihres Speichers belegt ist, wie ausgelastet und wie warm sie ist."
+
+msgid "See how large this device's disks are, how much of each is free, the name the system gives each, and which one received files go to. It sees no files or folder names."
+msgstr "Sehen, wie groß die Datenträger dieses Geräts sind, wie viel jeweils frei ist, welchen Namen das System ihnen gibt und auf welchem empfangene Dateien landen. Es sieht keine Datei- oder Ordnernamen."
+
+msgid "Notifications: {count}"
+msgstr "Benachrichtigungen: {count}"
+
+msgid "Window buttons"
+msgstr "Fensterschaltflächen"
+
+msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Einstellungen, Minimieren, Maximieren und Schließen: immer in der Leiste oder ausgeblendet, solange der Zeiger nicht in der Nähe der Fenstersteuerungs-Schaltfläche an ihrem Ende ist."
+
+msgid "Always shown"
+msgstr "Immer angezeigt"
+
+msgid "Show on approach"
+msgstr "Bei Annäherung anzeigen"
+
+msgid "Window controls"
+msgstr "Fenstersteuerung"
+
+msgid "Reads pairing QR codes from camera frames, including at a slant."
+msgstr "Liest Kopplungs-QR-Codes aus Kamerabildern, auch schräg aufgenommen."
+
+msgid "Clear all"
+msgstr "Alle löschen"
+
+msgid "The signed list names another release channel"
+msgstr "Die signierte Liste nennt einen anderen Veröffentlichungskanal"
+
+msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
+msgstr "Die Seiten, die Erweiterungen hinzufügen, teilen sich einen Platz in der Navigation, Erweiterungen, der zwischen ihnen wechselt. Bei nur einer Seite behält sie ihren eigenen Platz. Ist dies aus, hat jede einen eigenen Platz."
+
+msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
+msgstr "Überwachung der Netzwerkschnittstellen. Die lokale Kopie von 0.20.2 meldet Sendefehler, statt sie zu verwerfen, und hält das nicht mehr gepflegte chrono aus dem Windows-Build heraus; verbleibende Hinweise zu Abhängigkeiten werden nicht unterdrückt."
+
+msgid "Show the tutorial again"
+msgstr "Tutorial erneut anzeigen"
+
+msgid "A short practice with made-up devices: sending, receiving, pairing and the lists. Nothing real is sent."
+msgstr "Eine kurze Übung mit erfundenen Geräten: Senden, Empfangen, Koppeln und die Listen. Es wird nichts wirklich gesendet."
+
+msgid "Skip tutorial"
+msgstr "Tutorial überspringen"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "Skip"
+msgstr "Überspringen"
+
+msgid "Show the tutorial"
+msgstr "Tutorial anzeigen"
+
+msgid "Make files fly."
+msgstr "Lass Dateien fliegen."
+
+msgid "Send between your devices, directly, without an account or a cloud folder."
+msgstr "Sende direkt zwischen deinen Geräten, ohne Konto oder Cloud-Ordner."
+
+msgid "Practice · nothing is sent"
+msgstr "Übung · es wird nichts gesendet"
+
+msgid "Scroll up to find it."
+msgstr "Scrolle nach oben, um es zu finden."
+
+msgid "Scroll down to find it."
+msgstr "Scrolle nach unten, um es zu finden."
+
+msgid "Ana’s phone"
+msgstr "Anas Handy"
+
+msgid "Laptop"
+msgstr "Laptop"
+
+msgid "Mihai’s phone"
+msgstr "Mihais Handy"
+
+msgid "Tablet"
+msgstr "Tablet"
+
+msgid "the device"
+msgstr "das Gerät"
+
+msgid "Choose the name others will see, then press Show the tutorial."
+msgstr "Wähle den Namen, den andere sehen, und drücke dann Tutorial anzeigen."
+
+msgid "Press the circle to choose what to send."
+msgstr "Drücke den Kreis, um auszuwählen, was gesendet werden soll."
+
+msgid "Choose the bundled postcard. It stays on this device."
+msgstr "Wähle die mitgelieferte Postkarte. Sie bleibt auf diesem Gerät."
+
+msgid "Choose the example file"
+msgstr "Beispieldatei auswählen"
+
+msgid "This practice uses only the example files."
+msgstr "Diese Übung verwendet nur die Beispieldateien."
+
+msgid "The example code could not be made"
+msgstr "Der Beispielcode konnte nicht erstellt werden"
+
+msgid "That practice action is not available now"
+msgstr "Diese Übungsaktion ist gerade nicht verfügbar"
+
+msgid "Not available in this local session"
+msgstr "In dieser lokalen Sitzung nicht verfügbar"
+
+msgid "Other phone"
+msgstr "Anderes Handy"
+
+msgid "Sending to a device you haven’t paired? Press the circle again to show a QR code."
+msgstr "Du sendest an ein Gerät, das nicht gekoppelt ist? Drücke den Kreis erneut, um einen QR-Code anzuzeigen."
+
+msgid "The practice send is complete. Press Continue."
+msgstr "Das Übungssenden ist abgeschlossen. Drücke Weiter."
+
+msgid "Saved devices are listed here. Choose one device to send to."
+msgstr "Gespeicherte Geräte werden hier aufgelistet. Wähle ein Gerät als Empfänger."
+
+msgid "Hold the circle until it fills. A short press won’t send."
+msgstr "Halte den Kreis gedrückt, bis er sich füllt. Ein kurzes Drücken sendet nicht."
+
+msgid "The practice send to {name} is complete. Press Continue."
+msgstr "Das Übungssenden an {name} ist abgeschlossen. Drücke Weiter."
+
+msgid "{name} is offering you a file. Press Accept to take it."
+msgstr "{name} bietet dir eine Datei an. Drücke Annehmen, um sie zu übernehmen."
+
+msgid "The practice file from {name} arrived. Press Peers to find your saved devices."
+msgstr "Die Übungsdatei von {name} ist angekommen. Drücke Geräte, um deine gespeicherten Geräte zu finden."
+
+msgid "These are your saved devices. Press Add device to practise pairing."
+msgstr "Das sind deine gespeicherten Geräte. Drücke Gerät hinzufügen, um das Koppeln zu üben."
+
+msgid "Choose the number {name} chose."
+msgstr "Wähle die Zahl, die {name} gewählt hat."
+
+msgid "{name} is paired. Press Transfers to see what was sent and received."
+msgstr "{name} ist gekoppelt. Drücke Übertragungen, um zu sehen, was gesendet und empfangen wurde."
+
+msgid "Each transfer shows its state: moving, failed or done. Press Cancel on the one moving to stop it."
+msgstr "Jede Übertragung zeigt ihren Status: läuft, fehlgeschlagen oder fertig. Drücke bei der laufenden auf Abbrechen, um sie zu stoppen."
+
+msgid "Cancelled stays in the list, like failed (with its reason) and done. Press Extensions to continue."
+msgstr "Abgebrochene bleiben in der Liste, wie fehlgeschlagene (mit Grund) und fertige. Drücke Erweiterungen, um fortzufahren."
+
+msgid "Open the extension switcher beside the logo to see the example pages."
+msgstr "Öffne den Erweiterungsumschalter neben dem Logo, um die Beispielseiten zu sehen."
+
+msgid "Choose Tutorial from the extension switcher."
+msgstr "Wähle Tutorial im Erweiterungsumschalter."
+
+msgid "Press Continue to finish."
+msgstr "Drücke Weiter, um abzuschließen."
+
+msgid "Add device"
+msgstr "Gerät hinzufügen"
+
+msgid "Practice QR code"
+msgstr "Übungs-QR-Code"
+
+msgid "RECEIVE › SCAN"
+msgstr "EMPFANGEN › SCANNEN"
+
+msgid "Code read"
+msgstr "Code gelesen"
+
+msgid "Aim at the code"
+msgstr "Auf den Code richten"
+
+msgid "On the other phone, open Receive › Scan and aim at your QR code. Once it’s read, the file goes directly between the devices."
+msgstr "Öffne auf dem anderen Handy Empfangen › Scannen und richte es auf deinen QR-Code. Sobald er gelesen ist, geht die Datei direkt zwischen den Geräten."
+
+msgid "{done} of {total} · {time} elapsed"
+msgstr "{done} von {total} · {time} vergangen"
+
+msgid "In practice the offer stays, so that you can try Accept."
+msgstr "In der Übung bleibt das Angebot bestehen, damit du Annehmen ausprobieren kannst."
+
+msgid "{name} shows the same three numbers and chose one."
+msgstr "{name} zeigt dieselben drei Zahlen und hat eine gewählt."
+
+msgid "The numbers are the same on both devices, but not in the same places. Match the number, not the place."
+msgstr "Die Zahlen sind auf beiden Geräten gleich, aber nicht an denselben Stellen. Achte auf die Zahl, nicht auf die Stelle."
+
+msgid "Not the same number"
+msgstr "Nicht dieselbe Zahl"
+
+msgid "You chose {number}, but {name} chose another. Pairing with a different number is refused, so it starts again with new numbers."
+msgstr "Du hast {number} gewählt, aber {name} eine andere. Koppeln mit einer anderen Zahl wird abgelehnt, daher beginnt es mit neuen Zahlen von vorn."
+
+msgid "Refused"
+msgstr "Abgelehnt"
+
+msgid "In practice the pairing starts again, with new numbers."
+msgstr "In der Übung beginnt das Koppeln mit neuen Zahlen von vorn."
+
+msgid "Application stopped before transfer completion"
+msgstr "Anwendung wurde vor Abschluss der Übertragung beendet"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Location"
+msgstr "Standort"
+
+msgid "Tutorial"
+msgstr "Tutorial"
+
+msgid "Practice fireworks. No extension was installed."
+msgstr "Übungsfeuerwerk. Es wurde keine Erweiterung installiert."
+
+msgid "A map of devices that allowed location sharing."
+msgstr "Eine Karte der Geräte, die das Teilen des Standorts erlaubt haben."
+
+msgid "Conversations with your devices"
+msgstr "Unterhaltungen mit deinen Geräten"
+
+msgid "{name}: I sent you the photos."
+msgstr "{name}: Ich habe dir die Fotos geschickt."
+
+msgid "You’re all set."
+msgstr "Alles bereit."
+
+msgid "You can show the tutorial again in Settings › About."
+msgstr "Du kannst das Tutorial in Einstellungen › Über erneut anzeigen."
+
+msgid "Swipe inward from the edge to go back one step, here and in Settings. You can try it now."
+msgstr "Wische vom Rand nach innen, um einen Schritt zurückzugehen, hier und in den Einstellungen. Du kannst es jetzt ausprobieren."
+
+msgid "Privacy policy"
+msgstr "Datenschutzerklärung"
+
+msgid "Update channel"
+msgstr "Update-Kanal"
+
+msgid "Stable"
+msgstr "Stabil"
+
+msgid "Pre-release"
+msgstr "Vorabversion"
+
+msgid "Stable receives only stable releases. Pre-release also receives test builds. If you switch to Stable, this build stays installed until a newer Stable release is available."
+msgstr "Stabil erhält nur stabile Versionen. Vorabversion erhält auch Test-Builds. Wenn du zu Stabil wechselst, bleibt dieser Build installiert, bis eine neuere stabile Version verfügbar ist."
+
+msgid "No newer Stable release is available."
+msgstr "Keine neuere stabile Version verfügbar."
+
+msgid "Google Play testing program"
+msgstr "Google Play-Testprogramm"
+
+msgid "Google Play delivers Stable or a test version depending on whether you join its testing program."
+msgstr "Google Play liefert Stabil oder eine Testversion, je nachdem, ob du am Testprogramm teilnimmst."
+
+msgid "Checking the store for updates…"
+msgstr "Store wird nach Updates durchsucht…"
+
+msgid "Build {build} is available from the store."
+msgstr "Build {build} ist im Store verfügbar."
+
+msgid "Waiting for the store’s confirmation…"
+msgstr "Warte auf die Bestätigung des Stores…"
+
+msgid "Downloading the update… {percent}%"
+msgstr "Update wird heruntergeladen… {percent}%"
+
+msgid "The store has downloaded the update. Restart to install it."
+msgstr "Der Store hat das Update heruntergeladen. Starte neu, um es zu installieren."
+
+msgid "Restart to finish"
+msgstr "Zum Abschließen neu starten"
+
+msgid "The store could not check for or apply the update. Try opening the app again."
+msgstr "Der Store konnte nicht nach dem Update suchen oder es anwenden. Versuche, die App erneut zu öffnen."
+
+msgid "The store’s update channel page could not be opened."
+msgstr "Die Seite des Update-Kanals im Store konnte nicht geöffnet werden."
+
+msgid "The store could not be opened for this update."
+msgstr "Der Store konnte für dieses Update nicht geöffnet werden."

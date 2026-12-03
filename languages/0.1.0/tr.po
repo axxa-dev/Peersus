@@ -162,14 +162,8 @@ msgstr "Eşleştirdiğin cihazların hangi durumları gösterdiğini görür ve 
 msgid "See this device's processor: its name, how many cores it has, how fast it runs, how busy it is and how warm."
 msgstr "Bu cihazın işlemcisini görme: adı, kaç çekirdeği olduğu, ne kadar hızlı çalıştığı, ne kadar meşgul ve ne kadar sıcak olduğu."
 
-msgid "See this device's graphics: who made it, how fast it runs, how much of its memory is used, how busy it is and how warm."
-msgstr "Bu cihazın grafik birimini görme: üreticisi, ne kadar hızlı çalıştığı, belleğinin ne kadarının kullanıldığı, ne kadar meşgul ve ne kadar sıcak olduğu."
-
 msgid "See how much memory this device has and how much of it is free."
 msgstr "Bu cihazın ne kadar belleği olduğunu ve ne kadarının boş olduğunu görme."
-
-msgid "See how large the storage of the folder received files go to is, how much of it is free, and the name the system gives its disk. It sees no files or folder names."
-msgstr "Alınan dosyaların gittiği klasörün depolama alanının ne kadar büyük olduğunu, ne kadarının boş olduğunu ve sistemin diskine verdiği adı görme. Hiçbir dosya veya klasör adı görmez."
 
 msgid "See how many bytes this device's network received and sent since it started. It sees no networks, addresses or what was carried."
 msgstr "Bu cihazın ağının açılıştan beri kaç bayt aldığını ve gönderdiğini görme. Ağları, adresleri veya taşınanı görmez."
@@ -777,9 +771,6 @@ msgstr "Bu cihaza ad ver"
 msgid "Your other devices will list it by this name, so pick one you will recognise."
 msgstr "Diğer cihazların bu adı gösterecek. Tanıyabileceğin bir ad seç."
 
-msgid "For example: Alex's laptop"
-msgstr "Örneğin: Alex’in dizüstü bilgisayarı"
-
 msgid "Paste the code"
 msgstr "Kodu yapıştır"
 
@@ -824,9 +815,6 @@ msgstr "ÖNEMLİ — VERİ VE GÜVENLİK RİSKLERİ"
 
 msgid "THE TRANSFER PORTAL"
 msgstr "AKTARIM PORTALI"
-
-msgid "WELCOME"
-msgstr "HOŞ GELDİN"
 
 msgid "HISTORY"
 msgstr "GEÇMİŞ"
@@ -1292,9 +1280,6 @@ msgstr "Bu bağlantıların şifrelenmesi."
 
 msgid "The cryptographic building blocks under rustls."
 msgstr "rustls altındaki kriptografik yapı taşları."
-
-msgid "Fetches what the application needs over HTTPS."
-msgstr "Uygulamanın ihtiyaçlarını HTTPS üzerinden alır."
 
 msgid "Runs many transfers at once without waiting on each other."
 msgstr "Birçok aktarımı birbirini bekletmeden aynı anda çalıştırır."
@@ -3545,9 +3530,6 @@ msgstr "UZANTILAR"
 msgid "Extension pages in one place"
 msgstr "Uzantı sayfaları tek yerde"
 
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. Off, each has a place of its own."
-msgstr "Uzantıların eklediği sayfalar gezintide tek bir yeri, Uzantılar'ı paylaşır; bu yer aralarında geçiş yapar. Kapalıyken her birinin kendi yeri olur."
-
 msgid "Choose a device"
 msgstr "Bir cihaz seç"
 
@@ -3829,9 +3811,6 @@ msgstr "Freya ve rav1e'deki yerel uyumluluk yamalarında kullanılan, bakımı s
 
 msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
 msgstr "Görüntü bağımlılık zincirinde AV1 kodlama; yerel bir pastey bağımlılık geçişiyle birlikte."
-
-msgid "Network interface monitoring. The local 0.19.3 compatibility patch backports the maintained netlink dependency set; remaining dependency advisories are not suppressed."
-msgstr "Ağ arayüzü izleme. Yerel 0.19.3 uyumluluk yaması, bakımı süren netlink bağımlılık kümesini geriye taşır; kalan bağımlılık uyarıları gizlenmez."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Uzantı kataloğunu ve onaylı uzantıları indirir, dosyaları da HTTPS üzerinden yükler."
@@ -4306,3 +4285,351 @@ msgstr "Aktarım reddedildi veya iptal edildi"
 
 msgid "Transfer connection failed"
 msgstr "Aktarım bağlantısı kurulamadı"
+
+msgid "Settings copied. Paste them on the other device."
+msgstr "Ayarlar kopyalandı. Diğer cihaza yapıştırın."
+
+msgid "The settings could not be copied."
+msgstr "Ayarlar kopyalanamadı."
+
+msgid "Settings saved to a file."
+msgstr "Ayarlar bir dosyaya kaydedildi."
+
+msgid "The settings file could not be saved."
+msgstr "Ayar dosyası kaydedilemedi."
+
+msgid "There is no text on the clipboard."
+msgstr "Panoda metin yok."
+
+msgid "The settings file could not be opened."
+msgstr "Ayar dosyası açılamadı."
+
+msgid "The settings file could not be read."
+msgstr "Ayar dosyası okunamadı."
+
+msgid "A settings file must be at most 64 KiB."
+msgstr "Bir ayar dosyası en fazla 64 KiB olabilir."
+
+msgid "This is not a Peersus settings file."
+msgstr "Bu bir Peersus ayar dosyası değil."
+
+msgid "This settings file is from another version of Peersus."
+msgstr "Bu ayar dosyası Peersus'un başka bir sürümüne ait."
+
+msgid "Settings applied."
+msgstr "Ayarlar uygulandı."
+
+msgid "Nothing was changed."
+msgstr "Hiçbir şey değiştirilmedi."
+
+msgid "Peersus settings"
+msgstr "Peersus ayarları"
+
+msgid "Save as…"
+msgstr "Farklı kaydet…"
+
+msgid "Select a file…"
+msgstr "Dosya seç…"
+
+msgid "EXPORT"
+msgstr "DIŞA AKTAR"
+
+msgid "IMPORT"
+msgstr "İÇE AKTAR"
+
+msgid "COPY SETTINGS"
+msgstr "AYARLARI KOPYALA"
+
+msgid "Apply"
+msgstr "Uygula"
+
+msgid "Copy how Peersus looks and behaves, and your extensions' settings, to another device. Each device keeps its own name, network, folders, pairings and identity."
+msgstr "Peersus'un görünüşünü ve davranışını, ayrıca uzantılarınızın ayarlarını başka bir cihaza kopyalayın. Her cihaz kendi adını, ağını, klasörlerini, eşleşmelerini ve kimliğini korur."
+
+msgid "Use these settings on this device? They replace how it looks and behaves; its name, network, folders, pairings and identity stay as they are."
+msgstr "Bu ayarlar bu cihazda kullanılsın mı? Görünüşünü ve davranışını değiştirirler; adı, ağı, klasörleri, eşleşmeleri ve kimliği olduğu gibi kalır."
+
+msgid "See this device's graphics cards, a card plugged in from outside too: who made each, how fast it runs, how much of its memory is used, how busy it is and how warm."
+msgstr "Bu cihazın ekran kartlarını, dışarıdan takılan bir kart dahil, görme: her birinin üreticisi, ne kadar hızlı çalıştığı, belleğinin ne kadarının kullanıldığı, ne kadar meşgul ve ne kadar sıcak olduğu."
+
+msgid "See how large this device's disks are, how much of each is free, the name the system gives each, and which one received files go to. It sees no files or folder names."
+msgstr "Bu cihazın disklerinin ne kadar büyük olduğunu, her birinde ne kadar boş alan bulunduğunu, sistemin her birine verdiği adı ve alınan dosyaların hangisine gittiğini görme. Hiçbir dosya veya klasör adını görmez."
+
+msgid "Notifications: {count}"
+msgstr "Bildirimler: {count}"
+
+msgid "Window buttons"
+msgstr "Pencere düğmeleri"
+
+msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Ayarlar, simge durumuna küçült, ekranı kapla ve kapat: her zaman çubukta ya da işaretçi çubuğun sonundaki pencere denetimleri düğmesine yakın olmadığında çubuğun dışında."
+
+msgid "Always shown"
+msgstr "Her zaman gösterilir"
+
+msgid "Show on approach"
+msgstr "Yaklaşınca göster"
+
+msgid "Window controls"
+msgstr "Pencere denetimleri"
+
+msgid "Reads pairing QR codes from camera frames, including at a slant."
+msgstr "Kamera görüntülerinden, eğik açıyla bile, eşleştirme QR kodlarını okur."
+
+msgid "Clear all"
+msgstr "Tümünü temizle"
+
+msgid "The signed list names another release channel"
+msgstr "İmzalı liste başka bir sürüm kanalını belirtiyor"
+
+msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
+msgstr "Uzantıların eklediği sayfalar gezinmede tek bir yeri, aralarında geçiş yapan Uzantılar'ı paylaşır. Yalnızca bir sayfa varsa kendi yerini korur. Kapalıyken her birinin kendi yeri olur."
+
+msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
+msgstr "Ağ arabirimi izleme. Yerel 0.20.2 kopyası gönderme hatalarını yok saymak yerine bildirir ve bakımı yapılmayan chrono'yu Windows derlemesinin dışında tutar; kalan bağımlılık uyarıları gizlenmez."
+
+msgid "Show the tutorial again"
+msgstr "Eğitimi yeniden göster"
+
+msgid "A short practice with made-up devices: sending, receiving, pairing and the lists. Nothing real is sent."
+msgstr "Hayali cihazlarla kısa bir alıştırma: gönderme, alma, eşleştirme ve listeler. Gerçek hiçbir şey gönderilmez."
+
+msgid "Skip tutorial"
+msgstr "Eğitimi atla"
+
+msgid "Start"
+msgstr "Başla"
+
+msgid "Skip"
+msgstr "Atla"
+
+msgid "Show the tutorial"
+msgstr "Eğitimi göster"
+
+msgid "Make files fly."
+msgstr "Dosyalarınız uçsun."
+
+msgid "Send between your devices, directly, without an account or a cloud folder."
+msgstr "Hesap veya bulut klasörü olmadan, cihazlarınız arasında doğrudan gönderin."
+
+msgid "Practice · nothing is sent"
+msgstr "Alıştırma · hiçbir şey gönderilmez"
+
+msgid "Scroll up to find it."
+msgstr "Bulmak için yukarı kaydırın."
+
+msgid "Scroll down to find it."
+msgstr "Bulmak için aşağı kaydırın."
+
+msgid "Ana’s phone"
+msgstr "Ana’nın telefonu"
+
+msgid "Laptop"
+msgstr "Dizüstü bilgisayar"
+
+msgid "Mihai’s phone"
+msgstr "Mihai’nin telefonu"
+
+msgid "Tablet"
+msgstr "Tablet"
+
+msgid "the device"
+msgstr "cihaz"
+
+msgid "Choose the name others will see, then press Show the tutorial."
+msgstr "Başkalarının göreceği adı seçin, ardından Eğitimi göster'e basın."
+
+msgid "Press the circle to choose what to send."
+msgstr "Ne göndereceğinizi seçmek için daireye basın."
+
+msgid "Choose the bundled postcard. It stays on this device."
+msgstr "Paketle gelen kartpostalı seçin. Bu cihazda kalır."
+
+msgid "Choose the example file"
+msgstr "Örnek dosyayı seçin"
+
+msgid "This practice uses only the example files."
+msgstr "Bu alıştırma yalnızca örnek dosyaları kullanır."
+
+msgid "The example code could not be made"
+msgstr "Örnek kod oluşturulamadı"
+
+msgid "That practice action is not available now"
+msgstr "Bu alıştırma eylemi şu anda kullanılamıyor"
+
+msgid "Not available in this local session"
+msgstr "Bu yerel oturumda kullanılamıyor"
+
+msgid "Other phone"
+msgstr "Diğer telefon"
+
+msgid "Sending to a device you haven’t paired? Press the circle again to show a QR code."
+msgstr "Eşleştirmediğiniz bir cihaza mı gönderiyorsunuz? QR kodu göstermek için daireye yeniden basın."
+
+msgid "The practice send is complete. Press Continue."
+msgstr "Alıştırma gönderimi tamamlandı. Devam'a basın."
+
+msgid "Saved devices are listed here. Choose one device to send to."
+msgstr "Kayıtlı cihazlar burada listelenir. Göndermek için bir cihaz seçin."
+
+msgid "Hold the circle until it fills. A short press won’t send."
+msgstr "Daire dolana kadar basılı tutun. Kısa bir basış gönderim yapmaz."
+
+msgid "The practice send to {name} is complete. Press Continue."
+msgstr "{name} cihazına alıştırma gönderimi tamamlandı. Devam'a basın."
+
+msgid "{name} is offering you a file. Press Accept to take it."
+msgstr "{name} size bir dosya sunuyor. Almak için Kabul et'e basın."
+
+msgid "The practice file from {name} arrived. Press Peers to find your saved devices."
+msgstr "{name} cihazından gelen alıştırma dosyası ulaştı. Kayıtlı cihazlarınızı bulmak için Eşler'e basın."
+
+msgid "These are your saved devices. Press Add device to practise pairing."
+msgstr "Bunlar kayıtlı cihazlarınız. Eşleştirme alıştırması için Cihaz ekle'ye basın."
+
+msgid "Choose the number {name} chose."
+msgstr "{name} cihazının seçtiği sayıyı seçin."
+
+msgid "{name} is paired. Press Transfers to see what was sent and received."
+msgstr "{name} eşleştirildi. Gönderilenleri ve alınanları görmek için Aktarımlar'a basın."
+
+msgid "Each transfer shows its state: moving, failed or done. Press Cancel on the one moving to stop it."
+msgstr "Her aktarım durumunu gösterir: sürüyor, başarısız veya tamamlandı. Durdurmak için süren aktarımda İptal'e basın."
+
+msgid "Cancelled stays in the list, like failed (with its reason) and done. Press Extensions to continue."
+msgstr "İptal edilen aktarım, başarısız (nedeniyle birlikte) ve tamamlanan aktarımlar gibi listede kalır. Devam etmek için Uzantılar'a basın."
+
+msgid "Open the extension switcher beside the logo to see the example pages."
+msgstr "Örnek sayfaları görmek için logonun yanındaki uzantı değiştiriciyi açın."
+
+msgid "Choose Tutorial from the extension switcher."
+msgstr "Uzantı değiştiriciden Eğitim'i seçin."
+
+msgid "Press Continue to finish."
+msgstr "Bitirmek için Devam'a basın."
+
+msgid "Add device"
+msgstr "Cihaz ekle"
+
+msgid "Practice QR code"
+msgstr "Alıştırma QR kodu"
+
+msgid "RECEIVE › SCAN"
+msgstr "AL › TARA"
+
+msgid "Code read"
+msgstr "Kod okundu"
+
+msgid "Aim at the code"
+msgstr "Kameranızı koda doğrultun"
+
+msgid "On the other phone, open Receive › Scan and aim at your QR code. Once it’s read, the file goes directly between the devices."
+msgstr "Diğer telefonda Al › Tara'yı açın ve QR kodunuza doğrultun. Kod okunduğunda dosya doğrudan cihazlar arasında aktarılır."
+
+msgid "{done} of {total} · {time} elapsed"
+msgstr "{done} / {total} · {time} geçti"
+
+msgid "In practice the offer stays, so that you can try Accept."
+msgstr "Alıştırmada teklif bekler, böylece Kabul et'i deneyebilirsiniz."
+
+msgid "{name} shows the same three numbers and chose one."
+msgstr "{name} aynı üç sayıyı gösteriyor ve birini seçti."
+
+msgid "The numbers are the same on both devices, but not in the same places. Match the number, not the place."
+msgstr "Sayılar iki cihazda da aynıdır ama aynı yerlerde değildir. Yeri değil, sayıyı eşleştirin."
+
+msgid "Not the same number"
+msgstr "Aynı sayı değil"
+
+msgid "You chose {number}, but {name} chose another. Pairing with a different number is refused, so it starts again with new numbers."
+msgstr "{number} sayısını seçtiniz ama {name} başka bir sayı seçti. Farklı bir sayıyla eşleştirme reddedilir, bu yüzden yeni sayılarla yeniden başlar."
+
+msgid "Refused"
+msgstr "Reddedildi"
+
+msgid "In practice the pairing starts again, with new numbers."
+msgstr "Alıştırmada eşleştirme yeni sayılarla yeniden başlar."
+
+msgid "Application stopped before transfer completion"
+msgstr "Uygulama aktarım tamamlanmadan durdu"
+
+msgid "Chat"
+msgstr "Sohbet"
+
+msgid "Location"
+msgstr "Konum"
+
+msgid "Tutorial"
+msgstr "Eğitim"
+
+msgid "Practice fireworks. No extension was installed."
+msgstr "Alıştırma havai fişekleri. Hiçbir uzantı yüklenmedi."
+
+msgid "A map of devices that allowed location sharing."
+msgstr "Konum paylaşımına izin veren cihazların haritası."
+
+msgid "Conversations with your devices"
+msgstr "Cihazlarınızla sohbetler"
+
+msgid "{name}: I sent you the photos."
+msgstr "{name}: Fotoğrafları sana gönderdim."
+
+msgid "You’re all set."
+msgstr "Her şey hazır."
+
+msgid "You can show the tutorial again in Settings › About."
+msgstr "Eğitimi Ayarlar › Hakkında bölümünden yeniden gösterebilirsiniz."
+
+msgid "Swipe inward from the edge to go back one step, here and in Settings. You can try it now."
+msgstr "Bir adım geri gitmek için kenardan içeri doğru kaydırın; burada ve Ayarlar'da geçerlidir. Şimdi deneyebilirsiniz."
+
+msgid "Privacy policy"
+msgstr "Gizlilik politikası"
+
+msgid "Update channel"
+msgstr "Güncelleme kanalı"
+
+msgid "Stable"
+msgstr "Kararlı"
+
+msgid "Pre-release"
+msgstr "Ön sürüm"
+
+msgid "Stable receives only stable releases. Pre-release also receives test builds. If you switch to Stable, this build stays installed until a newer Stable release is available."
+msgstr "Kararlı kanal yalnızca kararlı sürümleri alır. Ön sürüm kanalı test derlemelerini de alır. Kararlı kanala geçerseniz, daha yeni bir Kararlı sürüm çıkana kadar bu derleme yüklü kalır."
+
+msgid "No newer Stable release is available."
+msgstr "Daha yeni bir Kararlı sürüm yok."
+
+msgid "Google Play testing program"
+msgstr "Google Play test programı"
+
+msgid "Google Play delivers Stable or a test version depending on whether you join its testing program."
+msgstr "Google Play, test programına katılıp katılmadığınıza bağlı olarak Kararlı sürümü veya bir test sürümünü sunar."
+
+msgid "Checking the store for updates…"
+msgstr "Mağazada güncellemeler denetleniyor…"
+
+msgid "Build {build} is available from the store."
+msgstr "{build} derlemesi mağazada mevcut."
+
+msgid "Waiting for the store’s confirmation…"
+msgstr "Mağazanın onayı bekleniyor…"
+
+msgid "Downloading the update… {percent}%"
+msgstr "Güncelleme indiriliyor… %{percent}"
+
+msgid "The store has downloaded the update. Restart to install it."
+msgstr "Mağaza güncellemeyi indirdi. Yüklemek için yeniden başlatın."
+
+msgid "Restart to finish"
+msgstr "Tamamlamak için yeniden başlatın"
+
+msgid "The store could not check for or apply the update. Try opening the app again."
+msgstr "Mağaza güncellemeyi denetleyemedi veya uygulayamadı. Uygulamayı yeniden açmayı deneyin."
+
+msgid "The store’s update channel page could not be opened."
+msgstr "Mağazanın güncelleme kanalı sayfası açılamadı."
+
+msgid "The store could not be opened for this update."
+msgstr "Bu güncelleme için mağaza açılamadı."
