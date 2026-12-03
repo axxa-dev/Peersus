@@ -30,7 +30,7 @@ freya-core = "=0.6.0-alpha.2"
 freya-winit = "=0.6.0-alpha.2"
 tracing = "0.1.41"
 # The one way Rust reaches Java on Android (the document picker): the version the activity crate documents.
-jni = "0.21.1"
+jni = "0.22.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wat = "1"
@@ -109,7 +109,7 @@ wl-clipboard-rs = { version = "=0.9.5", default-features = false }
 # Also already resolved through arboard. Named here for XFixes, the event that says the X11
 # selection changed: how a copy is noticed on GNOME, which offers no data-control. Pure Rust, no
 # libxcb, so the plugin stays free of unsafe code.
-x11rb = { version = "=0.13.2", default-features = false, features = ["xfixes"] }
+x11rb = { version = "=0.14.0", default-features = false, features = ["xfixes"] }
 # Only to build, in tests, a small PNG whose embedded colour profile expands to far more than
 # it weighs.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
@@ -133,7 +133,7 @@ memory-stats = "=1.2.0"
 # instead of looking for its development headers in the operating system. Features only add,
 # so this reaches the whole graph. The renderer itself (Skia) is built from source too: set
 # FORCE_SKIA_BUILD=1 so that no prebuilt archive from a third-party account is ever downloaded.
-freya-skia-safe = { version = "=0.105.0-beta.1", features = ["embed-freetype"] }
+freya-skia-safe = { version = "=0.105.0-beta.5", features = ["embed-freetype"] }
 # The system file chooser on desktop (through the desktop portal). Used ASYNCHRONOUSLY only: the
 # blocking calls would freeze the window while the dialog is open. Default features, which is
 # what the toolkit already pulls in, so no second copy enters the build.
