@@ -4334,14 +4334,8 @@ msgstr "Definições do Peersus"
 msgid "Save as…"
 msgstr "Guardar como…"
 
-msgid "Select a file…"
-msgstr "Escolher um ficheiro…"
 
-msgid "EXPORT"
-msgstr "EXPORTAR"
 
-msgid "IMPORT"
-msgstr "IMPORTAR"
 
 msgid "COPY SETTINGS"
 msgstr "COPIAR DEFINIÇÕES"
@@ -4639,3 +4633,12 @@ msgstr "Não foi possível abrir a página do canal de atualizações da loja."
 
 msgid "The store could not be opened for this update."
 msgstr "Não foi possível abrir a loja para esta atualização."
+
+msgid "Load file…"
+msgstr "Carregar ficheiro…"
+
+msgid "Export"
+msgstr "Exportar"
+
+msgid "Import"
+msgstr "Importar"

@@ -4328,14 +4328,8 @@ msgstr "Peersus ayarları"
 msgid "Save as…"
 msgstr "Farklı kaydet…"
 
-msgid "Select a file…"
-msgstr "Dosya seç…"
 
-msgid "EXPORT"
-msgstr "DIŞA AKTAR"
 
-msgid "IMPORT"
-msgstr "İÇE AKTAR"
 
 msgid "COPY SETTINGS"
 msgstr "AYARLARI KOPYALA"
@@ -4633,3 +4627,12 @@ msgstr "Mağazanın güncelleme kanalı sayfası açılamadı."
 
 msgid "The store could not be opened for this update."
 msgstr "Bu güncelleme için mağaza açılamadı."
+
+msgid "Load file…"
+msgstr "Dosya yükle…"
+
+msgid "Export"
+msgstr "Dışa aktar"
+
+msgid "Import"
+msgstr "İçe aktar"

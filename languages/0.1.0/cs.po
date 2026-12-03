@@ -4340,14 +4340,8 @@ msgstr "Nastavení Peersus"
 msgid "Save as…"
 msgstr "Uložit jako…"
 
-msgid "Select a file…"
-msgstr "Vybrat soubor…"
 
-msgid "EXPORT"
-msgstr "EXPORT"
 
-msgid "IMPORT"
-msgstr "IMPORT"
 
 msgid "COPY SETTINGS"
 msgstr "KOPÍROVAT NASTAVENÍ"
@@ -4645,3 +4639,12 @@ msgstr "Stránku kanálu aktualizací v obchodě se nepodařilo otevřít."
 
 msgid "The store could not be opened for this update."
 msgstr "Obchod se pro tuto aktualizaci nepodařilo otevřít."
+
+msgid "Load file…"
+msgstr "Načíst soubor…"
+
+msgid "Export"
+msgstr "Export"
+
+msgid "Import"
+msgstr "Import"

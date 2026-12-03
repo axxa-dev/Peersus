@@ -4339,14 +4339,8 @@ msgstr "Setări Peersus"
 msgid "Save as…"
 msgstr "Salvează ca…"
 
-msgid "Select a file…"
-msgstr "Alege un fișier…"
 
-msgid "EXPORT"
-msgstr "EXPORT"
 
-msgid "IMPORT"
-msgstr "IMPORT"
 
 msgid "COPY SETTINGS"
 msgstr "COPIAZĂ SETĂRILE"
@@ -4644,3 +4638,12 @@ msgstr "Pagina canalului de actualizare din magazin nu a putut fi deschisă."
 
 msgid "The store could not be opened for this update."
 msgstr "Magazinul nu a putut fi deschis pentru această actualizare."
+
+msgid "Load file…"
+msgstr "Încarcă fișier…"
+
+msgid "Export"
+msgstr "Export"
+
+msgid "Import"
+msgstr "Import"

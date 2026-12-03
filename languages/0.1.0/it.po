@@ -4334,14 +4334,8 @@ msgstr "Impostazioni di Peersus"
 msgid "Save as…"
 msgstr "Salva come…"
 
-msgid "Select a file…"
-msgstr "Scegli un file…"
 
-msgid "EXPORT"
-msgstr "ESPORTA"
 
-msgid "IMPORT"
-msgstr "IMPORTA"
 
 msgid "COPY SETTINGS"
 msgstr "COPIA LE IMPOSTAZIONI"
@@ -4639,3 +4633,12 @@ msgstr "Impossibile aprire la pagina del canale di aggiornamento dello store."
 
 msgid "The store could not be opened for this update."
 msgstr "Impossibile aprire lo store per questo aggiornamento."
+
+msgid "Load file…"
+msgstr "Carica file…"
+
+msgid "Export"
+msgstr "Esporta"
+
+msgid "Import"
+msgstr "Importa"

@@ -4328,14 +4328,8 @@ msgstr "Peersus 设置"
 msgid "Save as…"
 msgstr "另存为…"
 
-msgid "Select a file…"
-msgstr "选择文件…"
 
-msgid "EXPORT"
-msgstr "导出"
 
-msgid "IMPORT"
-msgstr "导入"
 
 msgid "COPY SETTINGS"
 msgstr "复制设置"
@@ -4633,3 +4627,12 @@ msgstr "无法打开商店的更新渠道页面。"
 
 msgid "The store could not be opened for this update."
 msgstr "无法为此更新打开商店。"
+
+msgid "Load file…"
+msgstr "加载文件…"
+
+msgid "Export"
+msgstr "导出"
+
+msgid "Import"
+msgstr "导入"

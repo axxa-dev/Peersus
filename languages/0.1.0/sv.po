@@ -4334,14 +4334,8 @@ msgstr "Peersus-inställningar"
 msgid "Save as…"
 msgstr "Spara som…"
 
-msgid "Select a file…"
-msgstr "Välj en fil…"
 
-msgid "EXPORT"
-msgstr "EXPORTERA"
 
-msgid "IMPORT"
-msgstr "IMPORTERA"
 
 msgid "COPY SETTINGS"
 msgstr "KOPIERA INSTÄLLNINGAR"
@@ -4639,3 +4633,12 @@ msgstr "Butikens sida för uppdateringskanal kunde inte öppnas."
 
 msgid "The store could not be opened for this update."
 msgstr "Butiken kunde inte öppnas för den här uppdateringen."
+
+msgid "Load file…"
+msgstr "Läs in fil…"
+
+msgid "Export"
+msgstr "Exportera"
+
+msgid "Import"
+msgstr "Importera"

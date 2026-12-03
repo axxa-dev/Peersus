@@ -4334,14 +4334,8 @@ msgstr "Peersus-instellingen"
 msgid "Save as…"
 msgstr "Opslaan als…"
 
-msgid "Select a file…"
-msgstr "Kies een bestand…"
 
-msgid "EXPORT"
-msgstr "EXPORTEREN"
 
-msgid "IMPORT"
-msgstr "IMPORTEREN"
 
 msgid "COPY SETTINGS"
 msgstr "INSTELLINGEN KOPIËREN"
@@ -4639,3 +4633,12 @@ msgstr "De pagina voor het updatekanaal in de store kon niet worden geopend."
 
 msgid "The store could not be opened for this update."
 msgstr "De store kon voor deze update niet worden geopend."
+
+msgid "Load file…"
+msgstr "Bestand laden…"
+
+msgid "Export"
+msgstr "Exporteren"
+
+msgid "Import"
+msgstr "Importeren"

@@ -4334,14 +4334,8 @@ msgstr "Réglages Peersus"
 msgid "Save as…"
 msgstr "Enregistrer sous…"
 
-msgid "Select a file…"
-msgstr "Choisir un fichier…"
 
-msgid "EXPORT"
-msgstr "EXPORTER"
 
-msgid "IMPORT"
-msgstr "IMPORTER"
 
 msgid "COPY SETTINGS"
 msgstr "COPIER LES RÉGLAGES"
@@ -4639,3 +4633,12 @@ msgstr "La page du canal de mise à jour de la boutique n’a pas pu être ouver
 
 msgid "The store could not be opened for this update."
 msgstr "La boutique n’a pas pu être ouverte pour cette mise à jour."
+
+msgid "Load file…"
+msgstr "Charger un fichier…"
+
+msgid "Export"
+msgstr "Exporter"
+
+msgid "Import"
+msgstr "Importer"
