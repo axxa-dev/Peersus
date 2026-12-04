@@ -471,6 +471,40 @@ fn touches_sizes_wheels_ticks_and_choices_change_the_page() {
 }
 
 #[test]
+fn the_selector_is_offered_only_where_the_application_says_so_and_follows_each_option_pressed() {
+    let mut state = State::new();
+    let page = state.page().to_string();
+    assert!(!page.contains(r#""k":"segments""#) && page.contains("not offered"));
+    let opened = state.calls_for(&call(json!({"t":"open"})));
+    assert_eq!(opened.len(), 1, "opening the page asks for its settings");
+    answer_all(
+        &mut state,
+        &opened,
+        &json!({"status":"ok","value":{"settings":{},"page_features":["choice","segments"]}}),
+    );
+    let page = state.page().to_string();
+    assert!(
+        page.contains(r#""k":"segments""#) && page.contains(r#""chosen":"north""#),
+        "{page}"
+    );
+    assert!(page.contains("Go North"));
+    let page = state
+        .answer(&json!({"t":"select","id":"way","option":"south"}))
+        .to_string();
+    assert!(
+        page.contains(r#""chosen":"south""#)
+            && page.contains("Go South")
+            && page.contains("Changed 1 times")
+    );
+    // An option it never offered changes nothing.
+    let page = state
+        .answer(&json!({"t":"select","id":"way","option":"west"}))
+        .to_string();
+    assert!(page.contains(r#""chosen":"south""#) && page.contains("Changed 1 times"));
+    assert!(page.contains(r#""options":[{"id":"north","label":"North"},{"id":"east","label":"East"},{"id":"south","label":"South"}]"#));
+}
+
+#[test]
 fn a_press_or_a_bound_key_asks_for_a_notification_and_the_page_says_what_was_answered() {
     let mut state = State::new();
     let inside = state.calls_for(&json!({"type":"call","ticket":5,"method":"notify","args":null}));

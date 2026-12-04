@@ -89,6 +89,11 @@ pub(crate) struct State {
     next: u64,
     /// Whether the page was last placed among the application's pages; `None` until that is known to have been said.
     placed: Option<bool>,
+    /// The page features the application offers this extension (`page_features` of its settings).
+    features: Vec<String>,
+    /// The option chosen in the page's selector, by id, and how many times it changed.
+    way: String,
+    ways: u32,
 }
 
 impl State {
@@ -99,6 +104,7 @@ impl State {
             pointer: "No touch yet".into(),
             size: "Not measured yet".into(),
             wheel: "No wheel yet".into(),
+            way: page::WAYS[0].0.into(),
             ..Self::default()
         }
     }
@@ -220,6 +226,14 @@ impl State {
                         .map(|device| probes::cut(device, 64)),
                 );
             }
+            Some("select") if id == "way" => {
+                let option = event["option"].as_str().unwrap_or_default();
+                // Only an option this page offers is taken: anything else leaves the selector as it was.
+                if let Some((known, _)) = page::WAYS.iter().find(|(way, _)| *way == option) {
+                    self.way = (*known).into();
+                    self.ways = self.ways.saturating_add(1);
+                }
+            }
             _ => {}
         }
         self.page()
@@ -331,6 +345,13 @@ impl State {
             Asked::Config => {
                 if let Some(on) = result["value"]["settings"][SHOW_TROUBLE].as_bool() {
                     self.show_trouble = on;
+                }
+                if let Some(features) = result["value"]["page_features"].as_array() {
+                    self.features = features
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(|feature| probes::cut(feature, 32))
+                        .collect();
                 }
                 if result["status"] == "ok" {
                     let _ = self.readiness.update(&result["value"]);

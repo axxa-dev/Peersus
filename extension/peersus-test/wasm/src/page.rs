@@ -25,6 +25,9 @@ const ICONS: &[&str] = &[
 const COLOURS: &[&str] = &[
     "surface", "raised", "text", "muted", "border", "scrim", "accent", "success", "danger",
 ];
+/// The options of the page's selector (`segments`), by id, with their words: its own, nothing of the application's.
+pub(crate) const WAYS: &[(&str, &str)] =
+    &[("north", "North"), ("east", "East"), ("south", "South")];
 
 fn px(n: u16) -> Value {
     json!({"unit":"px","value":n})
@@ -199,6 +202,8 @@ impl State {
                     "body",
                 ),
                 json!({"k":"divider"}),
+                self.selector(),
+                json!({"k":"divider"}),
                 text(
                     "Colour samples: each box names the theme colour it uses.",
                     "muted",
@@ -220,6 +225,41 @@ impl State {
                     icons,
                 ),
                 bx(None, json!({"gap":8}), interactive_controls),
+            ],
+        )
+    }
+
+    /// The application's selector, offered with this page's own options: the chosen one's accent flows to the next when it
+    /// is pressed, and the buttons under it are those of the option chosen. Only where the application offers `segments`.
+    fn selector(&self) -> Value {
+        if !self.features.iter().any(|feature| feature == "segments") {
+            return text("Selector: not offered by this application.", "muted");
+        }
+        let options: Vec<Value> = WAYS
+            .iter()
+            .map(|(id, label)| json!({"id":id,"label":label}))
+            .collect();
+        let label = WAYS
+            .iter()
+            .find(|(id, _)| *id == self.way)
+            .map_or("?", |(_, label)| label);
+        bx(
+            None,
+            json!({"gap":8}),
+            vec![
+                text(
+                    "Selector: the chosen option is wrapped in the accent, which flows to the one pressed.",
+                    "muted",
+                ),
+                json!({"k":"segments","id":"way","options":options,"chosen":self.way}),
+                bx(
+                    None,
+                    json!({"horizontal":true,"gap":8,"wrap":true}),
+                    vec![
+                        button_node(&format!("go-{}", self.way), &format!("Go {label}")),
+                        text(format!("Changed {} times", self.ways), "body"),
+                    ],
+                ),
             ],
         )
     }
