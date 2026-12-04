@@ -30,7 +30,9 @@ jobs:
     concurrency:
       group: triage-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha || 'all' }}
       cancel-in-progress: false
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    # A GitHub-hosted runner: this five-minute label job also runs for PRs into `extensions`, from that branch's copy of
+    # this file, where the third-party runner never started it (startup_failure from 2026-12-02 on).
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       # Trusted default-branch code ONLY. Never checkout the PR head or execute
@@ -44,4 +46,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          # `synchronize`: new commits, which take back `run:ci` (scripts/triage-pull-request.py).
+          EVENT_ACTION: ${{ github.event.action }}
         run: python3 scripts/triage-pull-request.py

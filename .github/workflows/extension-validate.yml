@@ -1,6 +1,7 @@
 name: Extension source submission
 # Build untrusted source without secrets. Validate its output on a DIFFERENT runner.
-# Started when a maintainer adds the `run:ci` label to the PR (remove and add it again to rerun after a push).
+# Started when a maintainer adds the `run:ci` label to the PR. New commits take the label back (triage.yml), so a check
+# runs only on code a maintainer looked at, and merging needs it to pass on the current head (branch ruleset).
 # Still a pull_request run bound to the PR head, as admission requires; contributors cannot add labels.
 on:
   pull_request:
