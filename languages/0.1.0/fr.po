@@ -3032,6 +3032,9 @@ msgstr "ENTRANT"
 msgid "NOT RUNNING"
 msgstr "ARRÊTÉ"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Aucun dossier n’a été choisi, le fichier est donc enregistré dans Download/Peersus."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Aucun dossier n’a été choisi, le fichier n’a donc pas été accepté."
 

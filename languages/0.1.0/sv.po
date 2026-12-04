@@ -3032,6 +3032,9 @@ msgstr "INKOMMANDE"
 msgid "NOT RUNNING"
 msgstr "KÖRS INTE"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Ingen mapp valdes, så filen sparas i Download/Peersus."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Ingen mapp valdes, så filen togs inte emot."
 

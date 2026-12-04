@@ -3032,6 +3032,9 @@ msgstr "IN ARRIVO"
 msgid "NOT RUNNING"
 msgstr "NON IN ESECUZIONE"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Non è stata scelta nessuna cartella, quindi il file viene salvato in Download/Peersus."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Non è stata scelta nessuna cartella, quindi il file non è stato accettato."
 

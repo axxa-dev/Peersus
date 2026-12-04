@@ -3038,6 +3038,9 @@ msgstr "PŘÍCHOZÍ"
 msgid "NOT RUNNING"
 msgstr "NESPUŠTĚNO"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Nebyla vybrána žádná složka, takže je soubor uložen v Download/Peersus."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Nebyla vybrána žádná složka, takže soubor nebyl přijat."
 

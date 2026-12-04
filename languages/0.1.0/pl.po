@@ -3038,6 +3038,9 @@ msgstr "PRZYCHODZĄCE"
 msgid "NOT RUNNING"
 msgstr "NIEURUCHOMIONE"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Nie wybrano folderu, więc plik zostaje zapisany w Download/Peersus."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Nie wybrano folderu, więc plik nie został przyjęty."
 

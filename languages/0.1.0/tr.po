@@ -3026,6 +3026,9 @@ msgstr "GELEN"
 msgid "NOT RUNNING"
 msgstr "ÇALIŞMIYOR"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Klasör seçilmediği için dosya Download/Peersus klasörüne kaydedildi."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Klasör seçilmediği için dosya kabul edilmedi."
 

@@ -3037,6 +3037,9 @@ msgstr "PRIMITE"
 msgid "NOT RUNNING"
 msgstr "NU RULEAZĂ"
 
+msgid "No folder was chosen, so the file is saved in Download/Peersus."
+msgstr "Nu ai ales niciun folder, așa că fișierul este salvat în Download/Peersus."
+
 msgid "No folder was chosen, so the file was not accepted."
 msgstr "Nu ai ales niciun folder, așa că fișierul nu a fost acceptat."
 
