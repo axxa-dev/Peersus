@@ -1,90 +1,90 @@
 {
   "languages": [
     {
-      "bytes": 168607,
+      "bytes": 168859,
       "language": "cs",
       "machine": true,
       "name": "Čeština",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 175317,
+      "bytes": 175577,
       "language": "de",
       "machine": true,
       "name": "Deutsch",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 172096,
+      "bytes": 172363,
       "language": "es",
       "machine": true,
       "name": "Español",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 178188,
+      "bytes": 178456,
       "language": "fr",
       "machine": true,
       "name": "Français",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 173570,
+      "bytes": 173828,
       "language": "it",
       "machine": true,
       "name": "Italiano",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 170986,
+      "bytes": 171237,
       "language": "nl",
       "machine": true,
       "name": "Nederlands",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 171562,
+      "bytes": 171811,
       "language": "pl",
       "machine": true,
       "name": "Polski",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 173136,
+      "bytes": 173385,
       "language": "pt",
       "machine": true,
       "name": "Português",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 174037,
+      "bytes": 174297,
       "language": "ro",
       "machine": false,
       "name": "Română",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 167626,
+      "bytes": 167885,
       "language": "sv",
       "machine": true,
       "name": "Svenska",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 166565,
+      "bytes": 166828,
       "language": "tr",
       "machine": true,
       "name": "Türkçe",
-      "translated": 1539
+      "translated": 1540
     },
     {
-      "bytes": 153489,
+      "bytes": 153717,
       "language": "zh",
       "machine": true,
       "name": "中文",
-      "translated": 1539
+      "translated": 1540
     }
   ],
-  "messages": 1539,
+  "messages": 1540,
   "release": "0.1.0"
 }

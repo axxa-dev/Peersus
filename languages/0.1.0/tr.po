@@ -4636,3 +4636,6 @@ msgstr "Dışa aktar"
 
 msgid "Import"
 msgstr "İçe aktar"
+
+msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
+msgstr "Bu derleme bir Flatpak korumalı alanında çalışır ve yalnızca WebAssembly uzantıları yükler; bu paket yerel bir programdır"

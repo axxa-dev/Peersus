@@ -4642,3 +4642,6 @@ msgstr "Exportera"
 
 msgid "Import"
 msgstr "Importera"
+
+msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
+msgstr "Det här bygget körs i en Flatpak-sandlåda och installerar bara WebAssembly-tillägg; det här paketet är ett inbyggt program"
