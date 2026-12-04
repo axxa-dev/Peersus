@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <!-- Remote control of this phone uses an accessibility service, which Google Play admits only for apps that help people
+         with disabilities; the Play build has none, and says so where the feature would be used. -->
+    <service android:name=".RemoteInput" tools:node="remove" />
+  </application>
+</manifest>
