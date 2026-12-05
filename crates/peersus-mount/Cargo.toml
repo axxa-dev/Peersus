@@ -1,0 +1,16 @@
+[package]
+name = "peersus-mount"
+description = "App-packaged Linux filesystem provider adapter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fuser.workspace = true
+peersus-api.workspace = true
+rustix.workspace = true
+
+[lints]
+workspace = true

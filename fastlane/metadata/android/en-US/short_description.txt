@@ -1,0 +1,1 @@
+Send files between your own devices. Paired by a number, received only on yes.
