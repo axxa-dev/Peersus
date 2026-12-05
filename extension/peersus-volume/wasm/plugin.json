@@ -1,0 +1,62 @@
+{
+  "manifest_version": 1,
+  "package": {
+    "name": "Volume",
+    "version": "0.1.0",
+    "author": "Peersus contributors",
+    "link": "https://github.com/DarkPhilosophy/Peersus",
+    "description": "Share approved Linux folders with paired devices and mount offered folders read-only or read-write.",
+    "changelog": "Writable Linux volumes, faster listings and a Remember switch for each share and mount."
+  },
+  "platforms": ["linux", "android", "macos", "windows"],
+  "program": "peersus_volume_wasm.wasm",
+  "execution": {"kind": "wasm", "abi": 1},
+  "capabilities": {
+    "serve": "Allow the paired device to connect to this extension; folder access requires a separate approval."
+  },
+  "exports": [
+    {
+      "service": "volume.filesystem",
+      "version": 1,
+      "description": "List and use volumes approved for the device opening the lane.",
+      "consumers": ["host"],
+      "methods": {"receive-duplex": {"capability": "serve", "description": "Accept a scoped volume session from a paired device."}},
+      "events": {}
+    },
+    {
+      "service": "volume.controls",
+      "version": 1,
+      "description": "The Volume page and user-requested actions.",
+      "consumers": ["host"],
+      "methods": {
+        "status": {"description": "Show the mount status and current connection path."},
+        "page": {"description": "Respond to controls on the Volume page."}
+      },
+      "events": {}
+    }
+  ],
+  "imports": [
+    {"provider": "host", "service": "peersus.peers", "version": 1, "methods": ["list", "open-duplex", "close-duplex"], "events": []},
+    {"provider": "host", "service": "peersus.directories", "version": 1, "methods": ["available", "choose", "list", "set-level", "offered", "bind", "revoke", "stop-now", "forget", "reveal", "remember"], "events": []},
+    {"provider": "host", "service": "peersus.mounts", "version": 1, "methods": ["available", "start", "resume", "saved", "forget", "state", "unmount", "reveal", "remember"], "events": []},
+    {"provider": "host", "service": "peersus.clock", "version": 1, "methods": ["now"], "events": []},
+    {"provider": "host", "service": "peersus.notify", "version": 1, "methods": ["show"], "events": []},
+    {"provider": "host", "service": "peersus.config", "version": 1, "methods": ["get"], "events": ["changed"]},
+    {"provider": "host", "service": "peersus.pages", "version": 1, "methods": ["set"], "events": []}
+  ],
+  "contributions": {
+    "actions": [
+      {"id": "show-status", "label": "Shared folders", "timeout_ms": 10000, "target": {"service": "volume.controls", "method": "status"}}
+    ],
+    "pages": [{"id": "status", "label": "Volume", "icon": "volume", "placement": "settings", "surface": "elements", "source": {"service": "volume.controls", "method": "page"}}],
+    "settings": [
+      {"id": "show-volume", "label": "Add Volume to navigation", "help": "Show Volume as a separate page. You can always open it from this extension's settings.", "scope": "global", "kind": {"type": "toggle", "default": false}}
+    ]
+  },
+  "agreements": {
+    "pages": [
+      {"kind": "licence", "title": "Apache License 2.0", "explains": "You may use, copy, change and share Volume under Apache-2.0. Keep the licence and notices when redistributing it.", "changes": "Installing the extension grants no access to folders or paired devices.", "spdx": "Apache-2.0", "links": [{"label": "Apache License 2.0 text", "url": "https://www.apache.org/licenses/LICENSE-2.0"}]},
+      {"kind": "notice", "title": "Sharing folders with paired devices", "explains": "Volume shares only Linux folders you approve, with paired devices you allow. Read access lets those devices keep copies. Write access lets them change or delete files. Choose folders without private keys or other confidential files.", "changes": "A device mounts in an empty folder its person chooses. Programs can run, but device files and set-ID bits are refused. Remember is optional: approved folders and mount locations are revalidated before automatic restoration. You can stop sharing, unmount or forget a saved decision on the page."}
+    ]
+  }
+}

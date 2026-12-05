@@ -1,0 +1,24 @@
+[package]
+name = "peersus-volume-wasm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[features]
+native = []
+
+[dependencies]
+peersus-api = { path = "../../../crates/peersus-api" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
