@@ -420,3 +420,107 @@ fn remembered_unmount_does_not_block_another_saved_volume() {
     assert!(!resume_queued(&guest, &saved));
     assert!(resume_queued(&guest, &other.id));
 }
+
+#[test]
+fn a_failed_probe_stops_the_page_saying_it_is_still_checking() {
+    let mut guest = Guest::new(Broker::default());
+    let refused = || Outcome::error("unsupported", "This filesystem facility is unavailable");
+    guest
+        .result(Task::Probe(Capability::Directory), refused())
+        .unwrap();
+    guest
+        .result(Task::Probe(Capability::Mount), refused())
+        .unwrap();
+    assert_eq!(
+        guest.notice,
+        "Publishing and mounting are unavailable on this device."
+    );
+    // One capability that answered is kept when the other probe fails.
+    guest
+        .result(
+            Task::Probe(Capability::Mount),
+            Outcome::ok(json!({"supported":true})),
+        )
+        .unwrap();
+    guest
+        .result(Task::Probe(Capability::Directory), refused())
+        .unwrap();
+    assert!(guest.mount_supported && !guest.directory_supported);
+    assert_ne!(guest.notice, "Checking filesystem support…");
+}
+
+#[test]
+fn a_mount_the_person_asked_for_says_why_no_dialog_follows_and_discovery_stays_quiet() {
+    let (mut guest, offered) = fixture(fs::MountState::Disconnected);
+    let offline = || Outcome::error("refused", "This device is offline.");
+    guest.notice = "Choose an empty local folder in the app dialog.".into();
+    guest
+        .result(
+            Task::Connect {
+                peer: PEER.into(),
+                want: None,
+            },
+            offline(),
+        )
+        .unwrap();
+    assert_eq!(
+        guest.notice,
+        "Choose an empty local folder in the app dialog."
+    );
+    guest
+        .result(
+            Task::Connect {
+                peer: PEER.into(),
+                want: Some(Want {
+                    volume: offered.id,
+                    mount: MountChoice::Choose { remember: false },
+                }),
+            },
+            offline(),
+        )
+        .unwrap();
+    assert_eq!(guest.notice, "This device is offline.");
+}
+
+#[test]
+fn a_mount_press_that_no_longer_matches_an_offer_says_so() {
+    let (mut guest, offered) = fixture(fs::MountState::Disconnected);
+    let button = format!("mount-0-{}", offered.id.as_str());
+    // The list changed under the button: the device at that place is offline, or offers something else.
+    guest.devices[0].2 = false;
+    assert_eq!(guest.press(&button), Err(NOT_OFFERED));
+    guest.devices[0].2 = true;
+    guest.catalogs.clear();
+    assert_eq!(guest.press(&button), Err(NOT_OFFERED));
+    assert_eq!(guest.press("mount-7-nothing"), Err(NOT_OFFERED));
+    assert!(guest.io.sent.is_empty(), "a stale press reached the host");
+    guest.catalogs.insert(PEER.into(), vec![offered]);
+    guest.press(&button).unwrap();
+    assert_eq!(guest.io.sent.len(), 1);
+}
+
+#[test]
+fn a_remembered_mount_that_keeps_failing_slowly_does_not_starve_another_of_the_same_device() {
+    let (mut guest, saved, _) = pending_remembered_unmount();
+    guest.calls.clear();
+    guest.mounts.clear();
+    let mut other = guest.saved[&saved].clone();
+    other.id = ScopeId::try_from("c".repeat(64)).unwrap();
+    other.volume = VolumeId::try_from("d".repeat(64)).unwrap();
+    guest.saved.insert(other.id.clone(), other.clone());
+    let mut order = Vec::new();
+    for _ in 0..4 {
+        guest.devices_result(online_publisher());
+        let tried = [&saved, &other.id]
+            .into_iter()
+            .find(|id| resume_queued(&guest, id))
+            .expect("no remembered mount was tried")
+            .clone();
+        order.push(tried);
+        // The attempt fails only after the cooldown has passed, so the same mount is eligible again.
+        guest.calls.clear();
+        guest.ticks += 3;
+    }
+    assert_ne!(order[0], order[1]);
+    assert_eq!((&order[0], &order[1]), (&order[2], &order[3]));
+}

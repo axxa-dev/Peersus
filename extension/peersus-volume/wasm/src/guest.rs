@@ -19,6 +19,7 @@ const ATTACHED: &[u8] = &[fs::ATTACHED];
 const MAX_CALLS: usize = 32;
 const CONSENT_WAIT: u32 = 120_000;
 const NAVIGATION: &str = "show-volume";
+const NOT_OFFERED: &str = "The publishing device no longer offers that volume.";
 
 pub(crate) trait Port: Data {
     fn say(&mut self, message: Operation) -> FResult<()>;
@@ -669,9 +670,21 @@ impl<P: Port> Guest<P> {
                 }
                 self.notice = why;
             }
-            Task::Connect { peer, .. } => {
+            Task::Connect { peer, want } => {
+                // Background discovery stays quiet; a mount the person asked for says why no dialog follows.
+                if matches!(
+                    want,
+                    Some(Want {
+                        mount: MountChoice::Choose { .. },
+                        ..
+                    })
+                ) {
+                    self.notice = why;
+                }
                 self.silent.insert(peer);
             }
+            // A probe that fails leaves its capability off; the page stops saying that it is still checking.
+            Task::Probe(_) => self.support_notice(),
             Task::Inspect { mount } => {
                 if let Some(info) = self.mounts.get_mut(&mount)
                     && matches!(&outcome, Outcome::Error { code, .. } if code == "refused")
@@ -879,7 +892,7 @@ impl<P: Port> Guest<P> {
                 };
                 let Some(offered) = volumes.into_iter().find(|offer| offer.id == want.volume)
                 else {
-                    self.notice = "The publishing device no longer offers that volume.".into();
+                    self.notice = NOT_OFFERED.into();
                     return Err("No matching offer");
                 };
                 if self.is_attached(&session.peer, &offered.id) {
@@ -1144,7 +1157,7 @@ impl<P: Port> Guest<P> {
             let remembered = self
                 .saved
                 .values()
-                .find(|mount| {
+                .filter(|mount| {
                     mount.device.as_ref() == Some(&peer)
                         && !self.paused.contains(&mount.id)
                         && !self.blocked.contains_key(&mount.id)
@@ -1158,6 +1171,13 @@ impl<P: Port> Guest<P> {
                             .get(&mount.id)
                             .is_none_or(|last| self.ticks.wrapping_sub(*last) >= 3)
                         && !self.is_attached(&peer, &mount.volume)
+                })
+                // The one tried longest ago, and first one never tried: a mount that keeps failing slowly cannot
+                // keep the others of the same device from being restored.
+                .max_by_key(|mount| {
+                    self.retried
+                        .get(&mount.id)
+                        .map_or((true, 0), |last| (false, self.ticks.wrapping_sub(*last)))
                 })
                 .cloned();
             if let Some(saved) = remembered {
@@ -1356,17 +1376,21 @@ impl<P: Port> Guest<P> {
                 Task::ChangeShare,
                 5_000,
             )?;
-        } else if let Some((device, volume)) = id
-            .strip_prefix("mount-")
-            .and_then(|value| value.split_once('-'))
-            && let Ok(device) = device.parse::<usize>()
-            && let Some((alias, _, true)) = self.devices.get(device).cloned()
-            && let Ok(volume) = VolumeId::try_from(volume.to_owned())
-            && self
-                .catalogs
-                .get(&alias)
-                .is_some_and(|volumes| volumes.iter().any(|offer| offer.id == volume))
-        {
+        } else if let Some(chosen) = id.strip_prefix("mount-") {
+            // The button names a place in the device list, which can change before the press arrives.
+            let offer = chosen.split_once('-').and_then(|(device, volume)| {
+                let (alias, _, online) = self.devices.get(device.parse::<usize>().ok()?)?;
+                let volume = VolumeId::try_from(volume.to_owned()).ok()?;
+                (*online
+                    && self
+                        .catalogs
+                        .get(alias)
+                        .is_some_and(|volumes| volumes.iter().any(|offer| offer.id == volume)))
+                .then(|| (alias.clone(), volume))
+            });
+            let Some((alias, volume)) = offer else {
+                return Err(NOT_OFFERED);
+            };
             self.browse(
                 alias,
                 Some(Want {

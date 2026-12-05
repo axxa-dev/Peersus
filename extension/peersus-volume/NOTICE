@@ -3,6 +3,8 @@ Copyright Peersus contributors
 
 Licensed under the Apache License, Version 2.0. See LICENSE.
 
-This extension publishes a selected directory read-only to one approved
-paired device per publication. It does not publish on installation, and
-mounting and directory publishing are supported only on Linux.
+This extension shares the folders you select with the paired devices you
+allow. Each shared folder is off until you choose its access: read, or read
+and write. Read access lets those devices keep copies; write access lets them
+change or delete files. Nothing is shared on installation, and sharing and
+mounting are supported only on Linux.
