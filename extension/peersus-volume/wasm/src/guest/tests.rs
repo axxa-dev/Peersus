@@ -29,8 +29,40 @@ impl Data for Broker {
     }
 }
 
+/// Whether the manifest imports this exact call, as the real broker checks before it delivers one.
+fn imported(provider: &str, service: &str, version: u32, method: &str) -> bool {
+    let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
+    manifest["imports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|import| {
+            import["provider"] == provider
+                && import["service"] == service
+                && import["version"] == version
+                && import["methods"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name == method)
+        })
+}
+
 impl Port for Broker {
     fn say(&mut self, operation: Operation) -> FResult<()> {
+        if let Operation::Call {
+            provider,
+            service,
+            version,
+            method,
+            ..
+        } = &operation
+        {
+            assert!(
+                imported(provider, service, *version, method),
+                "{service} {method} is called but not imported by plugin.json"
+            );
+        }
         self.sent.push(operation);
         Ok(())
     }
@@ -111,7 +143,7 @@ fn stage_retry(guest: &mut Guest<Broker>, offered: &Offered) {
             },
             want: Some(Want {
                 volume: offered.id.clone(),
-                mount: MountChoice::Choose { remember: false },
+                mount: MountChoice::Choose,
             }),
             pending: VecDeque::new(),
         },
@@ -335,6 +367,7 @@ fn pending_remembered_unmount() -> (Guest<Broker>, ScopeId, u64) {
             volume: offer.id,
             device: Some(PEER.into()),
             label: offer.label,
+            location: Some("/home/person/Mounts/arcane".into()),
             requested_access: offer.access,
         },
     );
@@ -473,7 +506,7 @@ fn a_mount_the_person_asked_for_says_why_no_dialog_follows_and_discovery_stays_q
                 peer: PEER.into(),
                 want: Some(Want {
                     volume: offered.id,
-                    mount: MountChoice::Choose { remember: false },
+                    mount: MountChoice::Choose,
                 }),
             },
             offline(),
@@ -523,4 +556,181 @@ fn a_remembered_mount_that_keeps_failing_slowly_does_not_starve_another_of_the_s
     }
     assert_ne!(order[0], order[1]);
     assert_eq!((&order[0], &order[1]), (&order[2], &order[3]));
+}
+
+fn calls(guest: &Guest<Broker>, service: &str, method: &str) -> Vec<Value> {
+    guest
+        .io
+        .sent
+        .iter()
+        .filter_map(|operation| match operation {
+            Operation::Call {
+                service: s,
+                method: m,
+                args,
+                ..
+            } if s == service && m == method => Some(args.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn page_tick(guest: &mut Guest<Broker>) {
+    guest.page_event(&json!({"t":"tick","id":"mount-state"}));
+}
+
+#[test]
+fn a_probe_that_timed_out_is_asked_again_and_its_success_restores_mounting_and_remembered_mounts() {
+    let mut guest = Guest::new(Broker::default());
+    guest.probe(Capability::Mount).unwrap();
+    let first = guest.calls.keys().copied().max().unwrap();
+    // The answer never came in time: the hub reports the call as a failure.
+    let late = guest.calls.remove(&first).unwrap();
+    guest
+        .result(late, Outcome::error("timeout", "No answer in time"))
+        .unwrap();
+    assert!(!guest.mount_supported);
+    let asked = |guest: &Guest<Broker>| calls(guest, fs::MOUNTS, "available").len();
+    assert_eq!(asked(&guest), 1);
+    // The visible page asks again every REPROBE_TICKS ticks, never twice while a probe is waiting.
+    for _ in 0..REPROBE_TICKS * 2 {
+        page_tick(&mut guest);
+    }
+    assert_eq!(
+        asked(&guest),
+        2,
+        "one new probe while the first retry still waits"
+    );
+    let retry = guest
+        .calls
+        .iter()
+        .find_map(|(&id, task)| matches!(task, Task::Probe(Capability::Mount)).then_some(id))
+        .unwrap();
+    let task = guest.calls.remove(&retry).unwrap();
+    guest
+        .result(task, Outcome::ok(json!({"supported":true})))
+        .unwrap();
+    assert!(guest.mount_supported);
+    assert_eq!(
+        calls(&guest, fs::MOUNTS, "saved").len(),
+        1,
+        "remembered mounts are listed once mounting works"
+    );
+}
+
+#[test]
+fn without_the_page_a_failed_probe_is_retried_for_a_bounded_time() {
+    let mut guest = Guest::new(Broker::default());
+    guest.directory_supported = true;
+    for _ in 0..MAX_BACKGROUND_PROBES + 10 {
+        guest.background();
+        // Each retry fails at once, as on a device without FUSE.
+        let pending: Vec<_> = guest
+            .calls
+            .iter()
+            .filter(|(_, task)| matches!(task, Task::Probe(_)))
+            .map(|(&id, _)| id)
+            .collect();
+        for id in pending {
+            let task = guest.calls.remove(&id).unwrap();
+            guest
+                .result(task, Outcome::ok(json!({"supported":false})))
+                .unwrap();
+        }
+    }
+    assert_eq!(
+        calls(&guest, fs::MOUNTS, "available").len(),
+        MAX_BACKGROUND_PROBES as usize
+    );
+    assert!(!guest.mount_supported);
+}
+
+#[test]
+fn each_mount_has_its_own_remember_switch_and_its_answer_sets_only_that_mount() {
+    let (mut guest, saved, _) = pending_remembered_unmount();
+    guest.page_event(&json!({"t":"toggle","id":format!("remember-mount-{OLD}"),"on":false}));
+    assert_eq!(
+        calls(&guest, fs::MOUNTS, fs::REMEMBER),
+        vec![json!({"mount":OLD,"remember":false})]
+    );
+    guest
+        .result(
+            Task::RememberMount { mount: OLD },
+            Outcome::ok(json!({"saved":null})),
+        )
+        .unwrap();
+    assert!(guest.mounts[&OLD].saved.is_none());
+    guest
+        .result(
+            Task::RememberMount { mount: OLD },
+            Outcome::ok(json!({"saved":saved})),
+        )
+        .unwrap();
+    assert_eq!(guest.mounts[&OLD].saved.as_ref(), Some(&saved));
+    // A refused question changes nothing, and a stale id asks nothing.
+    guest
+        .result(
+            Task::RememberMount { mount: OLD },
+            Outcome::error("share-access-unchanged", "Folder access was not changed"),
+        )
+        .unwrap();
+    assert_eq!(guest.mounts[&OLD].saved.as_ref(), Some(&saved));
+    guest.page_event(&json!({"t":"toggle","id":"remember-mount-999","on":true}));
+    assert_eq!(calls(&guest, fs::MOUNTS, fs::REMEMBER).len(), 1);
+    // There is no global choice any more: nothing is read from the extension settings for it.
+    assert!(!guest.view().to_string().contains("extension settings"));
+}
+
+#[test]
+fn open_shows_the_folder_of_a_live_mount_or_a_remembered_one_by_its_id_only() {
+    let (mut guest, saved, _) = pending_remembered_unmount();
+    // Rows name the folder on this device, so two shares called alike are told apart.
+    let live_view = guest.view();
+    assert!(has_button(&live_view, &format!("open-mount-{OLD}")));
+    assert!(live_view.to_string().contains(LOCATION));
+    // A remembered mount without a row of its own opens by its saved id.
+    let live = guest.mounts.remove(&OLD).unwrap();
+    let view = guest.view();
+    guest.mounts.insert(OLD, live);
+    assert!(has_button(&view, &format!("open-saved-{}", saved.as_str())));
+    assert!(view.to_string().contains("/home/person/Mounts/arcane"));
+    guest.press(&format!("open-mount-{OLD}")).unwrap();
+    guest
+        .press(&format!("open-saved-{}", saved.as_str()))
+        .unwrap();
+    let opened = calls(&guest, fs::MOUNTS, fs::REVEAL);
+    assert_eq!(opened, vec![json!({"mount":OLD}), json!({"saved":saved})]);
+    // A stale id asks nothing.
+    guest.press("open-mount-999").unwrap();
+    assert_eq!(calls(&guest, fs::MOUNTS, fs::REVEAL).len(), 2);
+}
+
+#[test]
+fn a_remembered_mount_with_its_own_row_is_shown_once() {
+    let (mut guest, offer) = fixture(fs::MountState::MountedReadWrite);
+    let saved = ScopeId::try_from("b".repeat(64)).unwrap();
+    guest.mounts.get_mut(&OLD).unwrap().saved = Some(saved.clone());
+    guest.saved.insert(
+        saved.clone(),
+        fs::SavedMount {
+            id: saved.clone(),
+            volume: offer.id,
+            device: Some(PEER.into()),
+            label: offer.label,
+            location: Some(LOCATION.into()),
+            requested_access: offer.access,
+        },
+    );
+    let forget = format!("forget-mount-{}", saved.as_str());
+    let view = guest.view();
+    assert!(!view.to_string().contains("Remembered mounts") && !has_button(&view, &forget));
+    // Ended, it is still one row, saying what its restore waits for.
+    guest.mounts.get_mut(&OLD).unwrap().status.state = fs::MountState::Disconnected;
+    let view = guest.view().to_string();
+    assert!(!view.contains("Remembered mounts"));
+    assert!(view.contains("waiting for the publisher and its volume"));
+    // Without a row of its own it is listed under Remembered mounts, with Forget.
+    guest.mounts.remove(&OLD);
+    let view = guest.view();
+    assert!(view.to_string().contains("Remembered mounts") && has_button(&view, &forget));
 }

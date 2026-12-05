@@ -19,6 +19,11 @@ const ATTACHED: &[u8] = &[fs::ATTACHED];
 const MAX_CALLS: usize = 32;
 const CONSENT_WAIT: u32 = 120_000;
 const NAVIGATION: &str = "show-volume";
+const CONFIG: &str = "peersus.config";
+// A capability whose first probe failed is asked again this often, in page ticks of 2.5 s.
+const REPROBE_TICKS: u32 = 4;
+// Without the page open, a failed probe is retried every 10 s for five minutes.
+const MAX_BACKGROUND_PROBES: u32 = 30;
 const NOT_OFFERED: &str = "The publishing device no longer offers that volume.";
 
 pub(crate) trait Port: Data {
@@ -35,7 +40,7 @@ struct Want {
 
 #[derive(Clone)]
 enum MountChoice {
-    Choose { remember: bool },
+    Choose,
     Resume { saved: ScopeId },
 }
 
@@ -90,7 +95,7 @@ enum Phase {
     },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Capability {
     Directory,
     Mount,
@@ -107,12 +112,14 @@ enum Task {
     ChangeShare,
     Saved,
     ForgetMount { saved: ScopeId },
+    RememberMount { mount: u64 },
     Connect { peer: String, want: Option<Want> },
     Filter { lane: u64 },
     Bind { lane: u64 },
     Mount { lane: u64 },
     Inspect { mount: u64 },
     Unmount { mount: u64, saved: Option<ScopeId> },
+    Reveal,
     Notify(u64),
 }
 
@@ -137,8 +144,8 @@ pub(crate) struct Guest<P> {
     silent: BTreeSet<String>,
     directory_supported: bool,
     mount_supported: bool,
-    remember_share: bool,
-    remember_mount: bool,
+    probe_retries: u32,
+    navigation: bool,
     notice: String,
 }
 
@@ -165,28 +172,23 @@ impl<P: Port> Guest<P> {
             silent: BTreeSet::new(),
             directory_supported: false,
             mount_supported: false,
-            remember_share: false,
-            remember_mount: false,
+            probe_retries: 0,
+            navigation: false,
             notice: "Checking filesystem support…".into(),
         }
     }
 
     pub(crate) fn run(&mut self) -> FResult<()> {
-        self.call(
-            fs::DIRECTORIES,
-            "available",
-            json!({}),
-            Task::Probe(Capability::Directory),
-            5_000,
-        )?;
-        self.call(
-            fs::MOUNTS,
-            "available",
-            json!({}),
-            Task::Probe(Capability::Mount),
-            5_000,
-        )?;
-        self.call("peersus.config", "get", json!({}), Task::Config, 5_000)?;
+        // Settings can change while the extension runs; a change is a cue to read them again.
+        self.io.say(Operation::Subscribe {
+            provider: HOST.into(),
+            service: CONFIG.into(),
+            version: 1,
+            event: "changed".into(),
+        })?;
+        self.probe(Capability::Directory)?;
+        self.probe(Capability::Mount)?;
+        self.call(CONFIG, "get", json!({}), Task::Config, 5_000)?;
         loop {
             let handles: Vec<_> = self
                 .sessions
@@ -200,7 +202,13 @@ impl<P: Port> Guest<P> {
                     .flatten()
                 })
                 .collect();
-            let timeout = if self.saved.is_empty() { -1 } else { 2_500 };
+            let timeout = if !self.saved.is_empty() {
+                2_500
+            } else if self.probe_retries < MAX_BACKGROUND_PROBES && self.unsupported() {
+                10_000
+            } else {
+                -1
+            };
             match self.io.poll(&handles, timeout)? {
                 None => self.background(),
                 Some(0) => {
@@ -237,6 +245,42 @@ impl<P: Port> Guest<P> {
                     }
                 }
             }
+        }
+    }
+
+    /// Asks whether a capability is available, unless that question is already waiting for its answer.
+    fn probe(&mut self, capability: Capability) -> FResult<()> {
+        if self
+            .calls
+            .values()
+            .any(|task| matches!(task, Task::Probe(pending) if *pending == capability))
+        {
+            return Ok(());
+        }
+        let service = match capability {
+            Capability::Directory => fs::DIRECTORIES,
+            Capability::Mount => fs::MOUNTS,
+        };
+        self.call(
+            service,
+            "available",
+            json!({}),
+            Task::Probe(capability),
+            5_000,
+        )
+    }
+
+    fn unsupported(&self) -> bool {
+        !self.directory_supported || !self.mount_supported
+    }
+
+    /// A probe that failed (a slow start, a busy application) is not the last word: ask again.
+    fn reprobe(&mut self) {
+        if !self.directory_supported {
+            let _ = self.probe(Capability::Directory);
+        }
+        if !self.mount_supported {
+            let _ = self.probe(Capability::Mount);
         }
     }
 
@@ -323,6 +367,14 @@ impl<P: Port> Guest<P> {
                     self.io.say(Operation::Cancel { id })?;
                 }
             }
+            Delivery::Event {
+                provider,
+                service,
+                event,
+                ..
+            } if provider == HOST && service == CONFIG && event == "changed" => {
+                self.call(CONFIG, "get", json!({}), Task::Config, 5_000)?;
+            }
             Delivery::Event { .. } => {}
         }
         Ok(())
@@ -375,14 +427,19 @@ impl<P: Port> Guest<P> {
                 }
                 self.support_notice();
             }
-            Task::Config if value["settings"][NAVIGATION] == true => {
-                self.call(
-                    "peersus.pages",
-                    "set",
-                    json!({"pages":[{"id":NAVIGATION,"page":"status","placement":"primary"}]}),
-                    Task::Ignore,
-                    5_000,
-                )?;
+            Task::Config => {
+                let settings = &value["settings"];
+                let navigation = settings[NAVIGATION] == true;
+                if navigation && !self.navigation {
+                    self.call(
+                        "peersus.pages",
+                        "set",
+                        json!({"pages":[{"id":NAVIGATION,"page":"status","placement":"primary"}]}),
+                        Task::Ignore,
+                        5_000,
+                    )?;
+                }
+                self.navigation = navigation;
             }
             Task::Clock => {
                 if let Some(now) = value["monotonic_ms"]
@@ -444,6 +501,20 @@ impl<P: Port> Guest<P> {
                     mount.saved = None;
                 }
                 self.notice = "The mount will no longer be restored.".into();
+            }
+            Task::RememberMount { mount } => {
+                let saved = serde_json::from_value::<Option<ScopeId>>(value["saved"].clone())
+                    .map_err(|_| "Invalid remembered mount")?;
+                self.notice = if saved.is_some() {
+                    "The mount will be restored after a restart."
+                } else {
+                    "The mount will no longer be restored."
+                }
+                .into();
+                if let Some(info) = self.mounts.get_mut(&mount) {
+                    info.saved = saved;
+                }
+                self.load_saved();
             }
             Task::Connect { peer, want } => {
                 let result = (|| {
@@ -642,7 +713,7 @@ impl<P: Port> Guest<P> {
                 self.notice = "The volume was unmounted.".into();
             }
             Task::Notify(ticket) => self.reply(ticket, ok())?,
-            Task::Config | Task::Ignore => {}
+            Task::Reveal | Task::Ignore => {}
         }
         Ok(())
     }
@@ -675,7 +746,7 @@ impl<P: Port> Guest<P> {
                 if matches!(
                     want,
                     Some(Want {
-                        mount: MountChoice::Choose { .. },
+                        mount: MountChoice::Choose,
                         ..
                     })
                 ) {
@@ -703,7 +774,8 @@ impl<P: Port> Guest<P> {
             | Task::Unmount { .. }
             | Task::ForgetMount { .. }
             | Task::Shares
-            | Task::Saved => self.notice = why,
+            | Task::Saved
+            | Task::Reveal => self.notice = why,
             Task::Notify(ticket) => self.reply(ticket, outcome)?,
             _ => {}
         }
@@ -917,9 +989,9 @@ impl<P: Port> Guest<P> {
                 offered.access = offered.access.limited_to(access);
                 let want = session.want.as_ref().ok_or("Missing mount choice")?;
                 let (method, args) = match &want.mount {
-                    MountChoice::Choose { remember } => (
+                    MountChoice::Choose => (
                         "start",
-                        json!({"name":offered.label,"lane":lane,"volume":offered.id,"access":offered.access,"remember":remember}),
+                        json!({"name":offered.label,"lane":lane,"volume":offered.id,"access":offered.access,"remember":false}),
                     ),
                     MountChoice::Resume { saved } => (
                         "resume",
@@ -1103,6 +1175,14 @@ impl<P: Port> Guest<P> {
 
     fn background(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
+        // Background turns come every 10 s with nothing saved and every 2.5 s with saved mounts: ask every 10 s.
+        if self.unsupported()
+            && self.probe_retries < MAX_BACKGROUND_PROBES
+            && (self.saved.is_empty() || self.ticks.is_multiple_of(REPROBE_TICKS))
+        {
+            self.probe_retries += 1;
+            self.reprobe();
+        }
         self.request_devices();
         self.refresh_mounts();
         if self.ticks.is_multiple_of(6) {
@@ -1268,16 +1348,12 @@ impl<P: Port> Guest<P> {
 
     fn page_event(&mut self, event: &Value) {
         let id = event["id"].as_str().unwrap_or("");
-        if event["t"] == "toggle"
-            && let Some(on) = event["on"].as_bool()
-        {
-            match id {
-                "remember-share" => self.remember_share = on,
-                "remember-mount" => self.remember_mount = on,
-                _ => {}
-            }
-        } else if event["t"] == "press"
+        if event["t"] == "press"
             && let Err(why) = self.press(id)
+        {
+            self.notice = why.into();
+        } else if event["t"] == "toggle"
+            && let Err(why) = self.remember(id, event["on"] == true)
         {
             self.notice = why.into();
         } else if event["t"] == "select"
@@ -1286,12 +1362,46 @@ impl<P: Port> Guest<P> {
             self.notice = why.into();
         }
         self.ticks = self.ticks.wrapping_add(1);
+        if self.ticks.is_multiple_of(REPROBE_TICKS) {
+            self.reprobe();
+        }
         if self.ticks.is_multiple_of(6) {
             self.rescan = true;
             self.load_shares(false);
         }
         self.request_devices();
         self.refresh_mounts();
+    }
+
+    /// Keeps or drops the remembered approval of one live share or mount; keeping it asks the person in the app.
+    fn remember(&mut self, id: &str, on: bool) -> FResult<()> {
+        if let Some(volume) = scope_after(id, "remember-share-").filter(|id| {
+            self.pubs
+                .get(id)
+                .is_some_and(|share| share.directory.is_some())
+        }) {
+            self.call(
+                fs::DIRECTORIES,
+                fs::REMEMBER,
+                json!({"volume":volume,"remember":on}),
+                Task::ChangeShare,
+                CONSENT_WAIT,
+            )
+        } else if let Some(mount) = id
+            .strip_prefix("remember-mount-")
+            .and_then(|id| id.parse::<u64>().ok())
+            .filter(|mount| self.mounts.contains_key(mount))
+        {
+            self.call(
+                fs::MOUNTS,
+                fs::REMEMBER,
+                json!({"mount":mount,"remember":on}),
+                Task::RememberMount { mount },
+                CONSENT_WAIT,
+            )
+        } else {
+            Ok(())
+        }
     }
 
     fn select_access(&mut self, id: &str, choice: &Value) -> FResult<()> {
@@ -1320,7 +1430,7 @@ impl<P: Port> Guest<P> {
             self.call(
                 fs::DIRECTORIES,
                 "choose",
-                json!({"remember":self.remember_share}),
+                json!({"remember":false}),
                 Task::Chosen,
                 CONSENT_WAIT,
             )?;
@@ -1329,8 +1439,41 @@ impl<P: Port> Guest<P> {
             self.rescan = true;
             self.blocked.clear();
             self.retried.clear();
+            self.reprobe();
             self.load_saved();
             self.load_shares(false);
+        } else if let Some(volume) =
+            scope_after(id, "open-share-").filter(|id| self.pubs.contains_key(id))
+        {
+            self.call(
+                fs::DIRECTORIES,
+                fs::REVEAL,
+                json!({"volume":volume}),
+                Task::Reveal,
+                15_000,
+            )?;
+        } else if let Some(mount) = id
+            .strip_prefix("open-mount-")
+            .and_then(|id| id.parse::<u64>().ok())
+            && self.mounts.contains_key(&mount)
+        {
+            self.call(
+                fs::MOUNTS,
+                fs::REVEAL,
+                json!({"mount":mount}),
+                Task::Reveal,
+                15_000,
+            )?;
+        } else if let Some(saved) =
+            scope_after(id, "open-saved-").filter(|id| self.saved.contains_key(id))
+        {
+            self.call(
+                fs::MOUNTS,
+                fs::REVEAL,
+                json!({"saved":saved}),
+                Task::Reveal,
+                15_000,
+            )?;
         } else if let Some(mount) = id.strip_prefix("unmount-").and_then(|id| id.parse().ok())
             && let Some(info) = self.mounts.get(&mount)
         {
@@ -1395,14 +1538,31 @@ impl<P: Port> Guest<P> {
                 alias,
                 Some(Want {
                     volume,
-                    mount: MountChoice::Choose {
-                        remember: self.remember_mount,
-                    },
+                    mount: MountChoice::Choose,
                 }),
             )?;
             self.notice = "Choose an empty local folder in the app dialog.".into();
         }
         Ok(())
+    }
+
+    /// What a remembered mount that is not running waits for before it is restored.
+    fn restore_wait<'a>(&'a self, id: &ScopeId, saved: &fs::SavedMount) -> &'a str {
+        if self.paused.contains(id) {
+            "unmounted for this run"
+        } else if saved.device.is_none() {
+            "the paired device is no longer available to Volume"
+        } else if let Some(why) = self.blocked.get(id) {
+            why
+        } else if self
+            .catalogs
+            .get(saved.device.as_deref().unwrap_or(""))
+            .is_some_and(|offers| !offers.iter().any(|offer| offer.id == saved.volume))
+        {
+            "the device does not offer this volume"
+        } else {
+            "waiting for the publisher and its volume"
+        }
     }
 
     fn summary(&self) -> String {
@@ -1442,11 +1602,19 @@ impl<P: Port> Guest<P> {
                         "unavailable: the original folder could not be verified"
                     }
                 };
-                let mut folder = vec![text(&format!("{} · {state}", share.label))];
+                // Where the folder is on this device tells two folders of the same name apart.
+                let mut folder = vec![text(share.location.as_deref().unwrap_or(&share.label))];
+                folder.push(muted(&format!("{} · {state}", share.label)));
                 if share.directory.is_some() {
                     folder.push(access_segments(&share.volume, share.level));
                 }
                 let mut row = Vec::new();
+                if share.location.is_some() {
+                    row.push(button(
+                        format!("open-share-{}", share.volume.as_str()),
+                        "Open",
+                    ));
+                }
                 for (files, then) in [
                     (share.draining.read_only, "read-only"),
                     (share.draining.stops, "stops"),
@@ -1467,7 +1635,13 @@ impl<P: Port> Guest<P> {
                         "Stop sharing",
                     ));
                 }
-                if share.remembered {
+                if share.directory.is_some() {
+                    row.push(toggle(
+                        format!("remember-share-{}", share.volume.as_str()),
+                        "Remember",
+                        share.remembered,
+                    ));
+                } else if share.remembered {
                     row.push(button(
                         format!("forget-share-{}", share.volume.as_str()),
                         "Forget",
@@ -1478,11 +1652,6 @@ impl<P: Port> Guest<P> {
                 }
                 local.push(json!({"k":"column","children":folder}));
             }
-            local.push(toggle(
-                "remember-share",
-                "Remember this share",
-                self.remember_share,
-            ));
             local.push(button("add-share", "Share a folder…"));
         } else {
             local.push(muted(
@@ -1491,11 +1660,6 @@ impl<P: Port> Guest<P> {
         }
         let mut remote = vec![heading("Shared by other devices")];
         if self.mount_supported {
-            remote.push(toggle(
-                "remember-mount",
-                "Remember the mount location",
-                self.remember_mount,
-            ));
             for (index, (alias, name, online)) in self.devices.iter().enumerate() {
                 remote.push(text(name));
                 if !online {
@@ -1524,13 +1688,21 @@ impl<P: Port> Guest<P> {
             }
             for (&id, mount) in &self.mounts {
                 let place = mount.status.location.as_deref().unwrap_or("");
-                let mut row = vec![text(&format!(
-                    "{} · {} {} · {}",
+                remote.push(text(if place.is_empty() {
+                    &mount.offered.label
+                } else {
+                    place
+                }));
+                let mut row = Vec::new();
+                remote.push(muted(&format!(
+                    "{} · {} · {}",
                     mount.offered.label,
                     current_mount_state(mount),
-                    place,
                     connection(mount.status.path)
-                ))];
+                )));
+                if !place.is_empty() {
+                    row.push(button(format!("open-mount-{id}"), "Open"));
+                }
                 if running(mount.status.state) {
                     if mount.directory.draining != 0 {
                         row.push(finishing(
@@ -1554,37 +1726,53 @@ impl<P: Port> Guest<P> {
                         ));
                     }
                 }
+                if running(mount.status.state) {
+                    row.push(toggle(
+                        format!("remember-mount-{id}"),
+                        "Remember",
+                        mount.saved.is_some(),
+                    ));
+                } else if let Some(saved_id) = &mount.saved
+                    && let Some(saved) = self.saved.get(saved_id)
+                {
+                    // Ended but remembered: say what its restore waits for, on this one row.
+                    row.push(muted(self.restore_wait(saved_id, saved)));
+                    if self.paused.contains(saved_id) || self.blocked.contains_key(saved_id) {
+                        row.push(button(
+                            format!("retry-mount-{}", saved_id.as_str()),
+                            "Retry",
+                        ));
+                    }
+                }
                 if mount.status.state != fs::MountState::Starting {
                     row.push(button(format!("unmount-{id}"), "Unmount"));
                 }
                 remote.push(rows(row));
             }
-            if !self.saved.is_empty() {
-                remote.push(heading("Remembered mounts"));
-            }
+            // A remembered mount that has its own row above is shown there once, not again here.
+            let mut heading_shown = false;
             for (id, saved) in &self.saved {
-                let active = self
+                if self
                     .mounts
                     .values()
-                    .any(|mount| mount.saved.as_ref() == Some(id) && active(mount.status.state));
-                let waiting = if active {
-                    "automatic restore enabled"
-                } else if self.paused.contains(id) {
-                    "unmounted for this run"
-                } else if saved.device.is_none() {
-                    "the paired device is no longer available to Volume"
-                } else if let Some(why) = self.blocked.get(id) {
-                    why
-                } else if self
-                    .catalogs
-                    .get(saved.device.as_deref().unwrap_or(""))
-                    .is_some_and(|offers| !offers.iter().any(|offer| offer.id == saved.volume))
+                    .any(|mount| mount.saved.as_ref() == Some(id))
                 {
-                    "the device does not offer this volume"
-                } else {
-                    "waiting for the publisher and its volume"
-                };
-                let mut row = vec![text(&format!("{} · {waiting}", saved.label))];
+                    continue;
+                }
+                if !heading_shown {
+                    remote.push(heading("Remembered mounts"));
+                    heading_shown = true;
+                }
+                remote.push(text(saved.location.as_deref().unwrap_or(&saved.label)));
+                remote.push(muted(&format!(
+                    "{} · {}",
+                    saved.label,
+                    self.restore_wait(id, saved)
+                )));
+                let mut row = Vec::new();
+                if saved.location.is_some() {
+                    row.push(button(format!("open-saved-{}", id.as_str()), "Open"));
+                }
                 if self.paused.contains(id) || self.blocked.contains_key(id) {
                     row.push(button(format!("retry-mount-{}", id.as_str()), "Retry"));
                 }
@@ -1610,7 +1798,7 @@ impl<P: Port> Guest<P> {
 fn remembered(session: &Session) -> Option<&ScopeId> {
     match &session.want.as_ref()?.mount {
         MountChoice::Resume { saved } => Some(saved),
-        MountChoice::Choose { .. } => None,
+        MountChoice::Choose => None,
     }
 }
 fn active(state: fs::MountState) -> bool {
@@ -1660,12 +1848,13 @@ fn muted(value: &str) -> Value {
 fn button(id: impl AsRef<str>, label: &str) -> Value {
     json!({"k":"button","id":id.as_ref(),"label":label})
 }
-fn toggle(id: &str, label: &str, on: bool) -> Value {
-    json!({"k":"toggle","id":id,"label":label,"on":on})
-}
 fn rows(children: Vec<Value>) -> Value {
     json!({"k":"box","style":{"horizontal":true,"wrap":true,"gap":8},"children":children})
 }
+fn toggle(id: String, label: &str, on: bool) -> Value {
+    json!({"k":"toggle","id":id,"label":label,"on":on})
+}
+
 fn access_segments(volume: &ScopeId, chosen: fs::ShareLevel) -> Value {
     let options = [
         (fs::ShareLevel::Off, "off", "Off"),

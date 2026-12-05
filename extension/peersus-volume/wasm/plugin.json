@@ -6,7 +6,7 @@
     "author": "Peersus contributors",
     "link": "https://github.com/DarkPhilosophy/Peersus",
     "description": "Share approved Linux folders with paired devices and mount offered folders read-only or read-write.",
-    "changelog": "Writable Linux volumes, faster listings and optional remembered shares and mount locations."
+    "changelog": "Writable Linux volumes, faster listings and a Remember switch for each share and mount."
   },
   "platforms": ["linux", "android", "macos", "windows"],
   "program": "peersus_volume_wasm.wasm",
@@ -37,11 +37,11 @@
   ],
   "imports": [
     {"provider": "host", "service": "peersus.peers", "version": 1, "methods": ["list", "open-duplex", "close-duplex"], "events": []},
-    {"provider": "host", "service": "peersus.directories", "version": 1, "methods": ["available", "choose", "list", "set-level", "offered", "bind", "revoke", "stop-now", "forget"], "events": []},
-    {"provider": "host", "service": "peersus.mounts", "version": 1, "methods": ["available", "start", "resume", "saved", "forget", "state", "unmount"], "events": []},
+    {"provider": "host", "service": "peersus.directories", "version": 1, "methods": ["available", "choose", "list", "set-level", "offered", "bind", "revoke", "stop-now", "forget", "reveal", "remember"], "events": []},
+    {"provider": "host", "service": "peersus.mounts", "version": 1, "methods": ["available", "start", "resume", "saved", "forget", "state", "unmount", "reveal", "remember"], "events": []},
     {"provider": "host", "service": "peersus.clock", "version": 1, "methods": ["now"], "events": []},
     {"provider": "host", "service": "peersus.notify", "version": 1, "methods": ["show"], "events": []},
-    {"provider": "host", "service": "peersus.config", "version": 1, "methods": ["get"], "events": []},
+    {"provider": "host", "service": "peersus.config", "version": 1, "methods": ["get"], "events": ["changed"]},
     {"provider": "host", "service": "peersus.pages", "version": 1, "methods": ["set"], "events": []}
   ],
   "contributions": {

@@ -6,7 +6,7 @@ Volume is an optional Peersus extension that shares folders between your paired 
 
 Open **Volume** from the extension page, or enable **Add Volume to navigation** in its settings. Press **Share a folder…** and choose the folder in the application's own dialog. A new share is **Off**: no device sees it until you choose its access.
 
-Each shared folder has its own access: **Off**, **Read** or **Read and write**. Raising it asks you to confirm in a dialog of the application that names the folder. Lowering it takes effect without a question. **Remember this share** restores the share after a restart, at the access it had. **Stop sharing** ends it; **Forget** also removes the remembered decision.
+Each shared folder has its own access: **Off**, **Read** or **Read and write**. Raising it asks you to confirm in a dialog of the application that names the folder. Lowering it takes effect without a question. The **Remember** switch on a share restores it after a restart, at the access it has; turning it on asks you to confirm in the application. **Stop sharing** ends it; **Forget** also removes the remembered decision.
 
 ## Who can reach a folder
 
@@ -23,7 +23,7 @@ Taking write access away, on the folder or for a device, refuses new changes at 
 
 ## Mount a folder another device shares
 
-Under **Shared by other devices**, press **Mount…** beside a folder and choose an empty folder of yours. The shared folder appears there, read-only or read and write as it is offered to this device. **Remember the mount location** restores the mount after a restart; **Remembered mounts** lists them, and **Forget** stops restoring one. Unmounting gives your folder back empty. A mount that was not remembered ends with the application or the extension, and its folder is given back empty too.
+Under **Shared by other devices**, press **Mount…** beside a folder and choose an empty folder of yours. The shared folder appears there, read-only or read and write as it is offered to this device. The **Remember** switch on a mount restores it in the same folder after a restart, after you confirm it in the application; **Remembered mounts** lists them, and **Forget** stops restoring one. Unmounting gives your folder back empty. A mount that was not remembered ends with the application or the extension, and its folder is given back empty too.
 
 A mount attached read-only stays read-only while it is attached; when the publisher raises the access, the page says that read and write is available the next time you mount.
 
