@@ -1,0 +1,8 @@
+Peersus Volume
+Copyright Peersus contributors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This extension publishes a selected directory read-only to one approved
+paired device per publication. It does not publish on installation, and
+mounting and directory publishing are supported only on Linux.
