@@ -1,0 +1,61 @@
+AntiFeatures:
+  NonFreeNet:
+    en-US: The built-in release checker and extension catalog use GitHub. Device-to-device
+      transfers do not require GitHub.
+  Tracking:
+    en-US: The built-in release checker uses GitHub.
+Categories:
+  - Connectivity
+  - File Transfer
+License: Apache-2.0
+AuthorName: axxa.dev
+WebSite: https://peersus.axxa.dev
+SourceCode: https://github.com/axxa-dev/Peersus
+IssueTracker: https://github.com/axxa-dev/Peersus/issues
+
+AutoName: Peersus
+
+RepoType: git
+Repo: https://github.com/axxa-dev/Peersus.git
+
+Builds:
+  - versionName: 0.1.0
+    versionCode: 56
+    commit: 7060805e82a4f558448db85667292b3bec1a2e7f
+    subdir: android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y --no-install-recommends build-essential clang cmake libclang-dev
+        ninja-build pkg-config python3 rustup
+    gradle:
+      - community
+    output: ../../target/android/gradle/app/outputs/apk/community/release/*.apk
+    rm:
+      - android/app/src/play
+      - android/signing/lineage.bin
+      - crates/peersus-app/tests/fixtures/catalog/echo.tar.gz
+      - crates/peersus-app/tests/fixtures/catalog-v2/echo.tar.gz
+    prebuild:
+      - sed -i "s/^\([[:space:]]*versionCode = \).*/\1$$VERCODE$$/" build.gradle
+      - sed -i '/^[[:space:]]*playImplementation /d' build.gradle
+      - sed -i '/^[[:space:]]*"android-dev-native" =>/a\        "android-community-native"
+        => android_native("community", true, false),' ../../xtask/src/main.rs
+      - cd ../..
+      - export PATH="$HOME/.cargo/bin:$PATH"
+      - rustup toolchain install 1.96.1 --profile minimal
+      - rustup target add aarch64-linux-android x86_64-linux-android
+      - cargo install cargo-ndk@4.1.2 --locked
+      - python3 scripts/skia-sources.py fetch "$PWD/target/skia-sources" > skia.env
+    build:
+      - cd ../..
+      - export PATH="$HOME/.cargo/bin:$PATH"
+      - export ANDROID_NDK_HOME="$$NDK$$" ANDROID_JAR="$$SDK$$/platforms/android-36/android.jar"
+        PEERSUS_BUILD_NUMBER="$$VERCODE$$"
+      - . ./skia.env
+      - cargo xtask android-community-native
+    ndk: 27.2.12479018
+
+AutoUpdateMode: None
+UpdateCheckMode: None
+CurrentVersion: 0.1.0
+CurrentVersionCode: 56
