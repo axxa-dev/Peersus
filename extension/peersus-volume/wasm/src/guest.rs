@@ -8,6 +8,7 @@ use peersus_api::{
     extension_data::ScopeId,
     filesystem as fs,
     message::{Delivery, Operation, Outcome},
+    permission::Permission,
     serde_json::{self, Value, json},
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -42,6 +43,37 @@ struct Want {
 enum MountChoice {
     Choose,
     Resume { saved: ScopeId },
+}
+
+struct Device {
+    alias: String,
+    name: String,
+    online: bool,
+    missing: Option<Vec<Permission>>,
+    failure: Option<ConnectFailure>,
+}
+
+enum ConnectFailure {
+    Unavailable,
+    Missing(Permission),
+    NotAccepted,
+}
+
+impl ConnectFailure {
+    /// Only a checked refusal stops discovery and automatic restoration.
+    fn stops_retries(&self) -> bool {
+        !matches!(self, Self::Unavailable)
+    }
+
+    fn refusal_notice(&self) -> Option<String> {
+        match self {
+            Self::Missing(grant) => {
+                Some(format!("Missing permission {} on this device.", grant.name))
+            }
+            Self::NotAccepted => Some("The paired device is not accepting this connection.".into()),
+            Self::Unavailable => None,
+        }
+    }
 }
 
 struct Mounted {
@@ -130,7 +162,7 @@ pub(crate) struct Guest<P> {
     pubs: BTreeMap<VolumeId, fs::LocalShare>,
     sessions: BTreeMap<u64, Session>,
     mounts: BTreeMap<u64, Mounted>,
-    devices: Vec<(String, String, bool)>,
+    devices: Vec<Device>,
     catalogs: BTreeMap<String, Vec<Offered>>,
     saved: BTreeMap<ScopeId, fs::SavedMount>,
     paused: BTreeSet<ScopeId>,
@@ -141,7 +173,6 @@ pub(crate) struct Guest<P> {
     data_turns: u32,
     next_probe: u64,
     tried: BTreeMap<String, u32>,
-    silent: BTreeSet<String>,
     directory_supported: bool,
     mount_supported: bool,
     probe_retries: u32,
@@ -169,7 +200,6 @@ impl<P: Port> Guest<P> {
             data_turns: 0,
             next_probe: 0,
             tried: BTreeMap::new(),
-            silent: BTreeSet::new(),
             directory_supported: false,
             mount_supported: false,
             probe_retries: 0,
@@ -440,6 +470,14 @@ impl<P: Port> Guest<P> {
                     )?;
                 }
                 self.navigation = navigation;
+                // The event names no grant. A fresh device list can show whether this exact denial changed.
+                if self.devices.iter().any(|d| {
+                    d.failure
+                        .as_ref()
+                        .is_some_and(ConnectFailure::stops_retries)
+                }) {
+                    self.request_devices();
+                }
             }
             Task::Clock => {
                 if let Some(now) = value["monotonic_ms"]
@@ -742,6 +780,13 @@ impl<P: Port> Guest<P> {
                 self.notice = why;
             }
             Task::Connect { peer, want } => {
+                let failure = match outcome {
+                    Outcome::MissingPermission { permission } => {
+                        ConnectFailure::Missing(permission)
+                    }
+                    Outcome::NotAccepted {} => ConnectFailure::NotAccepted,
+                    _ => ConnectFailure::Unavailable,
+                };
                 // Background discovery stays quiet; a mount the person asked for says why no dialog follows.
                 if matches!(
                     want,
@@ -750,9 +795,20 @@ impl<P: Port> Guest<P> {
                         ..
                     })
                 ) {
-                    self.notice = why;
+                    self.notice = failure.refusal_notice().unwrap_or(why);
                 }
-                self.silent.insert(peer);
+                if let Some(device) = self
+                    .devices
+                    .iter_mut()
+                    .find(|d| d.alias == peer && d.online)
+                    && (failure.stops_retries()
+                        || !device
+                            .failure
+                            .as_ref()
+                            .is_some_and(ConnectFailure::stops_retries))
+                {
+                    device.failure = Some(failure);
+                }
             }
             // A probe that fails leaves its capability off; the page stops saying that it is still checking.
             Task::Probe(_) => self.support_notice(),
@@ -959,7 +1015,11 @@ impl<P: Port> Guest<P> {
                 if matches!(session.phase, Phase::Catalog) && wire::valid_catalog(&volumes) =>
             {
                 self.catalogs.insert(session.peer.clone(), volumes.clone());
-                self.silent.remove(&session.peer);
+                if let Some(device) = self.devices.iter_mut().find(|d| d.alias == session.peer)
+                    && matches!(device.failure, Some(ConnectFailure::Unavailable))
+                {
+                    device.failure = None;
+                }
                 let Some(want) = &session.want else {
                     return Err("Catalogue listed");
                 };
@@ -1192,29 +1252,56 @@ impl<P: Port> Guest<P> {
     }
 
     fn devices_result(&mut self, value: Value) {
-        self.devices = value
-            .as_array()
+        let Value::Array(entries) = value else { return };
+        let mut previous = std::mem::take(&mut self.devices);
+        self.devices = entries
             .into_iter()
-            .flatten()
             .take(64)
-            .filter_map(|entry| {
-                Some((
-                    entry["device"].as_str()?.to_owned(),
-                    entry["name"].as_str()?.chars().take(100).collect(),
-                    entry["online"] == true,
-                ))
+            .filter_map(|mut entry| {
+                let alias = entry["device"].as_str()?.to_owned();
+                let name = entry["name"].as_str()?.chars().take(100).collect();
+                let online = entry["online"] == true;
+                let missing: Option<Vec<Permission>> =
+                    serde_json::from_value(entry["missing_permissions"].take()).ok();
+                // Going offline or losing visibility ends the old duplex route. On the same route, only
+                // restoration of the *named* local grant clears its denial; unrelated settings do not.
+                let failure = previous
+                    .iter_mut()
+                    .find(|d| online && d.online && d.alias == alias)
+                    .and_then(|d| match d.failure.take() {
+                        Some(ConnectFailure::Missing(p))
+                            if d.missing.as_ref().is_none_or(|old| old.contains(&p))
+                                && missing.as_ref().is_some_and(|new| !new.contains(&p)) =>
+                        {
+                            None
+                        }
+                        failure => failure,
+                    });
+                Some(Device {
+                    alias,
+                    name,
+                    online,
+                    missing,
+                    failure,
+                })
             })
             .collect();
         self.catalogs.retain(|alias, _| {
             self.devices
                 .iter()
-                .any(|(a, _, online)| a == alias && *online)
+                .any(|device| &device.alias == alias && device.online)
         });
         let online: Vec<_> = self
             .devices
             .iter()
-            .filter(|(_, _, online)| *online)
-            .map(|(alias, _, _)| alias.clone())
+            .filter(|d| {
+                d.online
+                    && !d
+                        .failure
+                        .as_ref()
+                        .is_some_and(ConnectFailure::stops_retries)
+            })
+            .map(|d| d.alias.clone())
             .collect();
         for peer in online {
             if self
@@ -1440,6 +1527,9 @@ impl<P: Port> Guest<P> {
             self.rescan = true;
             self.blocked.clear();
             self.retried.clear();
+            for device in &mut self.devices {
+                device.failure = None;
+            }
             self.reprobe();
             self.load_saved();
             self.load_shares(false);
@@ -1504,6 +1594,14 @@ impl<P: Port> Guest<P> {
             self.paused.remove(&saved);
             self.blocked.remove(&saved);
             self.retried.remove(&saved);
+            if let Some(peer) = self
+                .saved
+                .get(&saved)
+                .and_then(|mount| mount.device.as_deref())
+                && let Some(device) = self.devices.iter_mut().find(|d| d.alias == peer)
+            {
+                device.failure = None;
+            }
         } else if let Some((method, volume)) = [
             ("stop-", "revoke"),
             ("stop-now-", fs::STOP_NOW),
@@ -1523,14 +1621,17 @@ impl<P: Port> Guest<P> {
         } else if let Some(chosen) = id.strip_prefix("mount-") {
             // The button names a place in the device list, which can change before the press arrives.
             let offer = chosen.split_once('-').and_then(|(device, volume)| {
-                let (alias, _, online) = self.devices.get(device.parse::<usize>().ok()?)?;
+                let device = self.devices.get_mut(device.parse::<usize>().ok()?)?;
                 let volume = VolumeId::try_from(volume.to_owned()).ok()?;
-                (*online
+                (device.online
                     && self
                         .catalogs
-                        .get(alias)
+                        .get(&device.alias)
                         .is_some_and(|volumes| volumes.iter().any(|offer| offer.id == volume)))
-                .then(|| (alias.clone(), volume))
+                .then(|| {
+                    device.failure = None;
+                    (device.alias.clone(), volume)
+                })
             });
             let Some((alias, volume)) = offer else {
                 return Err(NOT_OFFERED);
@@ -1661,17 +1762,29 @@ impl<P: Port> Guest<P> {
         }
         let mut remote = vec![heading("Shared by other devices")];
         if self.mount_supported {
-            for (index, (alias, name, online)) in self.devices.iter().enumerate() {
+            for (
+                index,
+                Device {
+                    alias,
+                    name,
+                    online,
+                    failure,
+                    ..
+                },
+            ) in self.devices.iter().enumerate()
+            {
                 remote.push(text(name));
                 if !online {
                     remote.push(muted("This device is offline."));
                 }
                 let has_mount = self.mounts.values().any(|mount| &mount.peer == alias);
                 let listed = self.catalogs.get(alias);
-                if *online && listed.is_none_or(Vec::is_empty) && !has_mount {
+                if let Some(why) = failure.as_ref().and_then(ConnectFailure::refusal_notice) {
+                    remote.push(muted(&why));
+                } else if *online && listed.is_none_or(Vec::is_empty) && !has_mount {
                     remote.push(muted(if listed.is_some() {
                         "Shares nothing with this device."
-                    } else if self.silent.contains(alias) {
+                    } else if failure.is_some() {
                         "Volume is not answering on this device."
                     } else {
                         "Reading the list…"

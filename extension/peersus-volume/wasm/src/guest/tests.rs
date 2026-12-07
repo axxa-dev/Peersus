@@ -88,7 +88,13 @@ fn fixture(state: fs::MountState) -> (Guest<Broker>, Offered) {
         access: fs::Access::ReadWrite,
     };
     guest.mount_supported = true;
-    guest.devices.push((PEER.into(), "Publisher".into(), true));
+    guest.devices.push(Device {
+        alias: PEER.into(),
+        name: "Publisher".into(),
+        online: true,
+        missing: None,
+        failure: None,
+    });
     guest.catalogs.insert(PEER.into(), vec![offered.clone()]);
     guest.mounts.insert(
         OLD,
@@ -520,9 +526,9 @@ fn a_mount_press_that_no_longer_matches_an_offer_says_so() {
     let (mut guest, offered) = fixture(fs::MountState::Disconnected);
     let button = format!("mount-0-{}", offered.id.as_str());
     // The list changed under the button: the device at that place is offline, or offers something else.
-    guest.devices[0].2 = false;
+    guest.devices[0].online = false;
     assert_eq!(guest.press(&button), Err(NOT_OFFERED));
-    guest.devices[0].2 = true;
+    guest.devices[0].online = true;
     guest.catalogs.clear();
     assert_eq!(guest.press(&button), Err(NOT_OFFERED));
     assert_eq!(guest.press("mount-7-nothing"), Err(NOT_OFFERED));
@@ -780,4 +786,92 @@ fn ended_remembered_mount_can_be_forgotten_without_removing_its_row() {
     assert!(!has_button(&view, &forget));
     assert!(has_button(&view, &format!("unmount-{OLD}")));
     assert!(!guest.saved.contains_key(&saved));
+}
+
+/// Complete the outstanding lane request, as the host does under its original call ID.
+fn answer_connect(guest: &mut Guest<Broker>, result: Outcome) {
+    let id = guest
+        .calls
+        .iter()
+        .find_map(|(&id, task)| {
+            matches!(task, Task::Connect { peer, .. } if peer == PEER).then_some(id)
+        })
+        .unwrap();
+    guest.control(Delivery::Result { id, result }).unwrap();
+}
+
+/// A checked grant denial stops both discovery and saved restoration, not just the notice.
+#[test]
+fn automatic_connections_wait_for_the_exact_denied_device_grant() {
+    use peersus_api::permission::Permission;
+    for (owner, name, restore) in [(HOST, "peers.send", false), ("volume", "serve", true)] {
+        let (mut guest, saved, _) = pending_remembered_unmount();
+        guest.calls.clear();
+        guest.catalogs.clear();
+        if !restore {
+            guest.saved.clear();
+        }
+        let permission = Permission::new(owner, name).unwrap();
+        let mut devices = online_publisher();
+        devices[0]["missing_permissions"] = json!([]);
+        guest.devices_result(devices.clone());
+        assert_eq!(resume_queued(&guest, &saved), restore);
+        answer_connect(
+            &mut guest,
+            Outcome::MissingPermission {
+                permission: permission.clone(),
+            },
+        );
+        // An unrelated settings change, a stale grant snapshot and periodic page rescans are not new consent.
+        guest
+            .result(
+                Task::Config,
+                Outcome::ok(json!({"settings":{"show-volume":true}})),
+            )
+            .unwrap();
+        for missing in [
+            json!([]),
+            json!([permission]),
+            json!([permission,{"owner":HOST,"name":"directories.write"}]),
+        ] {
+            devices[0]["missing_permissions"] = missing;
+            guest.ticks += 6;
+            guest.rescan = true;
+            guest.devices_result(devices.clone());
+            assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 1);
+        }
+        // The same name under another owner is not the denied grant.
+        devices[0]["missing_permissions"] = json!([{"owner":"unrelated","name":name}]);
+        guest.devices_result(devices);
+        assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 2);
+        assert_eq!(resume_queued(&guest, &saved), restore);
+    }
+}
+
+/// A neutral refusal stays quiet until reconnection or a deliberate refresh; transport loss still backs off.
+#[test]
+fn discovery_distinguishes_refusal_from_temporary_unavailability() {
+    for refresh in [false, true] {
+        let mut guest = Guest::new(Broker::default());
+        guest.mount_supported = true;
+        guest.devices_result(online_publisher());
+        answer_connect(&mut guest, Outcome::NotAccepted {});
+        guest.ticks += 6;
+        guest.rescan = true;
+        guest.devices_result(online_publisher());
+        assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 1);
+        if refresh {
+            guest.press("rescan").unwrap();
+        } else {
+            let mut offline = online_publisher();
+            offline[0]["online"] = json!(false);
+            guest.devices_result(offline);
+        }
+        guest.devices_result(online_publisher());
+        assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 2);
+        answer_connect(&mut guest, Outcome::error("refused", "Device unavailable"));
+        guest.ticks += 6;
+        guest.devices_result(online_publisher());
+        assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 3);
+    }
 }
