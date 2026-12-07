@@ -1672,3 +1672,309 @@ mod wake_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::*;
+
+    fn token(n: u64) -> ScopeId {
+        ScopeId::try_from(format!("{n:064x}")).unwrap()
+    }
+
+    fn fixture_hash(bytes: &[u8]) -> ScopeId {
+        let hex = match bytes {
+            b"a" => "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            b"b" => "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+            _ => panic!("unexpected attachment fixture"),
+        };
+        ScopeId::try_from(hex.to_owned()).unwrap()
+    }
+
+    /// Just the storage operations used by this fixture. A put replaces the exact key, as on the host.
+    #[derive(Default)]
+    struct BlobHost {
+        call: Option<Value>,
+        stages: BTreeMap<u64, Vec<u8>>,
+        blobs: BTreeMap<api::Key, Vec<u8>>,
+        data: VecDeque<u8>,
+        next_stage: u64,
+        revision: u64,
+    }
+
+    impl Wire for BlobHost {
+        fn send(&mut self, call: Value) -> Result<(), &'static str> {
+            assert_eq!(call["service"], api::STORAGE);
+            assert!(self.call.replace(call).is_none());
+            Ok(())
+        }
+
+        fn receive(&mut self) -> Result<Value, &'static str> {
+            let mut call = self.call.take().ok_or("No pending storage call")?;
+            let args = call["args"].take();
+            let result = match call["method"].as_str() {
+                Some("stage") => {
+                    self.next_stage += 1;
+                    self.stages.insert(self.next_stage, Vec::new());
+                    json!({"stage": self.next_stage})
+                }
+                Some("append") => {
+                    let append: api::Append = serde_json::from_value(args).unwrap();
+                    assert_eq!(self.stages[&append.stage].len() as u64, append.offset);
+                    json!({"claim": append.stage, "bytes": append.length})
+                }
+                Some("seal") => {
+                    let api::Staged { stage } = serde_json::from_value(args).unwrap();
+                    let bytes = &self.stages[&stage];
+                    json!({"stage": stage, "bytes": bytes.len(), "sha256": fixture_hash(bytes)})
+                }
+                Some("commit") => {
+                    let batch: api::Commit = serde_json::from_value(args).unwrap();
+                    assert!(batch.valid());
+                    assert_eq!(batch.if_revision, self.revision);
+                    assert!(batch.remove_prefix.is_empty() && batch.remove_from.is_none());
+                    for key in batch.remove {
+                        self.blobs.remove(&key);
+                    }
+                    for put in batch.put {
+                        if let api::Put::Object { key, stage } = put {
+                            self.blobs.insert(key, self.stages.remove(&stage).unwrap());
+                        }
+                    }
+                    self.revision += 1;
+                    json!({"revision": self.revision})
+                }
+                Some("read") => {
+                    let read: api::Read = serde_json::from_value(args).unwrap();
+                    let api::Source::Key { key, revision } = read.source else {
+                        return Err("Expected committed blob");
+                    };
+                    assert_eq!(revision, self.revision);
+                    assert_eq!(read.offset, 0);
+                    let Some(bytes) = self.blobs.get(&key) else {
+                        return Ok(json!({"type":"result","id":call["id"],
+                            "result":{"status":"error","code":"missing"}}));
+                    };
+                    assert_eq!(read.length as usize, bytes.len());
+                    self.data.extend(bytes);
+                    json!({"claim": 1, "bytes": bytes.len()})
+                }
+                _ => return Err("Unexpected storage method"),
+            };
+            Ok(json!({"type":"result","id":call["id"],"result":{"status":"ok","value":result}}))
+        }
+    }
+
+    impl host::Data for BlobHost {
+        fn open(&mut self, _: bool, claim: u64) -> Result<Handle, &'static str> {
+            Handle::try_from(claim).map_err(|_| "Invalid fixture claim")
+        }
+        fn read(&mut self, _: Handle, into: &mut [u8]) -> Result<usize, &'static str> {
+            let n = into.len().min(self.data.len());
+            for (dest, byte) in into.iter_mut().zip(self.data.drain(..n)) {
+                *dest = byte;
+            }
+            Ok(n)
+        }
+        fn write(&mut self, handle: Handle, bytes: &[u8]) -> Result<usize, &'static str> {
+            self.stages
+                .get_mut(&(handle as u64))
+                .unwrap()
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn shutdown(&mut self, _: Handle) -> Result<(), &'static str> {
+            self.data.push_back(1);
+            Ok(())
+        }
+        fn close(&mut self, _: Handle) {}
+        fn poll(&mut self, _: &[Handle], _: i32) -> Result<Option<Handle>, &'static str> {
+            Err("Fixture storage uses synchronous data transfers")
+        }
+    }
+
+    fn operation() -> Key {
+        Key {
+            epoch: token(11),
+            seq: 1,
+            operation: 1,
+        }
+    }
+
+    fn receive_attachment(
+        runner: &mut Runner,
+        link: &mut Link<'_, BlobHost>,
+        sender: &ScopeId,
+        scope: Scope,
+        name: &str,
+        bytes: &[u8],
+    ) {
+        runner.peers.insert(
+            sender.clone(),
+            Peer {
+                alias: name.into(),
+                name: name.into(),
+                route: Route::Ready,
+                sleeping: false,
+                policy: Policy::default(),
+                can_reply: true,
+            },
+        );
+        let entry = Incoming {
+            peer: sender.clone(),
+            ticket: 1,
+            expires: DATA_WAIT,
+            bytes: Vec::new(),
+            cleared: Default::default(),
+        };
+        let key = operation();
+        let len = bytes.len() as u32;
+        let begin = Op::Begin {
+            id: Id {
+                epoch: key.epoch.clone(),
+                no: key.seq,
+            },
+            order: 1,
+            body: Body {
+                kind: "file".into(),
+                text: None,
+                attachments: vec![Attachment {
+                    name: name.into(),
+                    media_type: "text/plain".into(),
+                    bytes: len,
+                    sha256: fixture_hash(bytes),
+                    wave: None,
+                }],
+                reply: None,
+                sent: None,
+            },
+        };
+        for (change, data) in [
+            (begin, &[][..]),
+            (Op::Chunk { offset: 0, len }, bytes),
+            (Op::Finish, &[][..]),
+        ] {
+            let packet = Packet::Mutation {
+                key: key.clone(),
+                scope: scope.clone(),
+                change,
+            };
+            runner.accept(link, &entry, packet, data, 1).unwrap();
+        }
+        assert_eq!(runner.engine.cursor(sender, &key), Some(Verdict::Applied));
+    }
+
+    #[test]
+    fn group_attachments_are_isolated_by_authenticated_sender() {
+        let (alice, bob, group, own) = (token(1), token(2), token(3), token(6));
+        let mut runner = Runner::default();
+        runner.engine.set_group_routes(
+            group.clone(),
+            own.clone(),
+            [(alice.clone(), token(4)), (bob.clone(), token(5))].into(),
+        );
+        let room = runner
+            .engine
+            .create_group(
+                Group {
+                    id: group.clone(),
+                    title: "Test group".into(),
+                    creator: own.clone(),
+                    roster: [token(4), token(5), own.clone()]
+                        .into_iter()
+                        .map(|id| Member {
+                            id,
+                            label: "Member".into(),
+                        })
+                        .collect(),
+                },
+                own,
+            )
+            .unwrap();
+        let mut host = BlobHost::default();
+        let mut link = Link::new(&mut host);
+        let scope = Scope::Group(group);
+        receive_attachment(
+            &mut runner,
+            &mut link,
+            &alice,
+            scope.clone(),
+            "alice.txt",
+            b"a",
+        );
+        receive_attachment(&mut runner, &mut link, &bob, scope.clone(), "bob.txt", b"b");
+
+        assert_eq!(runner.engine.data.rows.len(), 2);
+        let reference = |peer| {
+            let row = runner
+                .engine
+                .data
+                .rows
+                .values()
+                .find(|row| row.room == room && row.from.as_ref() == Some(peer))
+                .unwrap();
+            row.asset.clone().unwrap()
+        };
+        let (first, second) = (reference(&alice), reference(&bob));
+        assert_ne!(
+            first, second,
+            "different senders must own different stored blobs"
+        );
+        assert_eq!(link.read_whole(&first, runner.revision, 1).unwrap(), b"a");
+        assert_eq!(link.read_whole(&second, runner.revision, 1).unwrap(), b"b");
+
+        let before = runner.engine.data.clone();
+        let key = operation();
+        let change = Op::Delete {
+            id: Id {
+                epoch: key.epoch.clone(),
+                no: key.seq,
+            },
+        };
+        let packet = Packet::Mutation {
+            key: Key {
+                seq: 2,
+                operation: 2,
+                ..key
+            },
+            scope,
+            change,
+        };
+        let policy = Policy {
+            delete: true,
+            ..Policy::default()
+        };
+        assert_eq!(
+            runner.engine.receive(&alice, packet, &[], 2, policy, None),
+            Ok(Verdict::Applied)
+        );
+        runner.commit(&mut link, before, None, None).unwrap();
+        assert_eq!(
+            link.read_whole(&first, runner.revision, 1),
+            Err(Fault::Storage)
+        );
+        assert_eq!(link.read_whole(&second, runner.revision, 1).unwrap(), b"b");
+    }
+
+    #[test]
+    fn received_direct_attachment_round_trips() {
+        let peer = token(1);
+        let mut runner = Runner::default();
+        let mut host = BlobHost::default();
+        let mut link = Link::new(&mut host);
+        receive_attachment(
+            &mut runner,
+            &mut link,
+            &peer,
+            Scope::Direct,
+            "direct.txt",
+            b"a",
+        );
+        let row = runner.engine.data.rows.values().next().unwrap();
+        assert_eq!(row.room, RoomKey::Direct(peer));
+        assert_eq!(
+            link.read_whole(row.asset.as_deref().unwrap(), runner.revision, 1)
+                .unwrap(),
+            b"a"
+        );
+    }
+}
