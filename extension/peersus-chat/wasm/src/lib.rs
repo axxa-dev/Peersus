@@ -11,15 +11,15 @@ mod tests;
 mod ui;
 mod wire;
 
-#[cfg(any(target_family = "wasm", feature = "native"))]
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
 mod host;
-#[cfg(any(target_family = "wasm", feature = "native"))]
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
 mod media_sdk;
 #[cfg(all(not(target_family = "wasm"), feature = "native"))]
 mod native;
-#[cfg(any(target_family = "wasm", feature = "native"))]
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
 mod runner;
-#[cfg(any(target_family = "wasm", feature = "native"))]
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
 mod store;
 
 #[cfg(target_family = "wasm")]

@@ -807,11 +807,13 @@ impl Engine {
     pub fn lane_epoch(&self, peer: &ScopeId) -> Option<&ScopeId> {
         self.data.lanes.get(peer).map(|lane| &lane.epoch)
     }
-    pub fn can_dispatch(&self, peer: &ScopeId, now: u64) -> bool {
-        self.routes.get(peer) == Some(&Route::Ready)
-            && self.next_job(peer).is_some_and(|(n, job)| {
-                !job.held && self.schedule.get(n).is_none_or(|retry| retry.due <= now)
-            })
+    /// Earliest retry for this lane; new work is due immediately, and unusable lanes have no timer.
+    pub fn dispatch_at(&self, peer: &ScopeId) -> Option<u64> {
+        if self.routes.get(peer) != Some(&Route::Ready) {
+            return None;
+        }
+        let (number, job) = self.next_job(peer)?;
+        (!job.held).then(|| self.schedule.get(number).map_or(0, |retry| retry.due))
     }
     pub fn next(
         &mut self,

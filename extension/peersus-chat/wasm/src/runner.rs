@@ -16,7 +16,10 @@ use page::FileJob;
 #[path = "sound.rs"]
 mod sound;
 
-const POLL_MS: i32 = 100;
+/// Back off if dispatch could not start work that is otherwise already due.
+const DISPATCH_RETRY_MS: u64 = 100;
+/// The ABI permits indefinite waits or finite waits of at most thirty seconds.
+const MAX_POLL_MS: u64 = 30_000;
 const CHECK_MS: u64 = 2000;
 const IDLE_STAGE: u64 = 30_000;
 const TOTAL_STAGE: u64 = 300_000;
@@ -71,6 +74,7 @@ struct Runner {
     uploads: BTreeMap<ScopeId, Upload>,
     replies: VecDeque<Reply>,
     due: u64,
+    routes_stale: bool,
     last_peer: Option<ScopeId>,
     fault: bool,
     pages: BTreeMap<String, ui::Page>,
@@ -106,11 +110,15 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
     let Ok((revision, data)) = store::load(&mut link) else {
         return 1;
     };
-    let mut state = Runner {
+    let state = Runner {
         engine: Engine::new(data),
         revision,
         ..Runner::default()
     };
+    run_loop(link, state)
+}
+
+fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i32 {
     loop {
         if link.stopped() || state.fault {
             return 1;
@@ -132,7 +140,7 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
         state.expire_drafts(&mut link, now);
         state.notify_waiting(&mut link, now);
         state.pump_sound(&mut link, now);
-        let stalled = (state.due == 0 || state.due <= now && !state.engine.data.jobs.is_empty())
+        let stalled = (state.due == 0 || state.refresh_retry_at().is_some_and(|at| at <= now))
             && !state.refresh(&mut link, now)
             && link.stopped();
         // A refresh keeps what it learned too: one that may not have been kept stops here as well.
@@ -147,6 +155,10 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
         if state.fault {
             return 1;
         }
+        // A deferred config change invalidated the route we would otherwise dispatch on.
+        if state.due == 0 {
+            continue;
+        }
         state.dispatch(&mut link, now);
         // Dispatch keeps what it sent: one that may not have been kept stops here too, before any wait or answer.
         if state.fault {
@@ -159,16 +171,24 @@ pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
         if let Some(out) = &state.outgoing {
             handles.push(out.handle);
         }
-        let pending = !handles.is_empty()
-            || !state.engine.data.jobs.is_empty()
-            || !state.uploads.is_empty()
-            || state.pages.values().any(|page| page.draft.is_some())
-            || !state.replies.is_empty()
-            || !state.notices.is_empty()
-            || state.listening.is_some();
-        let Ok(ready) = link.host.poll(&handles, if pending { POLL_MS } else { -1 }) else {
+        let timeout = if let Some(deadline) = state.next_deadline(now) {
+            // Dispatch and other synchronous calls can take time and can queue control deliveries.
+            let Ok(before_wait) = link.clock() else {
+                return 1;
+            };
+            if !link.deferred.is_empty() {
+                continue;
+            }
+            deadline.saturating_sub(before_wait).min(MAX_POLL_MS) as i32
+        } else {
+            -1
+        };
+        let Ok(ready) = link.host.poll(&handles, timeout) else {
             return 0;
         };
+        if ready.is_none() {
+            continue;
+        }
         // The wait may have been long: what woke it is handled at the time it came.
         let Ok(now) = link.clock() else {
             return 1;
@@ -210,6 +230,61 @@ fn woken<H: Wire>(link: &mut Link<'_, H>) -> Result<Option<Value>, &'static str>
 }
 
 impl Runner {
+    /// Only a failed discovery with queued work needs a timed refresh; valid routes change by event.
+    fn refresh_retry_at(&self) -> Option<u64> {
+        (self.routes_stale && !self.engine.data.jobs.is_empty()).then_some(self.due)
+    }
+
+    /// Control and stream readability wake the host poll directly. Only work with a deadline sets its timeout.
+    fn next_deadline(&self, now: u64) -> Option<u64> {
+        let dispatch = if self.outgoing.is_some() {
+            None
+        } else if !self.replies.is_empty() {
+            Some(now)
+        } else if !self.engine.data.jobs.is_empty() {
+            self.peers
+                .keys()
+                .filter_map(|peer| self.engine.dispatch_at(peer))
+                .min()
+        } else {
+            None
+        };
+        self.incoming
+            .values()
+            .map(|stream| stream.expires)
+            .chain(self.outgoing.as_ref().map(|stream| stream.expires))
+            .chain(self.uploads.values().map(|upload| {
+                upload
+                    .idle
+                    .saturating_add(IDLE_STAGE)
+                    .min(upload.began.saturating_add(TOTAL_STAGE))
+            }))
+            .chain(
+                self.pages
+                    .values()
+                    .filter_map(|page| page.draft.as_ref().map(|draft| draft.expires)),
+            )
+            .chain(
+                self.notices
+                    .front()
+                    .map(|(_, at)| at.saturating_add(NOTICE_WAIT)),
+            )
+            .chain(
+                self.listening
+                    .as_ref()
+                    .map(|sound| sound.asked.saturating_add(sound::ASK_MS)),
+            )
+            .chain(self.refresh_retry_at())
+            .chain(dispatch.map(|at| {
+                if at <= now {
+                    now.saturating_add(DISPATCH_RETRY_MS)
+                } else {
+                    at
+                }
+            }))
+            .min()
+    }
+
     fn commit<H: Wire + host::Data>(
         &mut self,
         link: &mut Link<'_, H>,
@@ -360,14 +435,17 @@ impl Runner {
                 _ => None,
             })
             .collect();
+        self.routes_stale = false;
         for group in groups {
             if self.group_map(link, &group).is_err() {
                 self.engine.clear_group_routes(&group);
+                self.routes_stale = true;
             }
         }
         true
     }
     fn invalidate_routes(&mut self) {
+        self.routes_stale = true;
         for peer in self.peers.keys() {
             self.engine.set_route(peer.clone(), Route::Denied);
         }
@@ -887,7 +965,7 @@ impl Runner {
             .as_ref()
             .map_or(0, |previous| peers.partition_point(|id| id <= previous));
         for peer in peers.iter().skip(split).chain(peers.iter().take(split)) {
-            if !self.engine.can_dispatch(peer, now) {
+            if self.engine.dispatch_at(peer).is_none_or(|at| at > now) {
                 continue;
             }
             let lane = match self
@@ -1277,6 +1355,112 @@ impl<T> WithComplete<T> for Result<T, Fault> {
 mod wake_tests {
     use super::*;
     use crate::host::scripted::Script;
+
+    fn token(n: u64) -> ScopeId {
+        ScopeId::try_from(format!("{n:064x}")).unwrap()
+    }
+
+    fn expect_wait(state: Runner, now: u64, expected: i32) {
+        let mut host = Script::default();
+        let clock = json!({"status":"ok","value":{"monotonic_ms":now}});
+        host.results.extend([clock.clone(), clock]);
+        run_loop(Link::new(&mut host), state);
+        assert_eq!(host.waits, [expected]);
+    }
+
+    /// An offline outbox has no timer of its own. A staged notification still has one.
+    #[test]
+    fn offline_outbox_waits_for_a_route_or_the_next_notification() {
+        let now = 1500;
+        for (notice, expected) in [(None, -1), (Some(1000), 2500)] {
+            let mut state = Runner {
+                due: now + CHECK_MS,
+                wall_due: now + WALL_EVERY_MS,
+                ..Runner::default()
+            };
+            let peer = token(1);
+            state.engine.set_route(peer.clone(), Route::Offline);
+            state
+                .engine
+                .queue(
+                    RoomKey::Direct(peer),
+                    token(2),
+                    Body::text("Queued until connected".into()),
+                    None,
+                )
+                .unwrap();
+            if let Some(at) = notice {
+                state.notices.push_back(("message".into(), at));
+            }
+            expect_wait(state, now, expected);
+        }
+    }
+
+    /// Long-lived drafts outlast the largest finite wait accepted by the host ABI.
+    #[test]
+    fn distant_draft_expiration_uses_the_largest_legal_poll() {
+        let now = 1500;
+        let mut state = Runner {
+            due: now + CHECK_MS,
+            wall_due: now + WALL_EVERY_MS,
+            ..Runner::default()
+        };
+        state.pages.entry(ui::PAGE.into()).or_default().draft = Some(Draft {
+            selected: ui::Media::File,
+            media_type: None,
+            name: "note.txt".into(),
+            stage: api::Sealed {
+                stage: 1,
+                bytes: 4,
+                sha256: token(1),
+            },
+            expires: now + 240_000,
+            wave: None,
+        });
+        expect_wait(state, now, 30_000);
+    }
+
+    /// Only a usable destination can schedule its transport retry.
+    #[test]
+    fn ready_outbox_wakes_for_backoff_but_a_held_lane_does_not() {
+        let now = 1500;
+        for (blocked, expected) in [(false, 800), (true, -1)] {
+            let mut state = Runner {
+                due: now + CHECK_MS,
+                wall_due: now + WALL_EVERY_MS,
+                ..Runner::default()
+            };
+            let peer = token(1);
+            state.engine.set_route(peer.clone(), Route::Ready);
+            state.peers.insert(
+                peer.clone(),
+                Peer {
+                    alias: "test-device".into(),
+                    name: "Test device".into(),
+                    route: Route::Ready,
+                    can_reply: true,
+                    sleeping: false,
+                    policy: Policy::default(),
+                },
+            );
+            state
+                .engine
+                .queue(
+                    RoomKey::Direct(peer.clone()),
+                    token(2),
+                    Body::text("Message".into()),
+                    None,
+                )
+                .unwrap();
+            let offer = state
+                .engine
+                .next(&peer, now - 200, token(3))
+                .unwrap()
+                .unwrap();
+            state.engine.after_transport(&offer.key, now - 200, blocked);
+            expect_wait(state, now, expected);
+        }
+    }
 
     #[test]
     fn a_call_the_clock_already_took_is_handled_without_waiting_for_the_next_message() {
