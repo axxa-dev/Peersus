@@ -1,4 +1,5 @@
 //! Page controls, publication catalogue and the two ends of a volume session.
+use crate::host::{self, CONFIG, Readiness};
 use crate::protocol::{
     self as wire, Data, FResult, Handle, Item, Message, Offered, Packet, Pipe, VolumeId, Wire,
 };
@@ -22,12 +23,13 @@ const MAX_CALLS: usize = 32;
 const DEVICES_PER_PAGE: usize = 4;
 const CONSENT_WAIT: u32 = 120_000;
 const NAVIGATION: &str = "show-volume";
-const CONFIG: &str = "peersus.config";
 // A capability whose first probe failed is asked again this often, in page ticks of 2.5 s.
 const REPROBE_TICKS: u32 = 4;
 // Without the page open, a failed probe is retried every 10 s for five minutes.
 const MAX_BACKGROUND_PROBES: u32 = 30;
 const NOT_OFFERED: &str = "The publishing device no longer offers that volume.";
+const RESUME_PERMISSION_MISSING: &str =
+    "Remembered mounts: missing permission mounts.provide on this device.";
 
 pub(crate) trait Port: Data {
     fn say(&mut self, message: Operation) -> FResult<()>;
@@ -171,6 +173,7 @@ pub(crate) struct Guest<P> {
     paused: BTreeSet<ScopeId>,
     blocked: BTreeMap<ScopeId, String>,
     retried: BTreeMap<ScopeId, u32>,
+    readiness: Readiness,
     rescan: bool,
     ticks: u32,
     data_turns: u32,
@@ -199,6 +202,7 @@ impl<P: Port> Guest<P> {
             paused: BTreeSet::new(),
             blocked: BTreeMap::new(),
             retried: BTreeMap::new(),
+            readiness: Readiness::default(),
             rescan: false,
             ticks: 0,
             data_turns: 0,
@@ -404,9 +408,14 @@ impl<P: Port> Guest<P> {
             Delivery::Event {
                 provider,
                 service,
+                version: 1,
                 event,
-                ..
-            } if provider == HOST && service == CONFIG && event == "changed" => {
+                data,
+            } if provider == HOST
+                && service == CONFIG
+                && event == "changed"
+                && data.as_object().is_some_and(|fields| fields.is_empty()) =>
+            {
                 self.call(CONFIG, "get", json!({}), Task::Config, 5_000)?;
             }
             Delivery::Event { .. } => {}
@@ -462,6 +471,10 @@ impl<P: Port> Guest<P> {
                 self.support_notice();
             }
             Task::Config => {
+                let was_missing = self.mount_grant_missing();
+                let grant_returned = self.readiness.update(&value).is_ok()
+                    && was_missing
+                    && !self.mount_grant_missing();
                 let settings = &value["settings"];
                 let navigation = settings[NAVIGATION] == true;
                 if navigation && !self.navigation {
@@ -474,12 +487,14 @@ impl<P: Port> Guest<P> {
                     )?;
                 }
                 self.navigation = navigation;
-                // The event names no grant. A fresh device list can show whether this exact denial changed.
-                if self.devices.iter().any(|d| {
-                    d.failure
-                        .as_ref()
-                        .is_some_and(ConnectFailure::stops_retries)
-                }) {
+                // Per-device connection refusals still use the scoped device list.
+                if (grant_returned && !self.saved.is_empty())
+                    || self.devices.iter().any(|d| {
+                        d.failure
+                            .as_ref()
+                            .is_some_and(ConnectFailure::stops_retries)
+                    })
+                {
                     self.request_devices();
                 }
             }
@@ -781,6 +796,20 @@ impl<P: Port> Guest<P> {
                     }
                     self.disconnect(lane, session);
                 }
+                if let Outcome::MissingPermission { permission } = outcome
+                    && permission.owner == HOST
+                    && permission.name == fs::MOUNT_PROVIDE
+                {
+                    // This is a standalone grant: even if the lane is already gone,
+                    // the denial applies to every remembered mount until config answers.
+                    self.readiness.deny(
+                        None,
+                        host::Permission {
+                            owner: permission.owner,
+                            name: permission.name,
+                        },
+                    );
+                }
                 self.notice = why;
             }
             Task::Connect { peer, want } => {
@@ -1058,6 +1087,9 @@ impl<P: Port> Guest<P> {
                         "start",
                         json!({"name":offered.label,"lane":lane,"volume":offered.id,"access":offered.access,"remember":false}),
                     ),
+                    MountChoice::Resume { .. } if self.mount_grant_missing() => {
+                        return Err(RESUME_PERMISSION_MISSING);
+                    }
                     MountChoice::Resume { saved } => (
                         "resume",
                         json!({"saved":saved,"volume":offered.id,"lane":lane,"access":offered.access}),
@@ -1255,6 +1287,12 @@ impl<P: Port> Guest<P> {
         }
     }
 
+    fn mount_grant_missing(&self) -> bool {
+        self.readiness
+            .missing(None, HOST, fs::MOUNT_PROVIDE)
+            .is_some()
+    }
+
     fn devices_result(&mut self, value: Value) {
         let Value::Array(entries) = value else { return };
         let mut previous = std::mem::take(&mut self.devices);
@@ -1296,6 +1334,7 @@ impl<P: Port> Guest<P> {
                 .iter()
                 .any(|device| &device.alias == alias && device.online)
         });
+        let can_restore = !self.mount_grant_missing();
         let online: Vec<_> = self
             .devices
             .iter()
@@ -1331,7 +1370,8 @@ impl<P: Port> Guest<P> {
                 .saved
                 .values()
                 .filter(|mount| {
-                    mount.device.as_ref() == Some(&peer)
+                    can_restore
+                        && mount.device.as_ref() == Some(&peer)
                         && !self.paused.contains(&mount.id)
                         && !self.blocked.contains_key(&mount.id)
                         // The provider can close before Unmount answers. The
@@ -1670,6 +1710,8 @@ impl<P: Port> Guest<P> {
             "the paired device is no longer available to Volume"
         } else if let Some(why) = self.blocked.get(id) {
             why
+        } else if self.mount_grant_missing() {
+            RESUME_PERMISSION_MISSING
         } else if self
             .catalogs
             .get(saved.device.as_deref().unwrap_or(""))

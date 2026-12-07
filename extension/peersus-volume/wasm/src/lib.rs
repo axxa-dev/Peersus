@@ -1,8 +1,17 @@
 //! Portable volume guest; platform filesystem authority stays in the application.
+// The canonical guest glue uses serde_json directly; use the SDK's re-export.
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
+extern crate self as serde_json;
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
+pub(crate) use peersus_api::serde_json::{Value, from_slice, json, to_vec};
+
 #[cfg(any(target_family = "wasm", feature = "native"))]
 mod abi;
 #[cfg(any(test, target_family = "wasm", feature = "native"))]
 mod guest;
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
+#[allow(unexpected_cfgs)] // The shared glue also supports optional development diagnostics.
+mod host;
 #[cfg(all(not(target_family = "wasm"), feature = "native"))]
 mod native;
 #[cfg(any(test, target_family = "wasm", feature = "native"))]

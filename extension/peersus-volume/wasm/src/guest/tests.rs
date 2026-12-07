@@ -11,6 +11,7 @@ const DONE: &str = "The fixture has no more control deliveries";
 struct Broker {
     delivery: VecDeque<Delivery>,
     sent: Vec<Operation>,
+    allow_data_writes: bool,
 }
 
 impl Data for Broker {
@@ -24,8 +25,10 @@ impl Data for Broker {
         Err("Unexpected read in the control fixture")
     }
 
-    fn write(&mut self, _: Handle, _: &[u8]) -> FResult<usize> {
-        Err("Unexpected write in the control fixture")
+    fn write(&mut self, _: Handle, bytes: &[u8]) -> FResult<usize> {
+        self.allow_data_writes
+            .then_some(bytes.len())
+            .ok_or("Unexpected write in the control fixture")
     }
 }
 
@@ -798,6 +801,187 @@ fn answer_connect(guest: &mut Guest<Broker>, result: Outcome) {
         })
         .unwrap();
     guest.control(Delivery::Result { id, result }).unwrap();
+}
+
+fn remembered_restore_fixture() -> (Guest<Broker>, Offered, ScopeId) {
+    let (mut guest, offered) = fixture(fs::MountState::Disconnected);
+    let saved = ScopeId::try_from("b".repeat(64)).unwrap();
+    guest
+        .result(
+            Task::Saved,
+            Outcome::ok(json!([{
+                "id":saved, "volume":offered.id, "device":PEER, "label":offered.label,
+                "location":LOCATION, "requested_access":offered.access
+            }])),
+        )
+        .unwrap();
+    guest.io.allow_data_writes = true;
+    (guest, offered, saved)
+}
+
+fn mount_config(missing_permissions: &[Permission]) -> Outcome {
+    Outcome::ok(json!({
+        "plugin":"volume", "settings":{}, "missing_permissions":missing_permissions,
+        "peers":[{"device":PEER,"online":true,"settings":{},"permissions":[
+            {"owner":HOST,"name":"peers.watch"}
+        ]}]
+    }))
+}
+
+fn offer_remembered_volume(guest: &mut Guest<Broker>, offered: &Offered) {
+    answer_connect(guest, Outcome::ok(json!({"lane":LANE,"claim":1})));
+    guest.with_session(LANE, |guest, session| {
+        guest.ready(session, true)?;
+        guest.peer_packet(
+            LANE,
+            session,
+            Packet::CatalogReply {
+                volumes: vec![offered.clone()],
+            },
+            vec![],
+        )
+    });
+}
+
+fn publisher_opened_volume(guest: &mut Guest<Broker>, offered: &Offered) {
+    guest.with_session(LANE, |guest, session| {
+        guest.peer_packet(
+            LANE,
+            session,
+            Packet::Opened {
+                epoch: 7,
+                access: offered.access,
+            },
+            vec![],
+        )
+    });
+}
+
+fn answer_resume(guest: &mut Guest<Broker>, result: Outcome) {
+    let id = guest
+        .calls
+        .iter()
+        .find_map(|(&id, task)| matches!(task, Task::Mount { lane: LANE }).then_some(id))
+        .expect("no mount request reached the host");
+    guest.control(Delivery::Result { id, result }).unwrap();
+}
+
+#[test]
+fn known_mount_grant_revocation_stops_restoration_before_opening_a_lane() {
+    let (mut guest, offered, saved) = remembered_restore_fixture();
+    let permission = Permission::new(HOST, fs::MOUNT_PROVIDE).unwrap();
+    guest.result(Task::Config, mount_config(&[])).unwrap();
+    guest
+        .result(Task::Config, mount_config(&[permission]))
+        .unwrap();
+    for _ in 0..4 {
+        guest.ticks += 6;
+        guest.devices_result(online_publisher());
+    }
+    assert!(calls(&guest, PEERS, fs::OPEN_DUPLEX).is_empty());
+    assert!(calls(&guest, fs::MOUNTS, "resume").is_empty());
+
+    guest.result(Task::Config, mount_config(&[])).unwrap();
+    guest.devices_result(online_publisher());
+    assert!(resume_queued(&guest, &saved));
+    offer_remembered_volume(&mut guest, &offered);
+    publisher_opened_volume(&mut guest, &offered);
+    assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 1);
+    assert_eq!(calls(&guest, fs::MOUNTS, "resume").len(), 1);
+}
+
+#[test]
+fn mount_grant_revoked_during_a_lane_handshake_stops_resume() {
+    let (mut guest, offered, _) = remembered_restore_fixture();
+    let permission = Permission::new(HOST, fs::MOUNT_PROVIDE).unwrap();
+    guest.result(Task::Config, mount_config(&[])).unwrap();
+    guest.devices_result(online_publisher());
+    offer_remembered_volume(&mut guest, &offered);
+    guest
+        .result(Task::Config, mount_config(&[permission]))
+        .unwrap();
+    publisher_opened_volume(&mut guest, &offered);
+    assert!(calls(&guest, fs::MOUNTS, "resume").is_empty());
+    assert_eq!(calls(&guest, PEERS, fs::CLOSE_DUPLEX).len(), 1);
+}
+
+#[test]
+fn a_raced_mount_grant_denial_stays_parked_until_the_grant_returns() {
+    let (mut guest, offered, saved) = remembered_restore_fixture();
+    let permission = Permission::new(HOST, fs::MOUNT_PROVIDE).unwrap();
+    guest.result(Task::Config, mount_config(&[])).unwrap();
+    guest.devices_result(online_publisher());
+    offer_remembered_volume(&mut guest, &offered);
+    publisher_opened_volume(&mut guest, &offered);
+    let denial = Outcome::MissingPermission { permission };
+    answer_resume(&mut guest, denial.clone());
+    assert_eq!(calls(&guest, PEERS, fs::CLOSE_DUPLEX).len(), 1);
+    // A malformed snapshot does not constitute a fresh readiness answer.
+    guest
+        .result(Task::Config, Outcome::ok(json!({"settings":{}})))
+        .unwrap();
+
+    guest
+        .control(Delivery::Event {
+            provider: HOST.into(),
+            service: CONFIG.into(),
+            version: 1,
+            event: "changed".into(),
+            data: json!({}),
+        })
+        .unwrap();
+    let config_call = guest.next_call;
+    for _ in 0..4 {
+        guest.ticks += 6;
+        guest.devices_result(online_publisher());
+        if resume_queued(&guest, &saved) {
+            offer_remembered_volume(&mut guest, &offered);
+            publisher_opened_volume(&mut guest, &offered);
+            answer_resume(&mut guest, denial.clone());
+        }
+    }
+    assert_eq!(
+        (
+            calls(&guest, PEERS, fs::OPEN_DUPLEX).len(),
+            calls(&guest, fs::MOUNTS, "resume").len(),
+        ),
+        (1, 1),
+        "retry ticks opened another lane or called resume after the denial"
+    );
+
+    guest
+        .control(Delivery::Result {
+            id: config_call,
+            result: mount_config(&[]),
+        })
+        .unwrap();
+    guest.devices_result(online_publisher());
+    offer_remembered_volume(&mut guest, &offered);
+    publisher_opened_volume(&mut guest, &offered);
+    assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 2);
+    assert_eq!(calls(&guest, fs::MOUNTS, "resume").len(), 2);
+}
+
+#[test]
+fn changing_the_mount_grant_does_not_unpark_a_changed_location() {
+    let (mut guest, offered, _) = remembered_restore_fixture();
+    guest.result(Task::Config, mount_config(&[])).unwrap();
+    guest.devices_result(online_publisher());
+    offer_remembered_volume(&mut guest, &offered);
+    publisher_opened_volume(&mut guest, &offered);
+    answer_resume(
+        &mut guest,
+        Outcome::error(fs::MOUNT_LOCATION_CHANGED, "The mount location changed"),
+    );
+    let permission = Permission::new(HOST, fs::MOUNT_PROVIDE).unwrap();
+    guest
+        .result(Task::Config, mount_config(&[permission]))
+        .unwrap();
+    guest.ticks += 6;
+    guest.result(Task::Config, mount_config(&[])).unwrap();
+    guest.devices_result(online_publisher());
+    assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 1);
+    assert_eq!(calls(&guest, fs::MOUNTS, "resume").len(), 1);
 }
 
 /// A checked grant denial stops both discovery and saved restoration, not just the notice.
