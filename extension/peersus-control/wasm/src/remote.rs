@@ -466,25 +466,31 @@ impl State {
         }
     }
 
+    /// Once sent, only a matching broker result says whether this input was admitted.
     fn replay_call<H: Wire + Data>(
         &mut self,
         host: &mut H,
         method: &str,
         args: Value,
     ) -> Result<Value, Refusal> {
-        let mut waits = 0;
+        // Any unread item could be a cancellation we must keep. Leave it on the wire
+        // if the backlog is full; stale results count toward the same work bound.
+        let mut reads = self.waiting.len()..MOST_WAITING;
+        let mut wait_ms = 2 * REPLAY_REPLY_MS;
         self.call_for(host, INPUT, method, args, REPLAY_CALL_MS, |host| {
-            // The broker deadline alone does not bound a reply: the transport may
-            // still be throttling reads and not have admitted this request yet.
-            if waits == 2 {
-                return Err(NO_REPLAY_REPLY);
+            reads.next().ok_or(NO_REPLAY_REPLY)?;
+            // The guest ABI only offers relative polls. Charge each blocking poll
+            // its full window, but drain ready deliveries without spending one.
+            if host.poll(&[], 0)? != Some(0) {
+                if wait_ms == 0 {
+                    return Err(NO_REPLAY_REPLY);
+                }
+                wait_ms -= REPLAY_REPLY_MS;
+                if host.poll(&[], REPLAY_REPLY_MS)? != Some(0) {
+                    return Err(NO_REPLAY_REPLY);
+                }
             }
-            waits += 1;
-            if host.poll(&[], REPLAY_REPLY_MS)? == Some(0) {
-                host.receive()
-            } else {
-                Err(NO_REPLAY_REPLY)
-            }
+            host.receive()
         })
     }
 
@@ -2694,6 +2700,8 @@ mod multiplex_tests {
         refuse_ticket: Option<u64>,
         quick_waiting: bool,
         withhold_quick_replies: bool,
+        /// A blocking poll wakes for each burst; the final burst can precede a ready reply.
+        quick_wakeups: VecDeque<Vec<Value>>,
     }
     impl Wire for Concurrent {
         fn receive(&mut self) -> Result<Value, &'static str> {
@@ -2747,6 +2755,13 @@ mod multiplex_tests {
             timeout_ms: i32,
         ) -> Result<Option<Handle>, &'static str> {
             self.wire.waits.push(timeout_ms);
+            if self.quick_waiting
+                && timeout_ms > 0
+                && self.wire.deliveries.is_empty()
+                && let Some(burst) = self.quick_wakeups.pop_front()
+            {
+                self.wire.deliveries.extend(burst);
+            }
             // The host's rotating readiness cursor may select data ahead of already readable control.
             if self
                 .ready
@@ -2757,6 +2772,7 @@ mod multiplex_tests {
             } else if !self.wire.deliveries.is_empty()
                 || (self.quick_waiting
                     && !self.withhold_quick_replies
+                    && self.quick_wakeups.is_empty()
                     && !self.wire.results.is_empty())
             {
                 Ok(Some(0))
@@ -2918,6 +2934,84 @@ mod multiplex_tests {
             state.advance(&mut host, 7).unwrap()["result"]["status"],
             "ok"
         );
+    }
+
+    /// Two timed waits can both wake for control while the answer is already queued behind it.
+    #[test]
+    fn a_ready_replay_reply_behind_control_bursts_keeps_the_receive_open() {
+        let notices: Vec<_> = (0..MOST_WAITING - 1)
+            .map(|n| json!({"type":"cancelled","ticket":100+n}))
+            .collect();
+        let mut host = Concurrent {
+            quick_wakeups: [notices[..1].to_vec(), notices[1..].to_vec()].into(),
+            ..Concurrent::default()
+        };
+        let mut state = State::default();
+        host.wire.results.extend([
+            ok(json!({"settings":{"independent":false}})),
+            overload("busy"),
+            ok(json!({"applied":1})),
+        ]);
+        state.receive(&mut host, 7, &json!({"peer":"pc"})).unwrap();
+        host.streams.insert(
+            7,
+            [b"{\"t\":\"scroll\",\"dx\":0,\"dy\":1}\n".to_vec()].into(),
+        );
+
+        assert!(state.advance(&mut host, 7).is_none());
+        assert!(state.incoming.contains_key(&7));
+        assert_eq!(state.waiting, notices);
+        let methods: Vec<_> = host.wire.sent.iter().map(|m| &m["method"]).collect();
+        assert_eq!(methods, ["get", "inject", "inject"]);
+    }
+
+    /// Exhausting deferred storage leaves an already-sent request ambiguous, even on cleanup.
+    #[test]
+    fn a_full_deferred_queue_keeps_an_unanswered_replay_ambiguous() {
+        let mut host = Concurrent::default();
+        let mut state = State::default();
+        state.waiting.resize(MOST_WAITING, config_event());
+        let cancellation = json!({"type":"cancelled","ticket":7});
+        host.wire.deliveries.push_back(cancellation.clone());
+        assert_eq!(
+            state.replay_call(&mut host, "release", json!({"owner":"pc","keep":false})),
+            Err(NO_REPLAY_REPLY.into())
+        );
+        assert_eq!(state.waiting.len(), MOST_WAITING);
+        assert_eq!(host.wire.deliveries.front(), Some(&cancellation));
+    }
+
+    /// Spaced notifications must not grant a fresh full reply timeout after every wakeup.
+    #[test]
+    fn unrelated_wakeups_do_not_renew_the_replay_reply_budget() {
+        let mut host = Concurrent {
+            quick_wakeups: (0..MOST_WAITING).map(|_| vec![config_event()]).collect(),
+            ..Concurrent::default()
+        };
+        let mut state = State::default();
+        assert_eq!(
+            state.replay_call(&mut host, "release", json!({"owner":"pc","keep":false})),
+            Err(NO_REPLAY_REPLY.into())
+        );
+        assert!(host.wire.waits.iter().sum::<i32>() <= 2 * REPLAY_REPLY_MS);
+        assert!(!host.quick_wakeups.is_empty());
+    }
+
+    /// Late results are not deferred, but still cost a read from the queue.
+    #[test]
+    fn stale_results_cannot_keep_a_replay_call_reading_indefinitely() {
+        let mut host = Concurrent::default();
+        let mut state = State::default();
+        host.wire.deliveries.extend(std::iter::repeat_n(
+            json!({"type":"result","id":0,"result":{"status":"ok","value":{}}}),
+            2 * MOST_WAITING,
+        ));
+        assert_eq!(
+            state.replay_call(&mut host, "release", json!({"owner":"pc","keep":false})),
+            Err(NO_REPLAY_REPLY.into())
+        );
+        assert!(host.wire.deliveries.len() >= MOST_WAITING);
+        assert!(state.waiting.is_empty());
     }
 
     #[test]
