@@ -1,0 +1,173 @@
+{
+  "manifest_version": 1,
+  "package": {
+    "name": "Monitor",
+    "version": "0.1.0",
+    "author": "Peersus contributors",
+    "link": "https://github.com/DarkPhilosophy/Peersus",
+    "description": "How this device, or a paired device that allows it, is doing: processor, graphics, memory, storage, network and battery, each shown only if you allow it."
+  },
+  "platforms": [
+    "linux",
+    "android",
+    "macos",
+    "windows"
+  ],
+  "program": "peersus_monitor_wasm.wasm",
+  "execution": {
+    "kind": "wasm",
+    "abi": 1
+  },
+  "capabilities": {
+    "monitor.share": "See the numbers of a paired device in Monitor, or let a paired device see the numbers of this one. Which numbers are shown is still decided apart, part by part, by what you allow Monitor to read on the device they come from."
+  },
+  "imports": [
+    {
+      "provider": "host",
+      "service": "peersus.peers",
+      "version": 1,
+      "methods": [
+        "list",
+        "send"
+      ],
+      "events": []
+    },
+    {
+      "provider": "host",
+      "service": "peersus.system",
+      "version": 1,
+      "methods": [
+        "processor",
+        "graphics",
+        "memory",
+        "storage",
+        "network",
+        "battery"
+      ],
+      "events": []
+    },
+    {
+      "provider": "host",
+      "service": "peersus.config",
+      "version": 1,
+      "methods": [
+        "get"
+      ],
+      "events": ["changed"]
+    },
+    {
+      "provider": "host",
+      "service": "peersus.pages",
+      "version": 1,
+      "methods": [
+        "set"
+      ],
+      "events": []
+    },
+    {
+      "provider": "host",
+      "service": "peersus.notify",
+      "version": 1,
+      "methods": [
+        "show"
+      ],
+      "events": []
+    }
+  ],
+  "exports": [
+    {
+      "service": "monitor.page",
+      "version": 1,
+      "description": "What the Monitor page shows, and what a person does on it.",
+      "consumers": [
+        "host"
+      ],
+      "methods": {
+        "event": {
+          "description": "Answers what a person did on the Monitor page with the page as it is after it."
+        }
+      },
+      "events": {}
+    },
+    {
+      "service": "monitor.readings",
+      "version": 2,
+      "description": "Carries Monitor's questions and answers between two paired devices: what one device asks of the other, and the numbers the other is allowed to answer with.",
+      "consumers": [
+        "host"
+      ],
+      "methods": {
+        "receive": {
+          "capability": "monitor.share",
+          "description": "Answers a paired device that asks for this device's numbers with the parts you allowed Monitor to read here, and takes the answer of a device this device asked."
+        }
+      },
+      "events": {}
+    }
+  ],
+  "contributions": {
+    "pages": [
+      {
+        "id": "mon",
+        "label": "Monitor",
+        "placement": "settings",
+        "icon": "overview",
+        "surface": "elements",
+        "source": {
+          "service": "monitor.page",
+          "method": "event"
+        }
+      }
+    ],
+    "settings": [
+      {
+        "id": "monitor-page",
+        "label": "Add Monitor to page",
+        "help": "Also show Monitor as its own page; keep the original Monitor in these settings.",
+        "scope": "global",
+        "kind": {
+          "type": "toggle",
+          "default": false
+        }
+      }
+    ]
+  },
+  "agreements": {
+    "pages": [
+      {
+        "kind": "licence",
+        "title": "Apache License 2.0",
+        "explains": "This extension is licensed under Apache-2.0: you may use, copy, change and share it, and you must keep its licence and notices with copies you share.",
+        "changes": "Accepting lets the application install and run this extension; it grants no extra rights over your files, devices or data.",
+        "spdx": "Apache-2.0",
+        "links": [
+          {
+            "label": "Apache License 2.0 text",
+            "url": "https://www.apache.org/licenses/LICENSE-2.0"
+          }
+        ]
+      },
+      {
+        "kind": "notice",
+        "title": "What this extension does",
+        "explains": "Monitor shows processor, graphics, memory, storage, network and battery readings for this device. A selector lets you switch to a paired device that allows monitoring. Each part is shown only if Monitor is allowed to read it on the device the readings come from. If a part is not allowed, its card says so.",
+        "changes": "After installing, Monitor appears in this extension's settings, and a setting can also add it to the pages. Monitor needs permission to read each part and separate permissions for each paired device. Closing the page stops new polls. The last readings and recent graph points can stay in Monitor's memory after closing until they are replaced or cleared, or the extension stops. Monitor does not save readings to disk. Removing the extension removes the page.",
+        "body": [
+          {
+            "k": "heading",
+            "text": "Showing another device"
+          },
+          {
+            "k": "list",
+            "items": [
+              "Both people allow it. The device that asks needs permission for Monitor to see the other device, send to it and share readings with it (monitor.share). The device that answers needs permission for Monitor to send to the device that asked and share readings with it. If a grant is missing here, Monitor names it; a refusal of the request from the paired device does not say why.",
+              "Part by part. The device that is asked answers only with the parts its own person allowed Monitor to read there. A part it does not allow is said to be not allowed; nothing is guessed or made up.",
+              "One question and at most one answer. A reply can include measurements and the names of the processor and graphics hardware. If you grant storage monitoring here and let Monitor share with a paired device, its reply to that device's storage request can include the system names, when available, and the total and available sizes of up to 16 writable storage volumes. It also indicates which volume holds received files, when known. Monitor sends replies only to the paired device that asked, through the application's encrypted connection.",
+              "Monitor polls about once a second while the page is open and a paired device is selected. It stops polling that device if you close the page or select a different device, if the request is refused, or after three unanswered requests in a row. Select the device again to retry if access is available."
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
