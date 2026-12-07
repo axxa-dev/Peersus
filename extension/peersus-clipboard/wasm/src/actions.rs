@@ -315,18 +315,20 @@ impl<'a, H: Wire + Data> Session<'a, H> {
         let sent = sent?;
         let claim = sent["claim"].as_u64().ok_or(answer::FAILED)?;
         let handle = self.host.open(true, claim).map_err(|_| answer::FAILED)?;
-        let result = (|| {
-            write_all(self.host, handle, &bytes).map_err(|_| answer::FAILED)?;
-            self.host.shutdown(handle).map_err(|_| answer::FAILED)?;
-            // Writing and half-closing is not delivery: only the application's byte count is.
-            match read_ack(self.host, handle) {
-                Ok(DeliveryAck::Delivered(count)) if count == bytes.len() as u64 => Ok(()),
-                Ok(DeliveryAck::NotAccepted) => Err(Blocked::NotAccepted.into()),
-                _ => Err(answer::FAILED.into()),
-            }
-        })();
+        let written = write_all(self.host, handle, &bytes).is_ok();
+        let closed_write = self.host.shutdown(handle).is_ok();
+        // A refusal can stop the forward half while its terminal is still readable on the reverse half.
+        let receipt = read_ack(self.host, handle);
         self.host.close(handle);
-        result
+        match receipt {
+            Ok(DeliveryAck::NotAccepted) => Err(Blocked::NotAccepted.into()),
+            Ok(DeliveryAck::Delivered(count))
+                if written && closed_write && count == bytes.len() as u64 =>
+            {
+                Ok(())
+            }
+            _ => Err(answer::FAILED.into()),
+        }
     }
 
     /// The application's account of this extension and the devices it may send to. `None` when it cannot be read or is
@@ -805,6 +807,123 @@ mod tests {
             assert_eq!(reply["result"]["status"], "error");
             assert_eq!(reply["result"]["message"], answer::FAILED);
             assert_eq!(host.closed, 1, "the connection is closed whatever happened");
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    enum WriteStop {
+        AfterPrefix,
+        AtShutdown,
+    }
+
+    /// Only the forward half fails; the reverse half still carries the owner's scripted receipt.
+    struct InterruptedShare {
+        script: Script,
+        stop: WriteStop,
+    }
+
+    impl Wire for InterruptedShare {
+        fn receive(&mut self) -> Result<Value, &'static str> {
+            self.script.receive()
+        }
+        fn send(&mut self, value: Value) -> Result<(), &'static str> {
+            self.script.send(value)
+        }
+    }
+
+    impl Data for InterruptedShare {
+        fn open(&mut self, claim: bool, number: u64) -> Result<host::Handle, &'static str> {
+            self.script.open(claim, number)
+        }
+        fn read(&mut self, handle: host::Handle, into: &mut [u8]) -> Result<usize, &'static str> {
+            self.script.read(handle, into)
+        }
+        fn write(&mut self, handle: host::Handle, from: &[u8]) -> Result<usize, &'static str> {
+            if matches!(self.stop, WriteStop::AfterPrefix) && !self.script.written.is_empty() {
+                return Err("write half stopped");
+            }
+            self.script.write(handle, from)
+        }
+        fn shutdown(&mut self, handle: host::Handle) -> Result<(), &'static str> {
+            match self.stop {
+                WriteStop::AtShutdown => Err("half-close failed"),
+                WriteStop::AfterPrefix => self.script.shutdown(handle),
+            }
+        }
+        fn close(&mut self, handle: host::Handle) {
+            self.script.close(handle);
+        }
+        fn poll(
+            &mut self,
+            handles: &[host::Handle],
+            timeout_ms: i32,
+        ) -> Result<Option<host::Handle>, &'static str> {
+            self.script.poll(handles, timeout_ms)
+        }
+    }
+
+    /// Run an explicit share against a stopped write half with exactly one claim and terminal.
+    fn interrupted_share(stop: WriteStop, receipt: &Value) -> (Value, Script) {
+        let mut host = InterruptedShare {
+            script: Script {
+                write_chunk: 1,
+                ..Script::default()
+            },
+            stop,
+        };
+        host.script.results.extend(captured("hello"));
+        host.script
+            .results
+            .push_back(json!({"status":"ok","value":{"claim":99}}));
+        let body = serde_json::to_vec(receipt).unwrap();
+        let mut frame = (body.len() as u32).to_be_bytes().to_vec();
+        frame.extend(body);
+        host.script.incoming.push_back(frame);
+        let Handled::Replied { reply, .. } = super::handle(
+            &mut host,
+            &call("share", json!({"peer":"phone"})),
+            &mut 0,
+            &mut Readiness::default(),
+            &mut VecDeque::new(),
+        ) else {
+            panic!("an interrupted share still replies");
+        };
+        assert_eq!(host.script.opened, [(true, 99)]);
+        assert_eq!(host.script.closed, 1);
+        assert_eq!(
+            host.script
+                .sent
+                .iter()
+                .filter(|m| m["method"] == "send")
+                .count(),
+            1
+        );
+        (reply["result"].clone(), host.script)
+    }
+
+    #[test]
+    fn an_early_refusal_survives_write_or_shutdown_failure_without_retry() {
+        let refusal = json!({"status":"not-accepted"});
+        for stop in [WriteStop::AfterPrefix, WriteStop::AtShutdown] {
+            let (result, script) = interrupted_share(stop, &refusal);
+            assert_eq!(result, refusal);
+            assert!(script.incoming.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_matching_receipt_cannot_confirm_an_interrupted_write() {
+        let count = json!(wire::encode("hello").unwrap().len());
+        for stop in [WriteStop::AfterPrefix, WriteStop::AtShutdown] {
+            let (result, script) = interrupted_share(stop, &count);
+            assert_eq!(
+                result,
+                json!({"status":"error","code":"failed","message":answer::FAILED})
+            );
+            assert!(
+                script.incoming.is_empty(),
+                "the terminal receipt must still be read"
+            );
         }
     }
 
