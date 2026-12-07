@@ -52,15 +52,7 @@ impl Runner {
         link: &mut Link<'_, H>,
         config: &Value,
     ) {
-        let allowed = |name: &str| {
-            config["missing_permissions"]
-                .as_array()
-                .is_some_and(|missing| {
-                    !missing
-                        .iter()
-                        .any(|p| p["owner"] == "host" && p["name"] == name)
-                })
-        };
+        let allowed = |name: &str| self.readiness.missing(None, "host", name).is_none();
         self.features.select = allowed("files.select");
         self.features.export = allowed(api::EXPORT);
         self.features.notify = allowed("notify.show");

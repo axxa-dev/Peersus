@@ -82,10 +82,15 @@ impl<'a, H: Wire + host::Data> Link<'a, H> {
         timeout_ms: u32,
     ) -> std::result::Result<Value, Refusal> {
         let id = self.request(service, method, args, timeout_ms)?;
+        outcome(&self.wait_for(id)?)
+    }
+
+    /// Keep the full broker outcome when the caller needs its typed local permission refusal.
+    pub fn wait_for(&mut self, id: u64) -> std::result::Result<Value, Refusal> {
         loop {
-            let item = self.host.receive().map_err(|_| Refusal::Closed)?;
+            let mut item = self.host.receive().map_err(|_| Refusal::Closed)?;
             if item["type"] == "result" && item["id"].as_u64() == Some(id) {
-                return outcome(&item["result"]);
+                return Ok(item["result"].take());
             }
             self.defer(item)?;
         }
@@ -131,13 +136,6 @@ impl<'a, H: Wire + host::Data> Link<'a, H> {
             .map_err(|_| Fault::Storage)?["monotonic_ms"]
             .as_u64()
             .ok_or(Fault::Storage)
-    }
-    /// The date and time on this device, or `None` when Chat may not read it (no `clock.wall` grant) or the answer is not
-    /// one the application gives. Never a fault: messages simply show no time.
-    pub fn wall(&mut self) -> Option<api::WallTime> {
-        let answer: api::WallTime =
-            parse(self.call(api::CLOCK, api::WALL, json!({}), 2000).ok()?).ok()?;
-        answer.valid().then_some(answer)
     }
     fn storage<T: DeserializeOwned>(&mut self, method: &str, args: impl Serialize) -> Result<T> {
         self.ask(api::STORAGE, method, args, 5000)

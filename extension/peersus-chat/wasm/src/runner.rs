@@ -60,13 +60,14 @@ struct Reply {
     key: Key,
     verdict: Verdict,
 }
+const WATCH_GRANT: &str = "peers.watch";
 /// How often the date and time are read again.
 const WALL_EVERY_MS: u64 = 10_000;
 #[derive(Default)]
 struct Runner {
     engine: Engine,
     revision: u64,
-    owner: String,
+    readiness: host::Readiness,
     peers: BTreeMap<ScopeId, Peer>,
     alias: BTreeMap<String, ScopeId>,
     incoming: BTreeMap<Handle, Incoming>,
@@ -91,8 +92,8 @@ struct Runner {
     listening: Option<ui::Listening>,
     /// The conversation of the notification the person last tapped, for the page the application opens for it.
     opening: Option<RoomKey>,
-    /// When to read the date and time again (`clock.wall`), on the monotonic clock.
-    wall_due: u64,
+    /// Next opportunistic wall sample on the monotonic clock, absent while the grant is unknown or missing.
+    wall_due: Option<u64>,
 }
 
 pub(crate) fn run<H: Wire + host::Data>(host: &mut H) -> i32 {
@@ -131,12 +132,6 @@ fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i
         if state.fault {
             return 1;
         }
-        if now >= state.wall_due {
-            // Often enough that a message's minute is right, rarely enough to cost nothing; without the grant the
-            // answer is `None` and messages show no time.
-            state.engine.wall = link.wall();
-            state.wall_due = now.saturating_add(WALL_EVERY_MS);
-        }
         state.expire_drafts(&mut link, now);
         state.notify_waiting(&mut link, now);
         state.pump_sound(&mut link, now);
@@ -147,6 +142,7 @@ fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i
         if stalled || state.fault {
             return 1;
         }
+        state.sample_wall(&mut link, now);
         if let Some(message) = link.deferred.pop_front()
             && !state.control(&mut link, message, now)
         {
@@ -230,6 +226,46 @@ fn woken<H: Wire>(link: &mut Link<'_, H>) -> Result<Option<Value>, &'static str>
 }
 
 impl Runner {
+    fn can_try(&self, grant: &str) -> bool {
+        self.readiness.owner().is_some() && self.readiness.missing(None, "host", grant).is_none()
+    }
+
+    /// `None` is a known missing local grant, whether learned from configuration or at admission.
+    fn optional_call<H: Wire + host::Data>(
+        &mut self,
+        link: &mut Link<'_, H>,
+        service: &str,
+        method: &str,
+        grant: &str,
+    ) -> Result<Option<Value>, Refusal> {
+        if !self.can_try(grant) {
+            return Ok(None);
+        }
+        let id = link.request(service, method, json!({}), 2000)?;
+        let result = link.wait_for(id)?;
+        if let Some(host::Blocked::MissingPermission(permission)) = host::Blocked::read(&result)
+            && permission.is("host", grant)
+        {
+            self.readiness.deny(None, permission);
+            return Ok(None);
+        }
+        store::outcome(&result).map(Some)
+    }
+
+    /// An absent or invalid wall clock never prevents showing a message.
+    fn sample_wall<H: Wire + host::Data>(&mut self, link: &mut Link<'_, H>, now: u64) {
+        if self.wall_due.is_some_and(|due| now >= due) {
+            let result = self.optional_call(link, api::CLOCK, api::WALL, api::WALL_CAPABILITY);
+            self.wall_due =
+                (!matches!(result, Ok(None))).then(|| now.saturating_add(WALL_EVERY_MS));
+            self.engine.wall = result
+                .ok()
+                .flatten()
+                .and_then(|v| store::parse::<api::WallTime>(v).ok())
+                .filter(api::WallTime::valid);
+        }
+    }
+
     /// Only a failed discovery with queued work needs a timed refresh; valid routes change by event.
     fn refresh_retry_at(&self) -> Option<u64> {
         (self.routes_stale && !self.engine.data.jobs.is_empty()).then_some(self.due)
@@ -330,7 +366,22 @@ impl Runner {
             self.invalidate_routes();
             return false;
         };
-        self.owner = owner.to_owned();
+        // An ordinary page refresh must not probe a grant already denied in this configuration generation.
+        let denied = [api::WALL_CAPABILITY, WATCH_GRANT]
+            .map(|grant| self.readiness.missing(None, "host", grant));
+        if self.readiness.update(&config).is_err() {
+            self.invalidate_routes();
+            return false;
+        }
+        for permission in denied.into_iter().flatten() {
+            self.readiness.deny(None, permission);
+        }
+        if self.can_try(api::WALL_CAPABILITY) {
+            self.wall_due.get_or_insert(0);
+        } else {
+            self.engine.wall = None;
+            self.wall_due = None;
+        }
         self.configure_pages(link, &config);
         let config: BTreeMap<_, _> = config["peers"]
             .as_array()
@@ -338,9 +389,13 @@ impl Runner {
             .flatten()
             .filter_map(|p| Some((p["device"].as_str()?, p)))
             .collect();
-        let Ok(Value::Array(roster)) = link.call(api::PEERS, "list", json!({}), 2000) else {
-            self.invalidate_routes();
-            return false;
+        let roster = match self.optional_call(link, api::PEERS, "list", WATCH_GRANT) {
+            Ok(Some(Value::Array(roster))) => roster,
+            Ok(None) => Vec::new(),
+            _ => {
+                self.invalidate_routes();
+                return false;
+            }
         };
         let roster: BTreeMap<_, _> = roster
             .iter()
@@ -363,15 +418,13 @@ impl Runner {
                 continue;
             };
             let allowed = |owner: &str, name: &str| {
-                config["permissions"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|p| p["owner"] == owner && p["name"] == name)
+                self.readiness
+                    .missing(Some(&entry.device), owner, name)
+                    .is_none()
             };
             let can_reply = allowed("host", "peers.send")
-                && allowed("host", "peers.watch")
-                && allowed(&self.owner, GUARD);
+                && allowed("host", WATCH_GRANT)
+                && allowed(owner, GUARD);
             let route = if !can_reply {
                 Route::Denied
             } else if device["online"] != true {
@@ -437,7 +490,9 @@ impl Runner {
             .collect();
         self.routes_stale = false;
         for group in groups {
-            if self.group_map(link, &group).is_err() {
+            if !self.can_try(WATCH_GRANT) {
+                self.engine.clear_group_routes(&group);
+            } else if self.group_map(link, &group).is_err() {
                 self.engine.clear_group_routes(&group);
                 self.routes_stale = true;
             }
@@ -445,6 +500,10 @@ impl Runner {
         true
     }
     fn invalidate_routes(&mut self) {
+        if self.readiness.owner().is_none() {
+            self.engine.wall = None;
+            self.wall_due = None;
+        }
         self.routes_stale = true;
         for peer in self.peers.keys() {
             self.engine.set_route(peer.clone(), Route::Denied);
@@ -505,6 +564,7 @@ impl Runner {
         now: u64,
     ) -> bool {
         if host::config_changed(&message) {
+            self.readiness = host::Readiness::default();
             self.due = 0;
             return true;
         }
@@ -1368,6 +1428,127 @@ mod wake_tests {
         assert_eq!(host.waits, [expected]);
     }
 
+    fn ok(value: Value) -> Value {
+        json!({"status":"ok","value":value})
+    }
+
+    fn config(missing: &[&str]) -> Value {
+        let missing: Vec<_> = missing
+            .iter()
+            .copied()
+            .chain(["language.read"])
+            .map(|name| json!({"owner":"host","name":name}))
+            .collect();
+        ok(json!({"plugin":"chat","peers":[],"settings":{},"missing_permissions":missing}))
+    }
+
+    fn optional_calls(host: &Script) -> (usize, usize) {
+        let count = |service: &str, method: &str| {
+            host.sent
+                .iter()
+                .filter(|op| {
+                    op["op"] == "call" && op["service"] == service && op["method"] == method
+                })
+                .count()
+        };
+        (count(api::CLOCK, api::WALL), count(api::PEERS, "list"))
+    }
+
+    /// Even the first wall sample waits for the caller's configuration.
+    #[test]
+    fn startup_does_not_probe_known_missing_grants() {
+        let mut host = Script {
+            silent: true,
+            ..Script::default()
+        };
+        host.results.extend([
+            ok(json!({"revision":0,"keys":[],"more":false})),
+            ok(json!({"monotonic_ms":100})),
+            config(&["clock.wall", "peers.watch"]),
+            ok(Value::Null),
+            ok(json!({"monotonic_ms":20_000})),
+        ]);
+        run(&mut host);
+        assert_eq!(optional_calls(&host), (0, 0));
+        assert!(!host.waits.is_empty(), "the guest reached its event wait");
+    }
+
+    /// With no local clock grant a message is still rendered, without reusing an old minute.
+    #[test]
+    fn a_revoked_clock_leaves_the_message_visible_without_time() {
+        let mut host = Script::default();
+        let mut state = Runner {
+            primary: Some(false),
+            ..Runner::default()
+        };
+        state.engine.wall = Some(api::WallTime {
+            unix_minute: 29_000_000,
+            utc_offset_minutes: 0,
+        });
+        host.results
+            .extend([config(&["clock.wall"]), ok(json!([]))]);
+        let mut link = Link::new(&mut host);
+        assert!(state.refresh(&mut link, 100));
+        state.sample_wall(&mut link, 100);
+        assert_eq!(optional_calls(link.host), (0, 1));
+        let room = RoomKey::Direct(token(1));
+        let text = "Visible without a timestamp";
+        state
+            .engine
+            .queue(room.clone(), token(2), Body::text(text.into()), None)
+            .unwrap();
+        assert_eq!(state.engine.data.rows.values().next().unwrap().at, None);
+        state.pages.entry(ui::PAGE.into()).or_default().open(room);
+        let view = state
+            .page_event(
+                &mut link,
+                &json!({"page":ui::PAGE,"event":{"t":"open"}}),
+                110,
+            )
+            .unwrap();
+        assert!(
+            view.to_string().contains(text),
+            "the conversation renders the message body"
+        );
+    }
+
+    /// A broker denial can race a readiness snapshot; ordinary page refreshes must not probe it again.
+    #[test]
+    fn checked_optional_refusals_wait_for_config_changed_before_retrying() {
+        let refused =
+            |name| json!({"status":"missing-permission","permission":{"owner":"host","name":name}});
+        let mut host = Script::default();
+        let mut link = Link::new(&mut host);
+        let mut state = Runner {
+            primary: Some(false),
+            ..Runner::default()
+        };
+        link.host
+            .results
+            .extend([config(&[]), refused("peers.watch"), refused("clock.wall")]);
+        state.refresh(&mut link, 100);
+        state.sample_wall(&mut link, 100);
+        assert_eq!(optional_calls(link.host), (1, 1));
+
+        link.host.results.push_back(config(&[]));
+        state.refresh(&mut link, 20_000);
+        state.sample_wall(&mut link, 20_000);
+        assert_eq!(optional_calls(link.host), (1, 1));
+        let event = json!({"type":"event","provider":"host","service":host::CONFIG,"version":1,"event":"changed","data":{}});
+        assert!(state.control(&mut link, event, 20_010));
+        let wall = api::WallTime {
+            unix_minute: 29_000_100,
+            utc_offset_minutes: 60,
+        };
+        link.host
+            .results
+            .extend([config(&[]), ok(json!([])), ok(json!(wall))]);
+        assert!(state.refresh(&mut link, 20_010));
+        state.sample_wall(&mut link, 20_010);
+        assert_eq!(optional_calls(link.host), (2, 2));
+        assert_eq!(state.engine.wall, Some(wall));
+    }
+
     /// An offline outbox has no timer of its own. A staged notification still has one.
     #[test]
     fn offline_outbox_waits_for_a_route_or_the_next_notification() {
@@ -1375,7 +1556,6 @@ mod wake_tests {
         for (notice, expected) in [(None, -1), (Some(1000), 2500)] {
             let mut state = Runner {
                 due: now + CHECK_MS,
-                wall_due: now + WALL_EVERY_MS,
                 ..Runner::default()
             };
             let peer = token(1);
@@ -1402,7 +1582,6 @@ mod wake_tests {
         let now = 1500;
         let mut state = Runner {
             due: now + CHECK_MS,
-            wall_due: now + WALL_EVERY_MS,
             ..Runner::default()
         };
         state.pages.entry(ui::PAGE.into()).or_default().draft = Some(Draft {
@@ -1427,7 +1606,6 @@ mod wake_tests {
         for (blocked, expected) in [(false, 800), (true, -1)] {
             let mut state = Runner {
                 due: now + CHECK_MS,
-                wall_due: now + WALL_EVERY_MS,
                 ..Runner::default()
             };
             let peer = token(1);
