@@ -86,7 +86,7 @@ The application carries a stream one way only (`peersus.peers` `send` writes it,
 question and its answer are two streams of one service, each sent to the device that is spoken to, by the name the application
 gave this extension for it (a device is never named by anything it wrote):
 
-- Service `monitor.readings`, version 1; method `receive`, guarded by the capability `monitor.share`; the application is its
+- Service `monitor.readings`, version 2; method `receive`, guarded by the capability `monitor.share`; the application is its
   only consumer. The application hands a stream to `receive` only from a device whose person allowed `monitor.share`, and says
   whose it is.
 - The question, one short line asked of the chosen device: `{"ask":{"seq":7,"parts":["processor","graphics","memory",

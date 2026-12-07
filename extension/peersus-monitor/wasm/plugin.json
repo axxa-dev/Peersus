@@ -150,8 +150,8 @@
       {
         "kind": "notice",
         "title": "What this extension does",
-        "explains": "Monitor shows a page with the processor, graphics, memory, storage, network and battery of this device, under a bar of this device and the paired devices you let it see. Each part is shown only after you allow it in this extension's permissions; a part you do not allow says so. Choose a paired device and Monitor shows that device's numbers instead, when both devices allow it: on each, its person allows Monitor for the other, and the device asked shares only the parts its own person allowed. It asks about once a second while the page is open and that device is chosen, until access is refused.",
-        "changes": "After installing, Monitor appears in this extension's settings, and a setting can also add it to the pages. Its permissions are per part and, for each paired device, to see it, send to it and share numbers with it. The readings are kept only while the page is open, for its graphs of the last minute; nothing is stored. Another device sees this device's numbers only after you allow Monitor for it here. Removing the extension removes the page.",
+        "explains": "Monitor shows processor, graphics, memory, storage, network and battery readings for this device. A selector lets you switch to a paired device that allows monitoring. Each part is shown only if Monitor is allowed to read it on the device the readings come from. If a part is not allowed, its card says so.",
+        "changes": "After installing, Monitor appears in this extension's settings, and a setting can also add it to the pages. Monitor needs permission to read each part and separate permissions for each paired device. Closing the page stops new polls. The last readings and recent graph points can stay in Monitor's memory after closing until they are replaced or cleared, or the extension stops. Monitor does not save readings to disk. Removing the extension removes the page.",
         "body": [
           {
             "k": "heading",
@@ -160,10 +160,10 @@
           {
             "k": "list",
             "items": [
-              "Both people allow it. On this device and on the other one, Monitor must be allowed to see the other device, to send to it and to share numbers with it (the permission monitor.share). If a grant is missing here, Monitor names it; a refusal from the paired device does not say why.",
+              "Both people allow it. The device that asks needs permission for Monitor to see the other device, send to it and share readings with it (monitor.share). The device that answers needs permission for Monitor to send to the device that asked and share readings with it. If a grant is missing here, Monitor names it; a refusal of the request from the paired device does not say why.",
               "Part by part. The device that is asked answers only with the parts its own person allowed Monitor to read there. A part it does not allow is said to be not allowed; nothing is guessed or made up.",
-              "One question and one answer, nothing more. This device sends one short question; the other device sends one answer with a few numbers (how busy, how warm, how fast, how full), the names of its processor and graphics, and the name its system gives the disk received files go to. They travel straight between the two devices, through the application's encrypted connection, and Monitor sends nothing anywhere else.",
-              "Only while it is useful. About once a second, while the page is open and that device is chosen. It stops when you close the page or choose another device, if access is refused, or if the device does not answer three times in a row. Choosing it again or reopening the page starts a new request if access is available."
+              "One question and at most one answer. A reply can include measurements and the names of the processor and graphics hardware. If you grant storage monitoring here and let Monitor share with a paired device, its reply to that device's storage request can include the system names, when available, and the total and available sizes of up to 16 writable storage volumes. It also indicates which volume holds received files, when known. Monitor sends replies only to the paired device that asked, through the application's encrypted connection.",
+              "Monitor polls about once a second while the page is open and a paired device is selected. It stops polling that device if you close the page or select a different device, if the request is refused, or after three unanswered requests in a row. Select the device again to retry if access is available."
             ]
           }
         ]
