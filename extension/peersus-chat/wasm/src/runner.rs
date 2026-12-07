@@ -865,9 +865,12 @@ impl Runner {
                             Scope::Direct => RoomKey::Direct(peer.clone()),
                             Scope::Group(g) => RoomKey::Group(g.clone()),
                         };
+                        // Operation IDs are unique only for the authenticated sender.
+                        // The fixed-width hex IDs keep this key within storage's 224-byte limit.
                         let reference = format!(
-                            "assets/{}/recv_{}_{:016x}",
+                            "assets/{}/recv/{}/{}_{:016x}",
                             room.namespace(),
+                            peer.as_str(),
                             key.epoch.as_str(),
                             key.seq
                         );
