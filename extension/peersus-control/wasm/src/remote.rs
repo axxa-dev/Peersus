@@ -744,8 +744,8 @@ impl State {
                 outgoing.record_time(at);
             }
             if outgoing.opened_at.is_none() && outgoing.batches >= ROTATE_AFTER && !end {
-                // A page gesture has no forwarding clock. For forwarded input, `next` checks
-                // ready ends before acting on the time or batch limit.
+                // Untimed desktop input can hit the cap here. The page ends on its last batch;
+                // timed desktop input checks ready ends in `next` before rotating.
                 return self.rotate(host);
             }
         }
@@ -960,10 +960,20 @@ impl State {
                             || next.is_some_and(|delivery| !out.measure_delivery(delivery))
                             || out.rotation_wait_ms() == 0)))
         });
-        // A successful early `continues` preserves held input, but only a normal close
-        // releases it. Inspect ready control before rotating rather than restarting an
-        // interrupted wait or making an already-pending end need a fresh connection.
-        if rotate {
+        if rotate
+            && !forwarded
+            && self
+                .outgoing
+                .as_ref()
+                .is_some_and(|out| self.ui.owns_stream(out))
+        {
+            // With no more page deliveries, the bounded wait still has to end the remote hold.
+            let mut ui = std::mem::take(&mut self.ui);
+            let _ = ui.close_rotation(self, host, Vec::new());
+            self.ui = ui;
+        } else if rotate {
+            // A successful desktop continuation can retain held input. Inspect ready control
+            // before rotating rather than making an already-pending end need a new stream.
             let finish_pending = if forwarded && !idle_timeout {
                 if let Some(ready) = delivery.take() {
                     self.keep(ready)?;

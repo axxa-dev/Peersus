@@ -23,7 +23,7 @@ pub struct Ui {
     pad: Option<Pad>,
     /// False by default: taps and tap-to-drag are available unless the setting is turned off.
     pad_motion_only: bool,
-    pad_mode_changed: bool,
+    needs_redraw: bool,
     /// False by default: a mouse button locks when swiped past [`SWIPE_LOCK_PX`]. True: it locks after a hold of
     /// [`HOLD_LOCK_MS`]. Each press keeps the way it began with, so changing the setting never converts a press.
     hold_to_lock: bool,
@@ -45,8 +45,7 @@ pub struct Ui {
     wheel_at: Option<u64>,
     refreshed: u64,
     clock: u64,
-    /// When the connection now open was opened: it is rotated well before the other side's call
-    /// deadline, even through a press held still.
+    /// When the page's stream opened, so a held press cannot extend it past the rotation bound.
     opened: Option<u64>,
 }
 
@@ -247,7 +246,7 @@ impl Ui {
             return;
         }
         self.pad_motion_only = motion_only;
-        self.pad_mode_changed = true;
+        self.needs_redraw = true;
         if motion_only {
             self.last_tap = None;
             if let Some(pad) = &mut self.pad {
@@ -500,6 +499,15 @@ impl Ui {
             }
             return Ok(false);
         }
+        if state
+            .outgoing
+            .as_ref()
+            .is_some_and(|out| self.owns_stream(out) && out.batches >= remote::ROTATE_AFTER - 1)
+        {
+            // End on the final allowed batch instead of letting the transport continue the hold.
+            self.close_rotation(state, host, events)?;
+            return Ok(true);
+        }
         let peer = self.chosen.as_ref().ok_or(remote::answer::REFUSED)?;
         if state.outgoing.is_none() {
             self.opened = Some(at);
@@ -665,6 +673,42 @@ impl Ui {
         Self::page_result(state.finish(host))
     }
 
+    pub(crate) fn owns_stream(&self, out: &remote::Outgoing) -> bool {
+        self.opened.is_some() && self.chosen.as_ref() == Some(&out.device)
+    }
+
+    /// The page has no authenticated desktop visit to retain held input after EOF.
+    /// Release each held button once, on the stream that pressed it, then end its gesture.
+    pub(crate) fn close_rotation<H: Wire + Data>(
+        &mut self,
+        state: &mut State,
+        host: &mut H,
+        mut events: Vec<Value>,
+    ) -> Result<(), &'static str> {
+        let before = events.len();
+        events.extend(Side::BOTH.into_iter().filter_map(|side| {
+            (self.buttons[side as usize].locked() || self.pad_holds(side))
+                .then(|| button_input(side.id(), false))
+        }));
+        let releasing = events.len() != before;
+        // Never open a new stream to send a release for a stream that is already gone.
+        let result = match state.outgoing.as_ref() {
+            Some(out) if self.owns_stream(out) => {
+                state.input(host, &json!({"peer":out.device,"events":events,"end":true}))
+            }
+            _ => Ok(()),
+        };
+        self.opened = None;
+        if releasing || result.is_err() {
+            self.needs_redraw |= self.holding();
+            self.reset_gesture();
+        }
+        if matches!(result, Err(Refusal::Other(_))) {
+            let _ = state.finish(host);
+        }
+        Self::page_result(result)
+    }
+
     fn page_result(result: Result<(), Refusal>) -> Result<(), &'static str> {
         match result {
             Err(Refusal::Other(reason)) => Err(reason),
@@ -684,10 +728,10 @@ impl Ui {
             && self.needs_refresh
             && self.refresh(state, host, at).unwrap_or(false);
         let value = self.page_event(state, host, event, at)?;
-        let pad_mode_changed = std::mem::take(&mut self.pad_mode_changed);
+        let needs_redraw = std::mem::take(&mut self.needs_redraw);
         Ok(
             if self.observe_stop(state, host)
-                || (stopped || changed || pad_mode_changed) && value.is_null()
+                || (stopped || changed || needs_redraw) && value.is_null()
             {
                 self.tree()
             } else {
@@ -766,22 +810,10 @@ impl Ui {
                 }
                 if self
                     .opened
-                    .is_some_and(|opened| at.saturating_sub(opened) >= 5000)
+                    .is_some_and(|opened| at.saturating_sub(opened) >= remote::ROTATE_MS)
                 {
-                    self.opened = None;
-                    // As after a submit: a rotation that failed leaves nothing held here, whatever the other
-                    // computer still holds, and the page says so.
-                    match state.rotate(host) {
-                        Ok(()) => {}
-                        Err(Refusal::Blocked(_)) => {
-                            let _ = self.observe_stop(state, host);
-                            return Ok(self.tree());
-                        }
-                        Err(Refusal::Other(_)) => {
-                            let _ = self.end(state, host);
-                            return Ok(self.tree());
-                        }
-                    }
+                    // Timeout housekeeping still redraws if the close is not acknowledged.
+                    let _ = self.close_rotation(state, host, Vec::new());
                 }
                 // The list is read again in the background: one read that fails keeps the list as it was.
                 let refreshed = self.list_block.is_none()
@@ -820,20 +852,7 @@ impl Ui {
                     return Ok(self.tree());
                 }
                 if self.holding() {
-                    // Close this batch to read its acknowledgement without
-                    // releasing the held button or ending another gesture.
-                    self.opened = None;
-                    match state.rotate(host) {
-                        Ok(()) => {}
-                        Err(Refusal::Blocked(_)) => {
-                            let _ = self.observe_stop(state, host);
-                            return Ok(self.tree());
-                        }
-                        Err(Refusal::Other(reason)) => {
-                            let _ = self.end(state, host);
-                            return Err(reason);
-                        }
-                    }
+                    self.close_rotation(state, host, Vec::new())?;
                 } else {
                     self.rest(state, host)?;
                 }
@@ -1646,6 +1665,30 @@ mod tests {
         event(ui, state, host, id, "move", 1000 + FAR, 2000, at + 10);
         event(ui, state, host, id, "up", 1000 + FAR, 2000, at + 20);
         at + 20
+    }
+
+    fn assert_motion_after_rotation_is_unheld(
+        ui: &mut Ui,
+        state: &mut State,
+        host: &mut Script,
+        at: u64,
+    ) {
+        let sent = host.written.len();
+        let opened = host.opened.len();
+        event(ui, state, host, "pad", "move", 9000, 1000, at + 1);
+        assert_eq!(host.written.len(), sent, "the old contact was discarded");
+        assert_eq!(host.opened.len(), opened);
+
+        claim(host);
+        event(ui, state, host, "pad", "down", 1000, 1000, at + 2);
+        event(ui, state, host, "pad", "move", 9000, 1000, at + 3);
+        assert_eq!(host.opened.len(), opened + 1);
+        assert_eq!(host.stream_start, sent);
+        assert!(!ui.has_mouse_lock() && !ui.pad_holds(Side::Left) && !ui.pad_holds(Side::Right));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&host.written[sent..]).unwrap(),
+            json!({"t":"move","dx":20.0,"dy":0.0})
+        );
     }
 
     #[test]
@@ -2830,34 +2873,46 @@ mod tests {
     }
 
     #[test]
-    fn keyboard_submission_awaits_acknowledgement_without_releasing_a_locked_button() {
+    fn keyboard_submission_awaits_acknowledgement_after_releasing_a_locked_button() {
         for confirmed in [false, true] {
             let (mut ui, mut state, mut host) = ready_holding();
+            let resting = ui.tree();
             let held_at = lock_button(&mut ui, &mut state, &mut host, "left", 10);
+            event(
+                &mut ui,
+                &mut state,
+                &mut host,
+                "pad",
+                "down",
+                1000,
+                1000,
+                held_at + 1,
+            );
             host.acks = confirmed;
             host.silent = !confirmed;
+            let at = held_at + 2;
             let result = ui.event(
                 &mut state,
                 &mut host,
-                &json!({"t":"submit","id":"keyboard","text":"abc","at":held_at + 1}),
+                &json!({"t":"submit","id":"keyboard","text":"abc","at":at}),
             );
-            if confirmed {
-                assert!(result.is_ok());
-                assert!(ui.buttons[Side::Left as usize].locked());
-            } else {
-                assert_eq!(result, Err(remote::answer::STOPPED));
-                assert!(!ui.has_mouse_lock());
-            }
-            assert!(state.outgoing.is_none());
-            assert_eq!(host.shutdowns, 1);
             assert_eq!(
                 written(&host),
                 [
                     button_input("left", true),
                     json!({"t":"text","text":"abc"}),
-                    json!({"continues":true}),
-                ]
+                    button_input("left", false),
+                ],
+                "release written on the same stream as the press and text"
             );
+            assert!(!ui.holding() && state.outgoing.is_none());
+            assert_eq!((host.opened.len(), host.shutdowns, host.closed), (1, 1, 1));
+            if confirmed {
+                assert_eq!(result, Ok(resting));
+                assert_motion_after_rotation_is_unheld(&mut ui, &mut state, &mut host, at);
+            } else {
+                assert_eq!(result, Err(remote::answer::STOPPED));
+            }
         }
     }
 
@@ -2962,22 +3017,106 @@ mod tests {
     }
 
     #[test]
-    fn a_press_held_still_rotates_its_connection_before_the_other_side_gives_up() {
-        let (mut ui, mut state, mut host) = ready_holding();
-        event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
-        let held_at = 100 + HOLD_LOCK_MS;
-        for at in [held_at, held_at + 5000] {
+    fn a_page_button_is_released_when_its_stream_reaches_five_seconds() {
+        for lifted in [false, true] {
+            let (mut ui, mut state, mut host) = ready_holding();
+            let resting = ui.tree();
+            event(&mut ui, &mut state, &mut host, "left", "down", 0, 0, 100);
+            let held_at = 100 + HOLD_LOCK_MS;
             host.results
                 .push_back(json!({"status":"ok","value":ui.devices}));
-            tick(&mut ui, &mut state, &mut host, at);
+            tick(&mut ui, &mut state, &mut host, held_at);
+            if lifted {
+                event(
+                    &mut ui,
+                    &mut state,
+                    &mut host,
+                    "left",
+                    "up",
+                    0,
+                    0,
+                    held_at + 1,
+                );
+            }
+            event(
+                &mut ui,
+                &mut state,
+                &mut host,
+                "pad",
+                "down",
+                1000,
+                1000,
+                held_at + 2,
+            );
+            host.results
+                .push_back(json!({"status":"ok","value":ui.devices}));
+            let at = held_at + 5000;
+            tick(&mut ui, &mut state, &mut host, at - 1);
+            assert!(ui.has_mouse_lock() && state.outgoing.is_some());
+            assert_eq!(written(&host), [button_input("left", true)]);
+
+            let drawn = tick(&mut ui, &mut state, &mut host, at);
+            assert_eq!(
+                written(&host),
+                [button_input("left", true), button_input("left", false)]
+            );
+            assert!(!ui.holding() && state.outgoing.is_none());
+            assert_eq!((host.opened.len(), host.shutdowns, host.closed), (1, 1, 1));
+            assert_eq!(drawn, resting);
+            assert_motion_after_rotation_is_unheld(&mut ui, &mut state, &mut host, at);
         }
-        let lines = String::from_utf8(host.written.clone()).unwrap();
-        assert!(
-            lines.lines().any(|l| l == remote::CONTINUES),
-            "rotated, keeping the press: {lines}"
+    }
+
+    #[test]
+    fn a_page_stream_at_its_batch_limit_releases_the_active_pad_drag() {
+        let (mut ui, mut state, mut host) = ready();
+        left_drag(&mut ui, &mut state, &mut host);
+        let mut drawn = Value::Null;
+        for i in 1..remote::ROTATE_AFTER {
+            drawn = event(
+                &mut ui,
+                &mut state,
+                &mut host,
+                "pad",
+                "move",
+                2000 + i as i32,
+                1000,
+                120 + u64::from(i),
+            );
+        }
+        assert_eq!(
+            buttons(&host),
+            [
+                button_input("left", true),
+                button_input("left", false),
+                button_input("left", true),
+                button_input("left", false),
+            ]
         );
-        assert!(state.outgoing.is_none());
-        assert!(ui.buttons[Side::Left as usize].locked());
+        assert!(!ui.holding() && state.outgoing.is_none());
+        assert_eq!((host.opened.len(), host.shutdowns, host.closed), (2, 2, 2));
+        assert_eq!(drawn, ui.tree());
+        assert_motion_after_rotation_is_unheld(&mut ui, &mut state, &mut host, 1000);
+    }
+
+    #[test]
+    fn a_page_stream_that_times_out_in_the_guest_wait_also_ends_the_lock() {
+        let (mut ui, mut state, mut host) = ready();
+        let resting = ui.tree();
+        let at = swipe_lock(&mut ui, &mut state, &mut host, "left", 0);
+        state.ui = ui;
+        host.silent = true;
+        assert_eq!(state.next(&mut host), Ok(None));
+        assert_eq!(
+            written(&host),
+            [button_input("left", true), button_input("left", false)]
+        );
+        assert!(!state.ui.holding() && state.outgoing.is_none());
+        assert_eq!((host.opened.len(), host.shutdowns, host.closed), (1, 1, 1));
+
+        host.silent = false;
+        let mut ui = std::mem::take(&mut state.ui);
+        assert_eq!(tick(&mut ui, &mut state, &mut host, at + 1), resting);
     }
 
     #[test]
