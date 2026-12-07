@@ -2264,12 +2264,16 @@ impl MarkerMap {
     }
 
     fn share(&mut self, lon: f64) {
+        self.share_from("phone", lon);
+    }
+
+    fn share_from(&mut self, alias: &str, lon: f64) {
         self.ticket += 1;
         let mut shared = told(0., lon).shared;
         shared.age = LAST_AFTER;
         self.host.incoming.push_back(wire::encode(&shared).unwrap());
         let delivery = json!({"type":"call","ticket":self.ticket,"method":"receive",
-            "service":wire::SERVICE,"args":{"peer":"phone"}});
+            "service":wire::SERVICE,"args":{"peer":alias}});
         step(&mut self.host, &mut self.state, &delivery).unwrap();
     }
 
@@ -2567,6 +2571,66 @@ fn forgetting_a_device_cancels_its_glide_and_its_next_sighting_is_immediate() {
         map.share(-35.);
         assert_eq!(map.marker("phone").point, map.projected(-35.));
     }
+}
+
+#[test]
+fn revoking_one_watched_peers_sharing_grant_forgets_only_its_marker() {
+    let mut map = MarkerMap::mounted();
+    map.state.listed(&[
+        peer("phone", "Phone", false),
+        peer("tablet", "Tablet", false),
+    ]);
+    let config = map.state.ask_settings()["id"].as_u64().unwrap();
+    map.answer(
+        config,
+        configuration(
+            false,
+            &[],
+            json!([allowed("phone", true), allowed("tablet", true)]),
+        ),
+    );
+    map.share(-45.);
+    map.share_from("tablet", -15.);
+    map.share(25.);
+    map.share_from("tablet", 45.);
+    map.tick(2_000);
+    assert!(map.state.peer_glides.contains_key("phone"));
+    assert!(map.state.peer_glides.contains_key("tablet"));
+    map.state.camera.selected = Some("phone".into());
+    map.state.other_surface.selected = Some("tablet".into());
+    let before = map.state.marker_stamp;
+    let frame = map.state.surface.seq;
+
+    let config = map.state.ask_settings()["id"].as_u64().unwrap();
+    let watching = json!({"device":"phone","permissions":[{"owner":"host","name":WATCH}]});
+    map.answer(
+        config,
+        configuration(false, &[], json!([watching, allowed("tablet", true)])),
+    );
+
+    assert!(
+        !map.state.seen.contains_key("phone"),
+        "forgot the revoked position"
+    );
+    assert!(!map.state.peer_glides.contains_key("phone"));
+    assert_eq!(map.state.camera.selected, None);
+    assert!(map.state.seen.contains_key("tablet"));
+    assert!(map.state.peer_glides.contains_key("tablet"));
+    assert_eq!(map.state.other_surface.selected.as_deref(), Some("tablet"));
+    assert_eq!(map.state.marker_stamp, before + 1);
+
+    // The map's next accepted frame must not need a peer listing to drop the marker.
+    map.tick(2_300);
+    assert!(map.state.surface.seq > frame);
+    assert!(
+        map.state
+            .surface
+            .picture
+            .markers
+            .iter()
+            .all(|marker| marker.id != "phone")
+    );
+    map.marker("tablet");
 }
 
 #[test]

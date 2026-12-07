@@ -958,15 +958,26 @@ impl State {
             }
             self.listed(&[]);
         } else if let Some(peers) = config["peers"].as_array() {
+            let visible = |alias: &str| {
+                peers.iter().any(|peer| peer["device"] == alias)
+                    && self.readiness.owner().is_none_or(|owner| {
+                        self.readiness.missing(Some(alias), owner, SHARE).is_none()
+                    })
+            };
             self.devices.retain_mut(|device| {
-                let alias = Some(device.alias.as_str());
-                device.send_missing = self.readiness.missing(alias, "host", SEND).is_some();
-                peers.iter().any(|peer| peer["device"] == device.alias)
-                    && self
-                        .readiness
-                        .owner()
-                        .is_none_or(|owner| self.readiness.missing(alias, owner, SHARE).is_none())
+                device.send_missing = self
+                    .readiness
+                    .missing(Some(&device.alias), "host", SEND)
+                    .is_some();
+                visible(&device.alias)
             });
+            let seen = self.seen.len();
+            self.seen.retain(|alias, _| visible(alias));
+            if self.seen.len() != seen {
+                self.peer_glides
+                    .retain(|alias, _| self.seen.contains_key(alias));
+                self.marker_stamp = self.marker_stamp.wrapping_add(1);
+            }
         }
         if let Some(block) = self.missing(READ) {
             if self.asked_own != 0 {
