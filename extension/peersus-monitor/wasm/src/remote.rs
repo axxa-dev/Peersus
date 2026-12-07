@@ -314,13 +314,16 @@ impl State {
         handle: Handle,
         bytes: &[u8],
     ) -> Result<(), Refusal> {
-        write_all(host, handle, bytes).map_err(|_| fail::STOPPED)?;
-        host.shutdown(handle).map_err(|_| fail::STOPPED)?;
+        let written = write_all(host, handle, bytes).is_ok();
+        let half_closed = host.shutdown(handle).is_ok();
+        // A refusal can stop the write half before the owner's terminal is read from the reverse half.
         let mut remaining = WAIT_MS;
         self.wait(host, handle, &mut remaining)?;
         match read_ack(host, handle) {
             Ok(DeliveryAck::Delivered(count))
-                if u64::try_from(bytes.len()).is_ok_and(|sent| sent == count) =>
+                if written
+                    && half_closed
+                    && u64::try_from(bytes.len()).is_ok_and(|sent| sent == count) =>
             {
                 Ok(())
             }
@@ -651,7 +654,7 @@ mod tests {
             .collect()
     }
     /// A tick at `at`; the question it asks, if one is due, is given the stream `claim` and written.
-    fn tick(state: &mut State, host: &mut Script, at: u64, claim: u64) -> Vec<Value> {
+    fn tick<H: Wire + Data>(state: &mut State, host: &mut H, at: u64, claim: u64) -> Vec<Value> {
         let calls = state.ask(&event("tick", at));
         if let Some(send) = sends(&calls).first() {
             state.told(&result(&send["id"], ok(json!({"claim":claim}))));
@@ -1083,6 +1086,142 @@ mod tests {
             state.answer(&json!({"t":"choose","id":"device","device":"a"}));
             assert_eq!(sends(&state.ask(&event("tick", 21_000))).len(), 1);
         }
+    }
+
+    #[derive(Clone, Copy)]
+    enum WriteStop {
+        AfterPrefix,
+        AtShutdown,
+    }
+
+    /// Stop the write half while leaving the owner's terminal on the reverse half of the same claim.
+    struct InterruptedStream {
+        script: Script,
+        stop: WriteStop,
+        receipt: Option<Value>,
+    }
+
+    impl InterruptedStream {
+        fn new(stop: WriteStop, receipt: Option<Value>) -> Self {
+            Self {
+                script: Script {
+                    write_chunk: 1,
+                    silent: receipt.is_none(),
+                    ..Script::default()
+                },
+                stop,
+                receipt,
+            }
+        }
+    }
+
+    impl Wire for InterruptedStream {
+        fn send(&mut self, value: Value) -> Result<(), &'static str> {
+            self.script.send(value)
+        }
+        fn receive(&mut self) -> Result<Value, &'static str> {
+            self.script.receive()
+        }
+    }
+
+    impl Data for InterruptedStream {
+        fn open(&mut self, claim: bool, number: u64) -> Result<Handle, &'static str> {
+            let handle = self.script.open(claim, number)?;
+            if claim && let Some(receipt) = self.receipt.take() {
+                let body = serde_json::to_vec(&receipt).unwrap();
+                let mut frame = (body.len() as u32).to_be_bytes().to_vec();
+                frame.extend(body);
+                self.script.incoming.push_back(frame);
+            }
+            Ok(handle)
+        }
+        fn read(&mut self, handle: Handle, into: &mut [u8]) -> Result<usize, &'static str> {
+            self.script.read(handle, into)
+        }
+        fn write(&mut self, handle: Handle, bytes: &[u8]) -> Result<usize, &'static str> {
+            if matches!(self.stop, WriteStop::AfterPrefix)
+                && self.script.written.len() > self.script.stream_start
+            {
+                return Err("write half stopped");
+            }
+            self.script.write(handle, bytes)
+        }
+        fn shutdown(&mut self, handle: Handle) -> Result<(), &'static str> {
+            match self.stop {
+                WriteStop::AtShutdown => Err("half-close failed"),
+                WriteStop::AfterPrefix => self.script.shutdown(handle),
+            }
+        }
+        fn close(&mut self, handle: Handle) {
+            self.script.close(handle);
+        }
+        fn poll(
+            &mut self,
+            handles: &[Handle],
+            timeout_ms: i32,
+        ) -> Result<Option<Handle>, &'static str> {
+            self.script.poll(handles, timeout_ms)
+        }
+    }
+
+    #[test]
+    fn an_early_question_refusal_stops_later_ticks_without_counting_a_miss() {
+        for stop in [WriteStop::AfterPrefix, WriteStop::AtShutdown] {
+            let mut state = showing(&[("a", "Desk")]);
+            let mut host = InterruptedStream::new(stop, Some(json!({"status":"not-accepted"})));
+            tick(&mut state, &mut host, 1000, 9);
+            assert_eq!(state.link(), Some(Link::NotAccepted));
+            assert_eq!(state.talk.silent, 0);
+            assert!(sends(&tick(&mut state, &mut host, 20_000, 10)).is_empty());
+            assert_eq!(host.script.opened, [(true, 9)]);
+            assert_eq!(host.script.closed, 1);
+        }
+    }
+
+    #[test]
+    fn an_interrupted_answer_returns_the_neutral_receipt_to_its_caller() {
+        let refusal = json!({"status":"not-accepted"});
+        for stop in [WriteStop::AfterPrefix, WriteStop::AtShutdown] {
+            let mut host = InterruptedStream::new(stop, Some(refusal.clone()));
+            host.script.incoming.push_back(wire::ask(7));
+            host.script.results.extend(said(1, 2, 3));
+            host.script.results.push_back(ok(json!({"claim":8})));
+            let reply = State::default()
+                .receive(&mut host, &receive_call(3, "a"))
+                .unwrap();
+            assert_eq!(reply["result"], refusal);
+            assert_eq!(host.script.opened, [(false, 3), (true, 8)]);
+            assert_eq!(host.script.closed, 2);
+        }
+    }
+
+    #[test]
+    fn a_matching_receipt_does_not_confirm_an_interrupted_monitor_write() {
+        let bytes = wire::ask(1);
+        for stop in [WriteStop::AfterPrefix, WriteStop::AtShutdown] {
+            let mut host = InterruptedStream::new(stop, Some(json!(bytes.len())));
+            assert!(matches!(
+                State::default().transmit(&mut host, 9, &bytes),
+                Err(Refusal::Other(fail::STOPPED))
+            ));
+            assert!(
+                host.script.incoming.is_empty(),
+                "the terminal receipt must still be read"
+            );
+            assert_eq!(host.script.closed, 1);
+        }
+    }
+
+    #[test]
+    fn an_interrupted_write_waits_only_the_existing_receipt_budget() {
+        let mut host = InterruptedStream::new(WriteStop::AfterPrefix, None);
+        assert!(
+            State::default()
+                .transmit(&mut host, 9, &wire::ask(1))
+                .is_err()
+        );
+        assert_eq!(host.script.waits.iter().sum::<i32>(), WAIT_MS);
+        assert_eq!(host.script.closed, 1);
     }
 
     #[test]
