@@ -100,7 +100,7 @@ evdev.workspace = true
 ashpd.workspace = true
 reis.workspace = true
 x11rb.workspace = true
-xcursor = "=0.3.11"
+xcursor = "=0.3.12"
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
