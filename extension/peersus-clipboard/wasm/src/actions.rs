@@ -13,6 +13,7 @@ use crate::host::{
 };
 use crate::wire::{self, HEADER, MAX_TEXT};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 
 /// The application's own services this extension calls, and their version.
 const PEERS: &str = "peersus.peers";
@@ -82,8 +83,8 @@ pub struct Session<'a, H: Wire + Data> {
     pub ticket: u64,
     next: u64,
     pub(crate) readiness: Readiness,
-    /// Deliveries that arrived while waiting for an answer of ours, to be handled afterwards.
-    pub waiting: Vec<Value>,
+    /// The loop's FIFO, shared by explicit actions and automatic observation across sessions.
+    backlog: &'a mut VecDeque<Value>,
     pub cancelled: bool,
     /// Neither this session nor its caller can continue after losing a deferred delivery.
     pub stopped: bool,
@@ -95,12 +96,12 @@ pub struct Session<'a, H: Wire + Data> {
 }
 
 impl<'a, H: Wire + Data> Session<'a, H> {
-    pub fn new(host: &'a mut H, ticket: u64, next: u64) -> Self {
+    pub fn new(host: &'a mut H, ticket: u64, next: u64, backlog: &'a mut VecDeque<Value>) -> Self {
         Self {
             host,
             ticket,
             next,
-            waiting: Vec::new(),
+            backlog,
             readiness: Readiness::default(),
             cancelled: false,
             stopped: false,
@@ -206,8 +207,8 @@ impl<'a, H: Wire + Data> Session<'a, H> {
                     return Err(answer::CANCELLED.into());
                 }
                 Some(kind @ ("call" | "cancelled" | "event")) => {
-                    if self.waiting.len() < MAX_WAITING {
-                        self.waiting.push(message);
+                    if self.backlog.len() < MAX_WAITING {
+                        self.backlog.push_back(message);
                         continue;
                     }
                     if kind == "call"
@@ -517,7 +518,7 @@ pub fn outcome(result: Result<(), Refusal>, reason: Option<&'static str>) -> Val
 
 /// Whether `delivery` is a call whose cancellation already waits in `backlog`; if so the cancellation is taken out too, and
 /// the call must not be started.
-pub fn withdrawn(delivery: &Value, backlog: &mut std::collections::VecDeque<Value>) -> bool {
+pub fn withdrawn(delivery: &Value, backlog: &mut VecDeque<Value>) -> bool {
     let Some(ticket) = delivery["ticket"]
         .as_u64()
         .filter(|_| delivery["type"] == "call")
@@ -536,12 +537,13 @@ pub fn withdrawn(delivery: &Value, backlog: &mut std::collections::VecDeque<Valu
     }
 }
 
-/// Answer one delivery from the application. Returns the call's ticket and its reply, or `None` for anything that is not a call.
+/// Answer one delivery, leaving concurrent calls, cancellations and events in the loop's FIFO.
 pub fn handle<H: Wire + Data>(
     host: &mut H,
     delivery: &Value,
     next: &mut u64,
     readiness: &mut Readiness,
+    backlog: &mut VecDeque<Value>,
 ) -> Handled {
     if delivery["type"] != "call" {
         return Handled::Ignored;
@@ -549,7 +551,7 @@ pub fn handle<H: Wire + Data>(
     let Some(ticket) = delivery["ticket"].as_u64() else {
         return Handled::Stop;
     };
-    let mut session = Session::new(host, ticket, *next);
+    let mut session = Session::new(host, ticket, *next, backlog);
     session.readiness = std::mem::take(readiness);
     let result = match delivery["method"].as_str() {
         Some("share") => session.send(&delivery["args"], false),
@@ -562,21 +564,16 @@ pub fn handle<H: Wire + Data>(
     if session.stopped {
         return Handled::Stop;
     }
-    let (cancelled, waiting, placed, reason) = (
-        session.cancelled,
-        std::mem::take(&mut session.waiting),
-        session.placed.take(),
-        session.reason,
-    );
-    if cancelled {
+    if session.cancelled {
         // A cancelled call is answered by nobody: the application no longer waits for it.
-        return Handled::Cancelled { waiting, placed };
+        return Handled::Cancelled {
+            placed: session.placed,
+        };
     }
-    let reply = json!({"op":"reply","ticket":ticket,"result":outcome(result, reason)});
+    let reply = json!({"op":"reply","ticket":ticket,"result":outcome(result, session.reason)});
     Handled::Replied {
         reply,
-        waiting,
-        placed,
+        placed: session.placed,
     }
 }
 
@@ -584,13 +581,11 @@ pub enum Handled {
     Ignored,
     Stop,
     Cancelled {
-        waiting: Vec<Value>,
         placed: Option<String>,
     },
     /// `placed` is the text this call put on the clipboard, if it did, so the caller can mark it as received.
     Replied {
         reply: Value,
-        waiting: Vec<Value>,
         placed: Option<String>,
     },
 }
@@ -602,7 +597,23 @@ mod tests {
     use serde_json::json;
 
     fn handle(host: &mut Script, delivery: &Value, next: &mut u64) -> Handled {
-        super::handle(host, delivery, next, &mut Readiness::default())
+        handle_with_backlog(host, delivery, next).0
+    }
+
+    fn handle_with_backlog(
+        host: &mut Script,
+        delivery: &Value,
+        next: &mut u64,
+    ) -> (Handled, VecDeque<Value>) {
+        let mut backlog = VecDeque::new();
+        let handled = super::handle(
+            host,
+            delivery,
+            next,
+            &mut Readiness::default(),
+            &mut backlog,
+        );
+        (handled, backlog)
     }
     fn call(method: &str, args: Value) -> Value {
         json!({"type":"call","ticket":5,"caller":"host","service":"clipboard.text","version":1,"method":method,"args":args})
@@ -653,6 +664,7 @@ mod tests {
             &call("share", json!({"peer":"phone"})),
             &mut next,
             &mut readiness,
+            &mut VecDeque::new(),
         ) else {
             panic!("a blocked share replies");
         };
@@ -672,6 +684,7 @@ mod tests {
             &call("receive", json!({})),
             &mut next,
             &mut readiness,
+            &mut VecDeque::new(),
         ) else {
             panic!("the granted write is handled");
         };
@@ -714,6 +727,7 @@ mod tests {
                 &call("receive", json!({})),
                 &mut 0,
                 &mut readiness,
+                &mut VecDeque::new(),
             ) else {
                 panic!("the refused write must reply");
             };
@@ -883,7 +897,7 @@ mod tests {
         host.deliveries
             .push_back(json!({"type":"cancelled","ticket":5}));
         let mut next = 0;
-        let Handled::Cancelled { waiting, .. } = handle(
+        let (Handled::Cancelled { .. }, waiting) = handle_with_backlog(
             &mut host,
             &call("share", json!({"peer":"phone"})),
             &mut next,
@@ -929,8 +943,8 @@ mod tests {
             json!({"type":"result","id":1,"result":{"status":"ok","value":{"available":false}}}),
         );
 
-        let Handled::Replied { reply, waiting, .. } =
-            handle(&mut host, &call("share", json!({"peer":"phone"})), &mut 0)
+        let (Handled::Replied { reply, .. }, waiting) =
+            handle_with_backlog(&mut host, &call("share", json!({"peer":"phone"})), &mut 0)
         else {
             panic!("the active call can still finish");
         };
@@ -1180,7 +1194,7 @@ mod tests {
         host.results
             .push_back(json!({"status":"ok","value":{"available":false}}));
         let mut next = 0;
-        let Handled::Replied { waiting, .. } = handle(
+        let (Handled::Replied { .. }, waiting) = handle_with_backlog(
             &mut host,
             &call("share", json!({"peer":"phone"})),
             &mut next,
@@ -1228,7 +1242,7 @@ mod tests {
         host.results
             .push_back(json!({"status":"ok","value":{"available":false}}));
         let mut next = 0;
-        let Handled::Replied { waiting, .. } = handle(
+        let (Handled::Replied { .. }, waiting) = handle_with_backlog(
             &mut host,
             &call("share", json!({"peer":"phone"})),
             &mut next,

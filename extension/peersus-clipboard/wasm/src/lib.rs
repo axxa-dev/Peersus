@@ -106,22 +106,22 @@ fn run_loop<H: host::Wire + host::Data>(host: &mut H) -> i32 {
             }
             continue;
         }
-        let (waiting, placed, reply) =
-            match actions::handle(host, &delivery, &mut next, &mut state.readiness) {
-                actions::Handled::Ignored => continue,
-                actions::Handled::Stop => return 1,
-                actions::Handled::Cancelled { waiting, placed } => (waiting, placed, None),
-                actions::Handled::Replied {
-                    reply,
-                    waiting,
-                    placed,
-                } => (waiting, placed, Some(reply)),
-            };
+        let (placed, reply) = match actions::handle(
+            host,
+            &delivery,
+            &mut next,
+            &mut state.readiness,
+            &mut backlog,
+        ) {
+            actions::Handled::Ignored => continue,
+            actions::Handled::Stop => return 1,
+            actions::Handled::Cancelled { placed } => (placed, None),
+            actions::Handled::Replied { reply, placed } => (placed, Some(reply)),
+        };
         // Mark a completed write even if cleanup was cancelled, before running its deferred notice.
         if let Some(text) = placed {
             state.received(text);
         }
-        backlog.extend(waiting);
         if let Some(reply) = reply
             && host.send(reply).is_err()
         {
@@ -135,6 +135,55 @@ mod tests {
     use super::*;
     use crate::host::scripted::Script;
     use serde_json::json;
+
+    /// Both startup observation and an explicit share must account for calls the loop already holds.
+    #[test]
+    fn automatic_and_explicit_shares_use_one_backlog_and_keep_cancellations() {
+        let mut host = Script::default();
+        let share = |ticket| json!({"type":"call","ticket":ticket,"method":"share","args":{"peer":"phone"}});
+        let result =
+            |id, value| json!({"type":"result","id":id,"result":{"status":"ok","value":value}});
+        let config = json!({"plugin":"clipboard","settings":{"automatic":false},"peers":[]});
+        host.deliveries.extend([share(41), share(42)]);
+        host.deliveries
+            .extend(std::iter::repeat_n(json!({"type":"event"}), 30));
+        host.deliveries.extend([
+            result(1, config.clone()),
+            result(2, json!({"reset":true})),
+            share(43), // The second startup pass inherits a full queue.
+            result(3, config),
+            // Starting 41 freed one place. Keep the cancellation there, not the next share.
+            json!({"type":"cancelled","ticket":42}),
+            share(44),
+            result(4, json!({"available":false})),
+        ]);
+
+        assert_eq!(run_loop(&mut host), 0);
+        let replies: Vec<_> = host
+            .sent
+            .iter()
+            .filter(|message| message["op"] == "reply")
+            .map(|message| {
+                (
+                    message["ticket"].as_u64(),
+                    message["result"]["code"].as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            replies,
+            [
+                (Some(43), Some("busy")),
+                (Some(44), Some("busy")),
+                (Some(41), Some("failed"))
+            ]
+        );
+        assert_eq!(
+            host.sent.iter().filter(|m| m["method"] == "read").count(),
+            1
+        );
+        assert!(host.opened.is_empty());
+    }
 
     #[test]
     fn a_receive_cancelled_during_release_does_not_echo_its_committed_write() {

@@ -121,7 +121,7 @@ fn pass<H: Wire + Data>(
     backlog: &mut std::collections::VecDeque<Value>,
     config_signal: bool,
 ) -> Pass {
-    let mut session = Session::new(host, NOT_A_CALL, *next);
+    let mut session = Session::new(host, NOT_A_CALL, *next, backlog);
     session.readiness = std::mem::take(&mut state.readiness);
     let outcome = send_new_copy(&mut session, state, config_signal);
     state.readiness = std::mem::take(&mut session.readiness);
@@ -129,7 +129,6 @@ fn pass<H: Wire + Data>(
     if session.stopped {
         return Pass::Stop;
     }
-    backlog.extend(session.waiting);
     outcome
 }
 
@@ -297,7 +296,7 @@ mod tests {
     fn automatic_pass_stops_when_a_deferred_cancellation_cannot_be_kept() {
         let mut host = Script::default();
         host.deliveries
-            .extend(std::iter::repeat_n(json!({"type":"event"}), 32));
+            .extend(std::iter::repeat_n(json!({"type":"event"}), 31));
         host.deliveries
             .push_back(json!({"type":"cancelled","ticket":77}));
         let mut backlog = std::collections::VecDeque::from([
