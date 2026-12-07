@@ -310,6 +310,13 @@ fn sending(claim: u64, alias: &str, told: Told) -> Sending {
     }
 }
 
+fn refusal_ack() -> Vec<u8> {
+    let body = br#"{"status":"not-accepted"}"#;
+    let mut frame = (body.len() as u32).to_be_bytes().to_vec();
+    frame.extend_from_slice(body);
+    frame
+}
+
 /// The number of the `nth` call the extension sent, of `service` and `method`.
 fn asked(host: &Script, service: &str, method: &str, nth: usize) -> u64 {
     calls(host, service, method)[nth]["id"].as_u64().unwrap()
@@ -550,10 +557,7 @@ fn a_named_share_block_and_neutral_ack_leave_other_destinations_operational() {
     )
     .unwrap();
     let desk = asked(&host, PEERS, "send", 1);
-    let body = br#"{"status":"not-accepted"}"#;
-    let mut refusal = (body.len() as u32).to_be_bytes().to_vec();
-    refusal.extend_from_slice(body);
-    host.incoming.push_back(refusal);
+    host.incoming.push_back(refusal_ack());
     step(
         &mut host,
         &mut state,
@@ -1300,6 +1304,129 @@ fn a_position_that_arrives_in_many_pieces_is_one_message_bounded_by_its_bytes_no
     assert!(!state.seen.contains_key("b2"));
     // Read no further than the one byte that shows it: what is left of it is never asked for.
     assert_eq!(host.waits.len(), wire::MAX + 1);
+}
+
+#[derive(Clone, Copy)]
+enum StopAt {
+    PartialWrite,
+    HalfClose,
+}
+
+/// Only the send half fails; the reverse half and control notifications still use the SDK script.
+struct StoppedStream {
+    at: StopAt,
+    script: Script,
+}
+
+impl StoppedStream {
+    fn new(at: StopAt) -> Self {
+        Self {
+            at,
+            script: Script {
+                write_chunk: 1,
+                ..Script::default()
+            },
+        }
+    }
+}
+
+impl Wire for StoppedStream {
+    fn receive(&mut self) -> Result<Value, &'static str> {
+        self.script.receive()
+    }
+    fn send(&mut self, value: Value) -> Result<(), &'static str> {
+        self.script.send(value)
+    }
+}
+
+impl Data for StoppedStream {
+    fn open(&mut self, claim: bool, number: u64) -> Result<Handle, &'static str> {
+        self.script.open(claim, number)
+    }
+    fn read(&mut self, handle: Handle, into: &mut [u8]) -> Result<usize, &'static str> {
+        self.script.read(handle, into)
+    }
+    fn write(&mut self, handle: Handle, from: &[u8]) -> Result<usize, &'static str> {
+        if matches!(self.at, StopAt::PartialWrite)
+            && self.script.written.len() > self.script.stream_start
+        {
+            return Err("write stopped");
+        }
+        self.script.write(handle, from)
+    }
+    fn shutdown(&mut self, handle: Handle) -> Result<(), &'static str> {
+        match self.at {
+            StopAt::HalfClose => Err("half-close failed"),
+            StopAt::PartialWrite => self.script.shutdown(handle),
+        }
+    }
+    fn close(&mut self, handle: Handle) {
+        self.script.close(handle);
+    }
+    fn poll(&mut self, handles: &[Handle], wait: i32) -> Result<Option<Handle>, &'static str> {
+        self.script.poll(handles, wait)
+    }
+}
+
+#[test]
+fn a_stopped_write_still_blocks_only_the_refused_destination_and_operation() {
+    for stop in [StopAt::PartialWrite, StopAt::HalfClose] {
+        for (purpose, other) in [
+            (Purpose::Share, Purpose::Question),
+            (Purpose::Question, Purpose::Share),
+        ] {
+            let mut state = State::default();
+            let mut host = StoppedStream::new(stop);
+            host.script.incoming.push_back(refusal_ack());
+            let control = event(2, json!({"t":"open"}));
+            host.script.deliveries.push_back(control.clone());
+            match purpose {
+                Purpose::Share => state.outgoing.push(sending(5, "a1", told(1., 2.))),
+                Purpose::Question => state.asks.push((5, "a1".into())),
+            }
+            state.flush(&mut host);
+            assert!(
+                !state.can_send("a1", purpose),
+                "the refusal must stop retries"
+            );
+            assert!(state.can_send("a1", other));
+            assert!(state.can_send("b2", purpose));
+            assert_eq!(state.waiting.pop_front(), Some(control));
+            assert_eq!(host.script.closed, 1);
+        }
+    }
+}
+
+#[test]
+fn a_stopped_write_cannot_be_confirmed_by_a_matching_byte_count() {
+    let fix = told(1., 2.);
+    let count = wire::encode(&fix.shared).unwrap().len() as u64;
+    for stop in [StopAt::PartialWrite, StopAt::HalfClose] {
+        let mut state = State::default();
+        let mut host = StoppedStream::new(stop);
+        host.script.incoming.push_back(ack(count));
+        state.outgoing.push(sending(5, "a1", fix));
+        state.flush(&mut host);
+        assert_eq!(state.delivered.get("a1"), Some(&false));
+        assert!(state.can_send("a1", Purpose::Share));
+        assert!(
+            host.script.incoming.is_empty(),
+            "the terminal receipt was read"
+        );
+    }
+}
+
+#[test]
+fn a_stopped_write_with_no_receipt_times_out_without_blocking_the_destination() {
+    let mut state = State::default();
+    let mut host = StoppedStream::new(StopAt::PartialWrite);
+    host.script.silent = true;
+    state.outgoing.push(sending(5, "a1", told(1., 2.)));
+    state.flush(&mut host);
+    assert_eq!(host.script.waits, [ACK_MS]);
+    assert_eq!(host.script.closed, 1);
+    assert_eq!(state.delivered.get("a1"), Some(&false));
+    assert!(state.can_send("a1", Purpose::Share));
 }
 
 #[test]

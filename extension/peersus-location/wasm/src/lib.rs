@@ -2352,15 +2352,15 @@ impl State {
         }
     }
 
+    /// A stopped write can still have a refusal on the reverse half. Only a finished write can use a byte count.
     fn deliver<H: Wire + Data>(
         &mut self,
         host: &mut H,
         handle: Handle,
         bytes: &[u8],
     ) -> Result<DeliveryAck, &'static str> {
-        write_all(host, handle, bytes)?;
-        host.shutdown(handle)?;
-        read_ack(
+        let written = write_all(host, handle, bytes).and_then(|()| host.shutdown(handle));
+        match read_ack(
             &mut Ready {
                 host,
                 kept: &mut self.waiting,
@@ -2368,7 +2368,10 @@ impl State {
                 cut: &mut self.cut,
             },
             handle,
-        )
+        ) {
+            Ok(DeliveryAck::NotAccepted) => Ok(DeliveryAck::NotAccepted),
+            ack => written.and(ack),
+        }
     }
 
     /// A paired device shared its position: read it, keep it under the name the application gave that device.
