@@ -1733,7 +1733,8 @@ impl<P: Port> Guest<P> {
                         "Remember",
                         mount.saved.is_some(),
                     ));
-                } else if let Some(saved_id) = &mount.saved
+                } else if !active(mount.status.state)
+                    && let Some(saved_id) = &mount.saved
                     && let Some(saved) = self.saved.get(saved_id)
                 {
                     // Ended but remembered: say what its restore waits for, on this one row.
@@ -1744,6 +1745,10 @@ impl<P: Port> Guest<P> {
                             "Retry",
                         ));
                     }
+                    row.push(button(
+                        format!("forget-mount-{}", saved_id.as_str()),
+                        "Forget",
+                    ));
                 }
                 if mount.status.state != fs::MountState::Starting {
                     row.push(button(format!("unmount-{id}"), "Unmount"));

@@ -23,7 +23,9 @@ Taking write access away, on the folder or for a device, refuses new changes at 
 
 ## Mount a folder another device shares
 
-Under **Shared by other devices**, press **Mount…** beside a folder and choose an empty folder of yours. The shared folder appears there, read-only or read and write as it is offered to this device. The **Remember** switch on a mount restores it in the same folder after a restart, after you confirm it in the application; **Remembered mounts** lists them, and **Forget** stops restoring one. Unmounting gives your folder back empty. A mount that was not remembered ends with the application or the extension, and its folder is given back empty too.
+Under **Shared by other devices**, press **Mount…** beside a folder and choose an empty folder of yours. The shared folder appears there, read-only or read and write as it is offered to this device. Turn on **Remember** on the running mount and confirm in the application to restore it in the same folder after a restart.
+
+To stop restoring a running mount, turn off its **Remember** switch. If the mount has ended, press **Forget** on its row. If it has no row of its own, press **Forget** under **Remembered mounts**. Unmounting gives your folder back empty. A mount that was not remembered ends with the application or the extension, and its folder is given back empty too.
 
 A mount attached read-only stays read-only while it is attached; when the publisher raises the access, the page says that read and write is available the next time you mount.
 

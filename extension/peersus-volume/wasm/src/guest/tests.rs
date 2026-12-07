@@ -756,3 +756,28 @@ fn a_remembered_mount_with_its_own_row_is_shown_once() {
     let view = guest.view();
     assert!(view.to_string().contains("Remembered mounts") && has_button(&view, &forget));
 }
+
+/// Forget on an ended mount uses its saved ID; the host's reply leaves Unmount available.
+#[test]
+fn ended_remembered_mount_can_be_forgotten_without_removing_its_row() {
+    let (mut guest, saved, _) = pending_remembered_unmount();
+    let forget = format!("forget-mount-{}", saved.as_str());
+    let view = guest.view();
+    assert!(has_button(&view, &forget));
+    assert!(!view.to_string().contains("Remembered mounts"));
+    guest.press(&forget).unwrap();
+    assert_eq!(
+        calls(&guest, fs::MOUNTS, "forget"),
+        [json!({"saved":saved})]
+    );
+    guest
+        .control(Delivery::Result {
+            id: guest.next_call,
+            result: ok(),
+        })
+        .unwrap();
+    let view = guest.view();
+    assert!(!has_button(&view, &forget));
+    assert!(has_button(&view, &format!("unmount-{OLD}")));
+    assert!(!guest.saved.contains_key(&saved));
+}
