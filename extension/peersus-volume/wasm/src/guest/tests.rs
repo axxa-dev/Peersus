@@ -875,3 +875,94 @@ fn discovery_distinguishes_refusal_from_temporary_unavailability() {
         assert_eq!(calls(&guest, PEERS, fs::OPEN_DUPLEX).len(), 3);
     }
 }
+
+/// Every catalogue button stays reachable, on a host-valid page, using its original device index.
+#[test]
+fn dense_catalogues_page_every_offer_within_the_host_tree_and_reply_limits() {
+    let (mut guest, offer) = fixture(fs::MountState::Disconnected);
+    guest.directory_supported = true;
+    guest.devices.clear();
+    guest.catalogs.clear();
+    let label = "𐐀".repeat(100);
+    for i in 0..2 * wire::MAX_PUBLISHED {
+        let volume = ScopeId::try_from(format!("{i:064x}")).unwrap();
+        let live = i < wire::MAX_PUBLISHED;
+        guest.pubs.insert(
+            volume.clone(),
+            fs::LocalShare {
+                volume,
+                directory: live.then_some(i as u64 + 1),
+                label: label.clone(),
+                location: Some(format!("/shared/{i}/{}", "x".repeat(200))),
+                level: fs::ShareLevel::ReadWrite,
+                remembered: true,
+                state: fs::ShareState::Ready,
+                draining: fs::ShareDrain {
+                    read_only: u16::from(live),
+                    stops: u16::from(live),
+                },
+            },
+        );
+    }
+    let mut expected = BTreeSet::new();
+    for index in 0..21 {
+        let alias = format!("device-{index}");
+        let volumes = (0..wire::MAX_PUBLISHED)
+            .map(|i| {
+                let id = VolumeId::try_from(format!("{i:064x}")).unwrap();
+                expected.insert(format!("mount-{index}-{}", id.as_str()));
+                Offered {
+                    id,
+                    label: label.clone(),
+                    access: offer.access,
+                }
+            })
+            .collect::<Vec<_>>();
+        assert!(wire::valid_catalog(&volumes));
+        guest.catalogs.insert(alias.clone(), volumes);
+        guest.devices.push(Device {
+            alias,
+            name: label.clone(),
+            online: true,
+            missing: None,
+            failure: None,
+        });
+    }
+    let mut seen = BTreeSet::new();
+    for _ in 0..guest.devices.len() {
+        let view = guest.view();
+        let tree = Node::parse(&view).expect("host refused the catalogue page");
+        assert!(peersus_api::message::bounded(&Operation::Reply {
+            ticket: u64::MAX,
+            result: Outcome::ok(view.clone())
+        }));
+        tree.visit(&mut |node| {
+            if let Node::Button { id, .. } = node
+                && id.starts_with("mount-")
+            {
+                assert!(
+                    seen.insert(id.clone()),
+                    "an offer was shown again on the next page"
+                );
+            }
+        });
+        if !has_button(&view, "next-devices") {
+            break;
+        }
+        guest.press("next-devices").unwrap();
+    }
+    assert_eq!(seen, expected);
+    let last = format!("mount-20-{:064x}", 0);
+    assert!(has_button(&guest.view(), &last));
+    guest.press(&last).unwrap();
+    assert_eq!(
+        calls(&guest, PEERS, fs::OPEN_DUPLEX)[0]["device"],
+        "device-20"
+    );
+    guest.press("previous-devices").unwrap();
+    assert!(!has_button(&guest.view(), &last));
+    guest.devices_result(json!([{"device":"device-0","name":"First","online":true}]));
+    let view = guest.view();
+    assert!(has_button(&view, &format!("mount-0-{:064x}", 0)));
+    assert!(!has_button(&view, "next-devices") && !has_button(&view, "previous-devices"));
+}

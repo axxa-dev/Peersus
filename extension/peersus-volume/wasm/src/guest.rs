@@ -18,6 +18,8 @@ const CONTROLS: &str = "volume.controls";
 const PEERS: &str = "peersus.peers";
 const ATTACHED: &[u8] = &[fs::ATTACHED];
 const MAX_CALLS: usize = 32;
+// At eight offers per device, four catalogues use at most 104 nodes and leave room for local controls.
+const DEVICES_PER_PAGE: usize = 4;
 const CONSENT_WAIT: u32 = 120_000;
 const NAVIGATION: &str = "show-volume";
 const CONFIG: &str = "peersus.config";
@@ -163,6 +165,7 @@ pub(crate) struct Guest<P> {
     sessions: BTreeMap<u64, Session>,
     mounts: BTreeMap<u64, Mounted>,
     devices: Vec<Device>,
+    device_page: usize,
     catalogs: BTreeMap<String, Vec<Offered>>,
     saved: BTreeMap<ScopeId, fs::SavedMount>,
     paused: BTreeSet<ScopeId>,
@@ -190,6 +193,7 @@ impl<P: Port> Guest<P> {
             sessions: BTreeMap::new(),
             mounts: BTreeMap::new(),
             devices: Vec::new(),
+            device_page: 0,
             catalogs: BTreeMap::new(),
             saved: BTreeMap::new(),
             paused: BTreeSet::new(),
@@ -1286,6 +1290,7 @@ impl<P: Port> Guest<P> {
                 })
             })
             .collect();
+        self.device_page = self.device_page.min(self.last_device_page());
         self.catalogs.retain(|alias, _| {
             self.devices
                 .iter()
@@ -1513,6 +1518,11 @@ impl<P: Port> Guest<P> {
         )
     }
 
+    /// Last catalogue page after the host has added or removed visible devices.
+    fn last_device_page(&self) -> usize {
+        self.devices.len().saturating_sub(1) / DEVICES_PER_PAGE
+    }
+
     fn press(&mut self, id: &str) -> FResult<()> {
         if id == "add-share" && self.directory_supported {
             self.call(
@@ -1523,6 +1533,10 @@ impl<P: Port> Guest<P> {
                 CONSENT_WAIT,
             )?;
             self.notice = "Choose a folder in the app dialog.".into();
+        } else if id == "previous-devices" {
+            self.device_page = self.device_page.saturating_sub(1);
+        } else if id == "next-devices" {
+            self.device_page = (self.device_page + 1).min(self.last_device_page());
         } else if id == "rescan" {
             self.rescan = true;
             self.blocked.clear();
@@ -1762,6 +1776,7 @@ impl<P: Port> Guest<P> {
         }
         let mut remote = vec![heading("Shared by other devices")];
         if self.mount_supported {
+            let first = self.device_page * DEVICES_PER_PAGE;
             for (
                 index,
                 Device {
@@ -1771,7 +1786,12 @@ impl<P: Port> Guest<P> {
                     failure,
                     ..
                 },
-            ) in self.devices.iter().enumerate()
+            ) in self
+                .devices
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(DEVICES_PER_PAGE)
             {
                 remote.push(text(name));
                 if !online {
@@ -1799,6 +1819,22 @@ impl<P: Port> Guest<P> {
                         button(format!("mount-{index}-{}", offered.id.as_str()), "Mount…"),
                     ]));
                 }
+            }
+            if self.last_device_page() != 0 {
+                let mut pages = Vec::new();
+                if self.device_page != 0 {
+                    pages.push(button("previous-devices", "Previous devices"));
+                }
+                pages.push(muted(&format!(
+                    "Devices {}–{} of {}",
+                    first + 1,
+                    (first + DEVICES_PER_PAGE).min(self.devices.len()),
+                    self.devices.len()
+                )));
+                if self.device_page < self.last_device_page() {
+                    pages.push(button("next-devices", "Next devices"));
+                }
+                remote.push(rows(pages));
             }
             for (&id, mount) in &self.mounts {
                 let place = mount.status.location.as_deref().unwrap_or("");
