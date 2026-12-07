@@ -26,9 +26,6 @@ const CATBOX_LINKS: &str = "https://files.catbox.moe";
 /// The largest file that destination takes from here: one multipart request, and a part is the most the application reads for
 /// one. Anything larger would have to be split, which this destination does not accept, so it is refused before it is sent.
 const CATBOX_MAX: u64 = 6 * 1024 * 1024;
-/// The application's own words when the selection is larger than the limit it was asked for. This extension turns them into a
-/// sentence that names the destination and its limit, since that is what the person chose.
-const SIZE_REFUSED: &str = "Choose a regular file within the upload size limit";
 const NEED_FILE: &str = "Choose one file on Send before uploading";
 const POO_FILE_LIMIT: &str = "Choose a nonempty regular file of up to 250 MiB for poo.wang";
 const POO_KEYLESS_FILE_LIMIT: &str =
@@ -215,6 +212,9 @@ impl<W: Wire> Job<'_, W> {
                         return Err(match message["result"]["code"].as_str() {
                             Some("cancelled") => ActionError::Cancelled,
                             Some("denied") => ActionError::Denied,
+                            Some("too-large") if (service, method) == (FILES, "selected") => {
+                                ActionError::TooLarge("The selected file is outside the size limit")
+                            }
                             Some("unavailable") => {
                                 ActionError::Unavailable("The platform operation is unavailable")
                             }
@@ -501,7 +501,6 @@ impl<W: Wire> Job<'_, W> {
         limit_message: &'static str,
     ) -> Result<(Value, u64), ActionError> {
         // The host can reject before making a snapshot, and never authorizes or sends a truncated file.
-        self.refused = None;
         let selected = self
             .call(
                 "peersus.files",
@@ -509,9 +508,7 @@ impl<W: Wire> Job<'_, W> {
                 json!({"context":context,"max_bytes":max_bytes}),
             )
             .map_err(|error| match error {
-                ActionError::Failed(_) if self.refused.as_deref() == Some(SIZE_REFUSED) => {
-                    ActionError::Unavailable(limit_message)
-                }
+                ActionError::TooLarge(_) => ActionError::TooLarge(limit_message),
                 _ => error,
             })?;
         let file = selected["file"]
@@ -2574,20 +2571,40 @@ mod tests {
     }
     #[test]
     fn a_selection_outside_the_destination_limit_is_refused_before_authorization() {
-        for (method, saved, limit) in [
-            ("choose", Some(true), 250 * 1024 * 1024),
-            ("choose_keyless", Some(false), 25 * 1024 * 1024),
-            ("choose_anonymous", None, 6 * 1024 * 1024),
+        for (method, saved, limit, limit_message) in [
+            ("choose", Some(true), 250 * 1024 * 1024, POO_FILE_LIMIT),
+            (
+                "choose_keyless",
+                Some(false),
+                25 * 1024 * 1024,
+                POO_KEYLESS_FILE_LIMIT,
+            ),
+            ("choose_anonymous", None, 6 * 1024 * 1024, CATBOX_FILE_LIMIT),
         ] {
-            for (answer, code, release) in [
-                (Err("platform-refused"), "unavailable", false),
+            let host_message = "Choose a regular file within the upload size limit";
+            for (answer, message, code, release) in [
+                (Err("too-large"), host_message, "too-large", false),
+                (
+                    Err("too-large"),
+                    "Selection exceeds limit",
+                    "too-large",
+                    false,
+                ),
+                (
+                    Err("platform-refused"),
+                    host_message,
+                    "upload-failed",
+                    false,
+                ),
                 (
                     Ok(json!({"file":"chosen","name":"empty.txt","bytes":0})),
+                    "",
                     "unavailable",
                     true,
                 ),
                 (
                     Ok(json!({"file":"chosen","name":"large.txt","bytes":limit+1})),
+                    "",
                     "too-large",
                     true,
                 ),
@@ -2605,13 +2622,16 @@ mod tests {
                     answers.push(Ok(json!({"released":true})));
                 }
                 let mut wire = told(answers);
-                wire.refusal_message = SIZE_REFUSED;
+                wire.refusal_message = message;
                 let reply = Job::new(&mut wire, 1, 0).action(
                     &mut Key::default(),
                     Some(method),
                     &json!({"context":42}),
                 );
                 assert_eq!(reply["code"], code);
+                if code == "too-large" {
+                    assert_eq!(reply["message"], limit_message);
+                }
                 let expected: &[&str] = if release {
                     &["peersus.files/selected", "peersus.files/release"]
                 } else {
