@@ -681,6 +681,28 @@ fn each_mount_has_its_own_remember_switch_and_its_answer_sets_only_that_mount() 
     assert!(!guest.view().to_string().contains("extension settings"));
 }
 
+/// A refused Remember toggle keeps the old choice and tells the person why it did not change.
+#[test]
+fn refused_remember_mount_shows_the_host_notice_without_changing_the_switch() {
+    let (mut guest, _) = fixture(fs::MountState::MountedReadOnly);
+    guest.page_event(&json!({"t":"toggle","id":format!("remember-mount-{OLD}"),"on":true}));
+    let id = *guest
+        .calls
+        .iter()
+        .find(|(_, task)| matches!(task, Task::RememberMount { mount: OLD }))
+        .unwrap()
+        .0;
+    let reason = "The mount was not remembered.";
+    guest
+        .control(Delivery::Result {
+            id,
+            result: Outcome::error("share-access-unchanged", reason),
+        })
+        .unwrap();
+    assert!(guest.mounts[&OLD].saved.is_none());
+    assert!(guest.view().to_string().contains(reason));
+}
+
 #[test]
 fn open_shows_the_folder_of_a_live_mount_or_a_remembered_one_by_its_id_only() {
     let (mut guest, saved, _) = pending_remembered_unmount();

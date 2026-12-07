@@ -773,6 +773,7 @@ impl<P: Port> Guest<P> {
             | Task::ChangeShare
             | Task::Unmount { .. }
             | Task::ForgetMount { .. }
+            | Task::RememberMount { .. }
             | Task::Shares
             | Task::Saved
             | Task::Reveal => self.notice = why,
