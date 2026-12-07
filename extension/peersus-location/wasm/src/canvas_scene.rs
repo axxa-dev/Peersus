@@ -436,7 +436,7 @@ pub fn render(state: &State, stamp: Stamp, advance: bool, list: &mut List<'_>) -
     if let Some(path) = &layer.land {
         path.paint(p.list, Paint::Fill(Color::Border, 184));
         // The fill already defines coastlines; add their contrast stroke at rest.
-        if view.span > 60. && !opening && stamp.detail != tile::Detail::Gesture {
+        if view.span > 60. && !opening && !stamp.detail.gesture() {
             path.paint(p.list, Paint::Stroke(Color::Muted, 1.2, 184));
         }
     }
@@ -452,17 +452,21 @@ pub fn render(state: &State, stamp: Stamp, advance: bool, list: &mut List<'_>) -
             .paint(p.list, Paint::Stroke(Color::Text, 2., 224));
     }
 
-    // Only a full replacement can take over. Moving the camera can reproject
-    // the last accepted tiles over the complete offline base.
+    // A settled replacement needs full coverage. While dragging, place the decoded
+    // part of one level over the offline map without promoting it to a replacement.
     let (online_drawn, online_labels, previewing_tiles) = if opening {
         (false, Vec::new(), false)
     } else {
         state.online.with_drawing(view, frame, |detail| {
-            let detail = detail
-                .filter(|(_, complete)| state.online_enabled && *complete)
-                .map(|(d, _)| d);
-            let complete = detail.is_some_and(tile::Drawing::has_roads);
-            let preview = if detail.is_none()
+            let selected = detail.filter(|(d, complete)| {
+                state.online_enabled
+                    && (*complete
+                        || stamp.detail == tile::Detail::Pan
+                            && !state.clearing_kept
+                            && d.has_detail())
+            });
+            let covered_roads = selected.is_some_and(|(d, complete)| complete && d.has_roads());
+            let preview = if selected.is_none()
                 && state.online_enabled
                 && !state.clearing_kept
                 && state.map_moving()
@@ -471,19 +475,19 @@ pub fn render(state: &State, stamp: Stamp, advance: bool, list: &mut List<'_>) -
             } else {
                 None
             };
-            if !complete || view.span > 1.25 {
+            if !covered_roads || view.span > 1.25 {
                 layer
                     .detail
                     .secondary_roads
                     .paint(p.list, Paint::Stroke(Color::Muted, 0.8, 255));
             }
-            if !complete {
+            if !covered_roads {
                 layer
                     .detail
                     .roads
                     .paint(p.list, Paint::Stroke(Color::Accent, 1., 255));
             }
-            let Some(detail) = detail.or(preview.as_ref()) else {
+            let Some(detail) = selected.map(|(d, _)| d).or(preview.as_ref()) else {
                 return (false, Vec::new(), false);
             };
             (
@@ -492,11 +496,13 @@ pub fn render(state: &State, stamp: Stamp, advance: bool, list: &mut List<'_>) -
                     .labels
                     .iter()
                     .filter(|l| {
-                        !(stamp.detail.preview() && l.street.is_some()) && clear(l.bounds())
+                        (l.street.is_none()
+                            || matches!(stamp.detail, tile::Detail::Full | tile::Detail::Pan))
+                            && clear(l.bounds())
                     })
                     .map(|l| (l.bounds(), l.name.clone(), l.street))
                     .collect::<Vec<_>>(),
-                preview.is_some(),
+                preview.is_some() || selected.is_some_and(|(_, complete)| !complete),
             )
         })
     };

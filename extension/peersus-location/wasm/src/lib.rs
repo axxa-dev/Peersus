@@ -1720,7 +1720,12 @@ impl State {
             if cancel != 0 {
                 calls.push(cancel_call(cancel));
             }
-            if let Some(request) = self.online.advance(self.now, view, frame) {
+            let request = if self.panning() {
+                self.online.advance_cached(self.now, view, frame)
+            } else {
+                self.online.advance(self.now, view, frame)
+            };
+            if let Some(request) = request {
                 calls.push(self.online_call(request, true));
             }
         }
@@ -2044,7 +2049,10 @@ impl State {
                     self.dragging = Some((x, y));
                 }
             }
-            _ => self.dragging = None,
+            _ => {
+                self.dragging = None;
+                self.last_motion = None;
+            }
         }
     }
 
@@ -2518,7 +2526,9 @@ impl State {
             detail: tile::Detail::Full,
         };
         let opening = self.surface.painted.is_none() && self.surface.raster_pressure.is_some();
-        if self.sharp_gesture() && !opening {
+        let pan =
+            !opening && self.panning() && world::Camera::new(stamp.view, self.frame()).local_map();
+        if !opening && !pan && self.sharp_gesture() {
             stamp.detail = tile::Detail::Gesture;
         } else if let Some(pressure) = &self.surface.raster_pressure
             && (opening
@@ -2533,12 +2543,20 @@ impl State {
                 tile::Detail::Pressure
             };
         }
+        if pan {
+            stamp.detail = tile::Detail::Pan;
+        }
         Some(stamp)
     }
 
     fn map_moving(&self) -> bool {
         self.last_motion
             .is_some_and(|at| self.now.saturating_sub(at) < DETAIL_AFTER_MOTION_MS)
+    }
+
+    /// Once the finger lifts, or stops moving, new tile work can use the chosen camera.
+    fn panning(&self) -> bool {
+        self.dragging.is_some() && self.map_moving()
     }
 
     fn sharp_gesture(&self) -> bool {
@@ -2577,15 +2595,19 @@ impl State {
         if self.surface.painted.is_some_and(|previous| {
             stamp.markers.1.is_some()
                 || previous.markers.1.is_some()
-                || (stamp.detail == tile::Detail::Gesture
-                    && previous.detail == tile::Detail::Gesture
+                || (stamp.detail.gesture()
+                    && previous.detail.gesture()
                     && previous.metrics == stamp.metrics
                     && previous.markers == stamp.markers)
         }) {
             let [width, height] = stamp.metrics.raster.pixels.map(u64::from);
-            let spacing = (width * height * 4 * 1000)
-                .div_ceil(MOTION_BYTES_PER_SECOND)
-                .max(24);
+            let mut spacing = (width * height * 4 * 1000).div_ceil(MOTION_BYTES_PER_SECOND);
+            if stamp.detail != tile::Detail::Pan
+                || self.sharp_gesture()
+                || stamp.markers.1.is_some()
+            {
+                spacing = spacing.max(24);
+            }
             if self.now.saturating_sub(self.surface.painted_at) < spacing {
                 return Ok(());
             }
@@ -2736,13 +2758,14 @@ fn step<H: CanvasIo>(
         delivery["args"]["event"]["t"].as_str(),
         Some("wheel" | "pinch" | "rotate" | "pointer")
     );
-    // A compact high-DPI gesture should publish immediately. Its short page
-    // timer and HTTP results keep decoding in separate fuel turns.
-    let decode_turn = online_result
-        || tick
-        || camera_input
-            && !state.sharp_gesture()
-            && state.now.saturating_sub(state.decoded_at) >= 100;
+    // A translated view uses already packed tiles. Don't trade its frame for a decoder
+    // turn, even if a download started before the drag has just finished.
+    let decode_turn = !state.panning()
+        && (online_result
+            || tick
+            || camera_input
+                && !state.sharp_gesture()
+                && state.now.saturating_sub(state.decoded_at) >= 100);
     let first_frame_due = state.surface.painted.is_none()
         && state.surface.stream.is_some()
         && state.now >= state.surface.retry_at;

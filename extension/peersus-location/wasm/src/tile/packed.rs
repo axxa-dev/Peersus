@@ -11,11 +11,13 @@ const EXTENT: f32 = 4096.;
 const CELLS: u16 = 8;
 
 const ARTERIAL_WIDTH: f32 = 1.6;
-// Optional layers above this much paint are deferred on compact high-DPI
-// gestures. These whole-layer limits keep the major network intact.
+// Bound optional paint during motion without losing the major network.
 const GESTURE_BUILT_UP_VERBS: usize = 2_048;
 const GESTURE_BUILDING_VERBS: usize = 8_192;
 const GESTURE_LOCAL_ROAD_VERBS: usize = 4_096;
+// Wide translucent streets can time out even with few verbs. Sample their batches
+// at low raster densities; this is a cost estimate, not the native render deadline.
+const PAN_STROKE_VERB_PIXELS: f32 = 600_000.;
 const STYLES: [(Layer, Color, f32, u8); 7] = [
     (Layer::BuiltUp, Color::Muted, 0., 26),
     (Layer::Water, Color::Surface, 0., 255),
@@ -80,39 +82,50 @@ pub(super) fn paint(
     scale: u32,
 ) -> bool {
     let mut demand = demand(tiles, span);
+    let mut stride = [1; STYLES.len()];
     if detail.preview() {
-        let has = |layer| {
+        let verbs = |layer| {
             STYLES
                 .into_iter()
-                .zip(demand)
-                .any(|((kind, ..), budget)| kind == layer && budget.paths > 0)
+                .zip(&demand)
+                .find(|((kind, ..), _)| *kind == layer)
+                .map_or(0, |(_, budget)| budget.verbs)
         };
-        let arterials = has(Layer::Road);
-        let streets = arterials || has(Layer::LocalRoad);
-        let has_context = streets || has(Layer::Water) || has(Layer::Park);
-        for ((kind, ..), budget) in STYLES.into_iter().zip(&mut demand) {
-            let defer = match kind {
-                // Footways are still useful when they are the only roads.
-                Layer::Path => streets,
-                Layer::BuiltUp => {
-                    detail == Detail::Gesture
-                        && has_context
-                        && budget.verbs > GESTURE_BUILT_UP_VERBS
+        let arterials = verbs(Layer::Road) > 0;
+        let local = verbs(Layer::LocalRoad);
+        let streets = arterials || local > 0;
+        let has_context = streets || verbs(Layer::Water) > 0 || verbs(Layer::Park) > 0;
+        for (i, ((kind, ..), budget)) in STYLES.into_iter().zip(&mut demand).enumerate() {
+            if detail == Detail::Pan
+                && scale <= 1000
+                && matches!(kind, Layer::LocalRoad | Layer::Path)
+                && budget.verbs > 0
+            {
+                let pixels =
+                    tiles.iter().map(|t| t.stroke_work(kind)).sum::<f32>() * scale as f32 / 1000.;
+                stride[i] = (pixels / PAN_STROKE_VERB_PIXELS).ceil().max(1.) as usize;
+            }
+            let limit = match kind {
+                // A translation gives footways any local-road quota that streets didn't need.
+                Layer::Path if streets && detail == Detail::Pan => {
+                    GESTURE_LOCAL_ROAD_VERBS.saturating_sub(local)
                 }
-                Layer::Building => {
-                    detail == Detail::Gesture
-                        && has_context
-                        && budget.verbs > GESTURE_BUILDING_VERBS
-                }
-                Layer::LocalRoad => {
-                    detail == Detail::Gesture
-                        && arterials
-                        && budget.verbs > GESTURE_LOCAL_ROAD_VERBS
-                }
-                _ => false,
+                Layer::Path if streets => 0,
+                Layer::BuiltUp if detail.gesture() && has_context => GESTURE_BUILT_UP_VERBS,
+                Layer::Building if detail.gesture() && has_context => GESTURE_BUILDING_VERBS,
+                Layer::LocalRoad if detail.gesture() && arterials => GESTURE_LOCAL_ROAD_VERBS,
+                _ => continue,
             };
-            if defer {
-                *budget = Budget::default();
+            if budget.verbs > limit {
+                if detail == Detail::Pan && limit > 0 {
+                    // Sample whole batches across the tiles instead of exhausting the
+                    // budget in the first tile. Never decode or split a path mid-drag.
+                    stride[i] = stride[i].max(budget.verbs.div_ceil(limit));
+                    budget.verbs = limit;
+                    budget.paths = budget.paths.min(limit);
+                } else {
+                    *budget = Budget::default();
+                }
             }
         }
     }
@@ -146,7 +159,7 @@ pub(super) fn paint(
         room[i].verbs += extra.verbs;
     }
     tiles.iter().fold(false, |drawn, tile| {
-        tile.paint(list, &mut room, arterial_hairline) || drawn
+        tile.paint(list, &mut room, &stride, arterial_hairline) || drawn
     })
 }
 
@@ -593,10 +606,23 @@ impl Placement {
         self.paths(kind).count()
     }
 
+    /// Estimate raster work from already packed bounds, not individual vertices.
+    fn stroke_work(&self, kind: Layer) -> f32 {
+        let [l, t, r, b] = self.visible.0;
+        self.batches(kind)
+            .map(|batch| {
+                let [x, y, e, f] = batch.bounds.0;
+                let span = (r.min(e) - l.max(x)).max(0.) + (b.min(f) - t.max(y)).max(0.);
+                span * self.unit * batch.path.len() as f32
+            })
+            .sum()
+    }
+
     fn paint(
         &self,
         list: &mut List<'_>,
         room: &mut [Budget; STYLES.len()],
+        stride: &[usize; STYLES.len()],
         arterial_hairline: bool,
     ) -> bool {
         let mut painted = false;
@@ -619,7 +645,9 @@ impl Placement {
                             .any(|b| kind != Layer::Road || !b.bounds.in_tile())
                 });
         let draw = |list: &mut List<'_>| {
-            for ((kind, fill, stroke, opacity), quota) in STYLES.into_iter().zip(room) {
+            for (i, ((kind, fill, stroke, opacity), quota)) in
+                STYLES.into_iter().zip(room).enumerate()
+            {
                 if quota.paths == 0 || quota.verbs == 0 {
                     continue;
                 }
@@ -633,7 +661,7 @@ impl Placement {
                     };
                     Paint::Stroke(fill, width, opacity)
                 };
-                for path in self.paths(kind) {
+                for path in self.paths(kind).step_by(stride[i]) {
                     if quota.paths == 0 {
                         break;
                     }

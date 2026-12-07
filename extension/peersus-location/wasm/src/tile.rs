@@ -721,12 +721,18 @@ fn thinned(geometry: Vec<Pen>, most: usize) -> Vec<Pen> {
 pub enum Detail {
     Full,
     Gesture,
+    /// Local translation: keep cached paths and names within the motion quotas.
+    Pan,
     Pressure,
     /// A reduced first frame with the offline map and controls, before detailed layers.
     Opening,
 }
 
 impl Detail {
+    pub fn gesture(self) -> bool {
+        matches!(self, Self::Gesture | Self::Pan)
+    }
+
     pub fn preview(self) -> bool {
         self != Self::Full
     }

@@ -959,11 +959,22 @@ impl Online {
             }
         }
         let filtered = |z: usize| !self.current_view_only || z == usize::from(first.z);
+        let whole = CELL * visible.len() as u64;
+        let shown_level = self.displayed.first().map(|id| usize::from(id.z));
         let Some((z, coverage)) = levels
             .into_iter()
             .enumerate()
             .filter(|&(z, area)| area > 0 && filtered(z))
-            .max_by_key(|&(z, area)| (area, std::cmp::Reverse(z.abs_diff(usize::from(first.z)))))
+            .max_by_key(|&(z, area)| {
+                // Before any level covers the new view, keep the accepted scale where it
+                // still overlaps. Include all its cached neighbours, not just the old frame.
+                (
+                    area >= whole,
+                    area < whole && Some(z) == shown_level,
+                    area,
+                    std::cmp::Reverse(z.abs_diff(usize::from(first.z))),
+                )
+            })
         else {
             return (Vec::new(), false);
         };
@@ -978,7 +989,7 @@ impl Online {
                 .iter()
                 .position(|&key| contains(tile.id, key) || contains(key, tile.id))
         });
-        (tiles, coverage >= CELL * visible.len() as u64)
+        (tiles, coverage >= whole)
     }
 }
 
@@ -1226,6 +1237,38 @@ mod tests {
     }
 
     #[test]
+    fn a_pan_can_probe_an_already_saved_neighbour_without_downloading_a_miss() {
+        let mut state = crate::State {
+            online_enabled: true,
+            online: warm(10, 10),
+            ..Default::default()
+        };
+        state.map_at = Some((0., 0., 640., 500.));
+        state.view = View {
+            lon: 0.02125,
+            ..VIEW
+        };
+        let pointer =
+            |phase, x, at| json!({"t":"pointer","id":"map","phase":phase,"x":x,"y":250000,"at":at});
+        assert!(state.act(&pointer("down", 320000, 1)).is_empty());
+        let calls = state.act(&pointer("move", 30000, 50));
+        let get = calls
+            .iter()
+            .find(|call| call["method"] == "get-resource")
+            .expect("local probe");
+        assert_eq!(get["args"]["kept_only"], true);
+        state
+            .online
+            .result(&json!({"status":"error","code":"unavailable"}), state.now);
+        let calls = state.act(&pointer("move", 35000, 90));
+        assert!(
+            calls
+                .iter()
+                .all(|call| call["method"] != "get-resource" || call["args"]["kept_only"] == true)
+        );
+    }
+
+    #[test]
     fn a_new_index_is_saved_only_after_the_replacement_tile_reaches_the_canvas() {
         let mut online = warm(INDEX_AGE + 1, TILE_AGE + 1);
         let old = shown_ids(&online);
@@ -1412,6 +1455,30 @@ mod tests {
                 .unwrap()
                 .starts_with("/planet/new/")
         );
+    }
+
+    #[test]
+    fn a_partial_pan_keeps_the_accepted_level_until_another_covers_the_view() {
+        let mut online = warm(10, 10);
+        online.frame_shown(VIEW, FRAME);
+        let old = online.displayed[0];
+        let visible = [0, 1, 2, 3].map(|column| tile::Key {
+            z: old.z + 1,
+            x: old.x * 2 + 1 + column,
+            y: old.y * 2,
+        });
+        for &id in &visible[1..3] {
+            online.store(downloaded(id), road(id), &visible, 0);
+        }
+        let (part, complete) = online.select(&visible);
+        assert!(!complete);
+        assert_eq!(part.iter().map(|t| t.id).collect::<Vec<_>>(), [old]);
+        for id in [visible[0], visible[3]] {
+            online.store(downloaded(id), road(id), &visible, 0);
+        }
+        let (whole, complete) = online.select(&visible);
+        assert!(complete);
+        assert_eq!(whole.iter().map(|t| t.id).collect::<Vec<_>>(), visible);
     }
 
     #[test]

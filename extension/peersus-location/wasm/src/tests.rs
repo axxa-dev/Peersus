@@ -3825,6 +3825,11 @@ impl StreetScript {
         self.action(json!({"t":"tick","id":"clock","at":self.now}))
     }
 
+    /// One horizontal map drag sample, in logical pixels, at a known event time.
+    fn drag(&mut self, phase: &str, x: u64, at: u64) {
+        self.action(json!({"t":"pointer","id":"map","phase":phase,"x":x*1000,"y":250000,"at":at}));
+    }
+
     fn read_resource(&mut self, get: u64, data: &[u8]) {
         self.reply(get, json!({"resource":"test","bytes":data.len()}));
         for (index, chunk) in data.chunks(16 * 1024).enumerate() {
@@ -3994,6 +3999,10 @@ fn road_tile(roads: usize) -> Vec<u8> {
 }
 
 fn road_tile_rows(rows: impl IntoIterator<Item = usize>) -> Vec<u8> {
+    classified_roads(rows.into_iter().map(|y| (y, false)))
+}
+
+fn classified_roads(rows: impl IntoIterator<Item = (usize, bool)>) -> Vec<u8> {
     fn varint(out: &mut Vec<u8>, mut n: usize) {
         while n > 127 {
             out.push((n as u8 & 127) | 128);
@@ -4008,7 +4017,9 @@ fn road_tile_rows(rows: impl IntoIterator<Item = usize>) -> Vec<u8> {
     }
     let mut layer = Vec::new();
     field(&mut layer, 1, b"transportation");
-    for y in rows {
+    let mut has_local = false;
+    for (y, local) in rows {
+        has_local |= local;
         let mut geom = vec![9];
         varint(&mut geom, 200);
         varint(&mut geom, y * 2);
@@ -4017,12 +4028,15 @@ fn road_tile_rows(rows: impl IntoIterator<Item = usize>) -> Vec<u8> {
             varint(&mut geom, 800);
             geom.push(2);
         }
-        let mut feature = vec![18, 2, 0, 0, 24, 2];
+        let mut feature = vec![18, 2, 0, u8::from(local), 24, 2];
         field(&mut feature, 4, &geom);
         field(&mut layer, 2, &feature);
     }
     field(&mut layer, 3, b"class");
     field(&mut layer, 4, b"\x0a\x07primary");
+    if has_local {
+        field(&mut layer, 4, b"\x0a\x05minor");
+    }
     layer.extend_from_slice(b"\x28\x80\x20");
     let mut tile = Vec::new();
     field(&mut tile, 3, &layer);
@@ -4036,6 +4050,140 @@ fn street_view(lon: f64, span: f64) -> world::View {
         span,
         roll: 0.,
     }
+}
+
+#[test]
+fn a_dense_cached_neighbourhood_keeps_local_roads_on_a_compact_pan() {
+    let mut session = StreetScript::new(world::View {
+        lon: 0.02197,
+        lat: -0.02197,
+        span: 0.05,
+        roll: 0.,
+    });
+    let mut size = size(0, 0, 335_714, 533_928);
+    size["scale"] = json!(2800);
+    session.action(size);
+    let tile = classified_roads((1..=3900).map(|row| (row, row % 300 != 0)));
+    let visible = tile::visible(session.state.view, session.state.frame(), 14);
+    for _ in visible {
+        let key = session.load(&tile);
+        session.show(key);
+    }
+    let local = |art: Art| {
+        let mut tiles = std::collections::BTreeSet::new();
+        let mut verbs = 0;
+        for path in art.paths {
+            if path.mode == 1
+                && path.color == 5
+                && (path.width - 1.).abs() < 0.01
+                && let Some([x, y, ..]) = path.clip
+            {
+                tiles.insert((x.round() as i32, y.round() as i32));
+                verbs += usize::from(path.verbs);
+            }
+        }
+        (verbs, tiles.len())
+    };
+    let (before, tiles) = local(session.art());
+    assert_eq!(tiles, 4, "four cached tiles meet under the pointer");
+    assert!(
+        before > 4096,
+        "fixture crosses the compact local-road budget ({before})"
+    );
+    let start = session.now;
+    session.drag("down", 160, start + 1);
+    session.drag("move", 175, start + 40);
+    let (during, covered) = local(session.art());
+    assert_eq!(
+        covered, tiles,
+        "the first tile must not spend the other tiles' street budget"
+    );
+    assert!(
+        during > 0 && during <= 4096,
+        "keep whole paths within the pan budget ({during})"
+    );
+}
+
+#[test]
+fn panning_moves_decoded_roads_even_before_the_whole_view_is_cached() {
+    let view = world::View {
+        lon: 0.02197,
+        lat: -0.02197,
+        span: 0.05,
+        roll: 0.,
+    };
+    let mut session = StreetScript::new(view);
+    assert_eq!(tile::visible(view, session.state.frame(), 14).len(), 4);
+    let key = session.load(&road_tile(128));
+    session.show(key);
+    let road = |art: Art| {
+        art.paths
+            .into_iter()
+            .find(|path| path.clip.is_some() && path.mode == 1 && path.color == 8)
+            .and_then(|path| path.points.first().copied())
+    };
+    assert!(road(session.art()).is_none(), "no partial takeover at rest");
+    let start = session.now;
+    session.drag("down", 320, start + 1);
+    session.drag("move", 332, start + 30);
+    let first = road(session.art()).expect("pan must show the decoded part over the offline map");
+    session.drag("move", 342, start + 70);
+    let second = road(session.art()).expect("the next drag sample keeps the roads");
+    assert!((second[0] - first[0] - 10.).abs() < 0.5);
+    assert!((second[1] - first[1]).abs() < 0.5);
+    assert!(session.state.surface.picture.previewing_tiles);
+}
+
+#[test]
+fn a_pan_defers_new_downloads_until_release_or_a_pause() {
+    for release in [true, false] {
+        let mut session = StreetScript::new(street_view(0.011, 0.02));
+        let requests = |host: &Script| calls(host, online::SERVICE, "get-resource").len();
+        let before = requests(&session.host);
+        let start = session.now;
+        session.drag("down", 320, start + 1);
+        for i in 1..=12 {
+            session.drag("move", 320 + i * 6, start + i * 40);
+        }
+        assert_eq!(
+            requests(&session.host),
+            before,
+            "no requests for transient cameras"
+        );
+        if release {
+            session.drag("up", 392, start + 490);
+        } else {
+            session.action(json!({"t":"tick","id":"clock","at":start+480+DETAIL_AFTER_MOTION_MS}));
+        }
+        assert_eq!(
+            requests(&session.host),
+            before + 1,
+            "request the chosen camera"
+        );
+    }
+}
+
+#[test]
+fn a_tile_arriving_mid_pan_is_decoded_after_the_drag() {
+    let mut session = StreetScript::new(street_view(0.011, 0.02));
+    let (get, key) = session.next_tile();
+    let start = session.now;
+    session.drag("down", 320, start + 1);
+    session.drag("move", 332, start + 20);
+    session.read_resource(get, &road_tile(128));
+    session.action(json!({"t":"tick","id":"clock","at":start+100}));
+    assert!(session.state.online.decode_pending());
+    assert!(!session.state.online.cached_keys().contains(&key));
+    session.now = start + 110;
+    session.drag("up", 332, session.now);
+    session.show(key);
+    assert!(
+        session
+            .art()
+            .paths
+            .iter()
+            .any(|p| p.clip.is_some() && p.color == 8)
+    );
 }
 
 #[test]
@@ -4431,6 +4579,26 @@ fn a_sharp_phone_zoom_repaints_the_camera_before_restoring_street_labels() {
     assert!(settled.seq > next.seq && settled.label(name) && major(&settled));
     assert_eq!(settled.raster, quick.raster);
     assert_eq!(settled.settled, at);
+
+    let at = at + DETAIL_AFTER_MOTION_MS + 50;
+    session.drag("down", 160, at);
+    session.drag("move", 170, at + 30);
+    let pan = session.art();
+    assert_eq!(pan.settled, at + 30);
+    assert!(
+        pan.label(name) && major(&pan),
+        "a translation keeps the street and its name"
+    );
+    next_canvas_answers(canvas_sdk::PRESENT_LIMITED);
+    session.drag("move", 173, at + 80);
+    assert_eq!(
+        session.art().seq,
+        pan.seq,
+        "a refused raster never replaces the map"
+    );
+    session.drag("move", 176, at + 130);
+    let retry = session.art();
+    assert!(retry.raster[2] < pan.raster[2] && major(&retry) && retry.label(name));
 }
 
 #[test]
