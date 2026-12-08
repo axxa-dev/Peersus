@@ -409,7 +409,6 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Packet, &[u8]), Fault> {
     Ok((packet, tail))
 }
 
-
 /// A frame one group member sends another through a third member that reaches both: who wrote it and who it is for are
 /// named beside it, and the writer signs all of it, so the member in between can neither change it, write one of its own
 /// in the writer's name, nor hand it to someone it was not for.
@@ -489,10 +488,7 @@ pub(crate) fn relay_inner<'a>(relayed: &Relayed<'a>) -> Result<(Packet, &'a [u8]
     let (packet, payload) = decode(relayed.inner)?;
     if let Packet::Mutation { scope, change, .. } = &packet
         && (scope != &Scope::Group(relayed.group.clone())
-            || matches!(
-                change,
-                Op::Define { .. } | Op::Key { .. } | Op::Keys { .. }
-            ))
+            || matches!(change, Op::Define { .. } | Op::Key { .. } | Op::Keys { .. }))
     {
         return Err(Fault::Invalid);
     }

@@ -28,6 +28,8 @@ const MAX_ACTIVE_IN: usize = 4;
 const MAX_REPLIES: usize = 32;
 /// Most frames this device holds, in memory, to pass on between two members of a group it is in.
 const MAX_FORWARDS: usize = 4;
+/// How long after a signing key could not be made for a group it is tried again.
+const MESH_RETRY_MS: u64 = 30_000;
 /// How long a message that arrived in a conversation open on a page waits to be seen there before it is notified.
 const NOTICE_WAIT: u64 = 3000;
 /// Most messages waiting to be notified; past it the oldest is notified at once.
@@ -76,9 +78,14 @@ struct Runner {
     outgoing: Option<Outgoing>,
     uploads: BTreeMap<ScopeId, Upload>,
     replies: VecDeque<Reply>,
-    /// What this device passes on between two members of a group it is in, each with the device to hand it to. Never
-    /// read, never kept: what is still here when the process stops is sent again by its writer.
-    forwards: VecDeque<(ScopeId, Vec<u8>)>,
+    /// What this device passes on between two members of a group it is in, each with its group and the device to hand it
+    /// to. Never read, never kept: what is still here when the process stops is sent again by its writer. One of a group
+    /// this device has left is not sent.
+    forwards: VecDeque<(ScopeId, ScopeId, Vec<u8>)>,
+    /// When to try again to make this device's signing key for a group it has none for yet, after a try that failed.
+    mesh_retry: Option<u64>,
+    /// The time of the turn being handled.
+    clock: u64,
     /// The members this device reaches only through another member, each with its group (`Engine::relayed_peers`).
     relayed: BTreeMap<ScopeId, ScopeId>,
     /// Which of the members that can pass something on is asked next: each sending asks the next one.
@@ -141,6 +148,7 @@ fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i
         if state.fault {
             return 1;
         }
+        state.clock = now;
         state.expire_drafts(&mut link, now);
         state.notify_waiting(&mut link, now);
         state.pump_sound(&mut link, now);
@@ -152,6 +160,9 @@ fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i
             return 1;
         }
         state.sample_wall(&mut link, now);
+        if state.mesh_retry.is_some_and(|at| at <= now) {
+            state.mesh(&mut link);
+        }
         if let Some(message) = link.deferred.pop_front()
             && !state.control(&mut link, message, now)
         {
@@ -321,6 +332,7 @@ impl Runner {
                     .map(|sound| sound.asked.saturating_add(sound::ASK_MS)),
             )
             .chain(self.refresh_retry_at())
+            .chain(self.mesh_retry)
             .chain(dispatch.map(|at| {
                 if at <= now {
                     now.saturating_add(DISPATCH_RETRY_MS)
@@ -524,6 +536,7 @@ impl Runner {
     /// another member and whether one that can pass things on is there now.
     fn mesh<H: Wire + host::Data>(&mut self, link: &mut Link<'_, H>) {
         let unkeyed = self.engine.unkeyed_groups();
+        self.mesh_retry = None;
         if !unkeyed.is_empty() && !self.fault {
             let previous = self.engine.data.clone();
             for group in unkeyed {
@@ -533,6 +546,10 @@ impl Runner {
                 let _ = self.engine.adopt_key(&group, seed);
             }
             let _ = self.commit(link, previous, None, None);
+            // A key not made (no fresh bytes, no room to owe the creator its half): tried again later, page open or not.
+            if !self.engine.unkeyed_groups().is_empty() {
+                self.mesh_retry = Some(self.clock.saturating_add(MESH_RETRY_MS));
+            }
         }
         self.route_relayed();
     }
@@ -796,7 +813,8 @@ impl Runner {
             if self.forwards.len() >= MAX_FORWARDS {
                 return Err(Fault::Rate);
             }
-            self.forwards.push_back((peer, entry.bytes.clone()));
+            self.forwards
+                .push_back((relayed.group.clone(), peer, entry.bytes.clone()));
             return Ok(());
         }
         self.engine.relay_accept(&entry.peer, &relayed)?;
@@ -1136,7 +1154,10 @@ impl Runner {
                 return;
             }
         }
-        while let Some((peer, bytes)) = self.forwards.pop_front() {
+        while let Some((group, peer, bytes)) = self.forwards.pop_front() {
+            if self.engine.own_member(&group).is_none() {
+                continue;
+            }
             if let Some(alias) = self
                 .peers
                 .get(&peer)
@@ -1647,7 +1668,12 @@ mod wake_tests {
         let [a, b, _] = g.devices.clone();
         let [sa, _, sc] = g.members.clone();
         g.first
-            .queue(g.room.clone(), token(101), Body::text("across".into()), None)
+            .queue(
+                g.room.clone(),
+                token(101),
+                Body::text("across".into()),
+                None,
+            )
             .unwrap();
         // The creator has its copy already, sent to it itself; what remains is owed to the member that is not paired.
         crate::tests::send(&mut g.first, &mut g.creator, &b, &a, 5, Policy::default());
@@ -2239,7 +2265,12 @@ mod attachment_tests {
         let [_, b, _] = g.devices.clone();
         let [sa, _, sc] = g.members.clone();
         g.first
-            .queue(g.room.clone(), token(101), Body::text("across".into()), None)
+            .queue(
+                g.room.clone(),
+                token(101),
+                Body::text("across".into()),
+                None,
+            )
             .unwrap();
         let offer = g.first.next(&sc, 10, token(750)).unwrap().unwrap();
         let inner = encode(&offer.packet, &offer.clear).unwrap();
@@ -2270,9 +2301,7 @@ mod attachment_tests {
         let answer = &runner.replies[0];
         assert!(answer.peer == sa && answer.key == offer.key && answer.verdict == Verdict::Applied);
         // The same frame again changes nothing and is answered the same.
-        runner
-            .through(&mut link, &arrived(&b, sealed), 11)
-            .unwrap();
+        runner.through(&mut link, &arrived(&b, sealed), 11).unwrap();
         assert_eq!(runner.engine.data.rows.len(), 1);
     }
 
@@ -2282,7 +2311,12 @@ mod attachment_tests {
         let [a, _, c] = g.devices.clone();
         let [_, _, sc] = g.members.clone();
         g.first
-            .queue(g.room.clone(), token(101), Body::text("across".into()), None)
+            .queue(
+                g.room.clone(),
+                token(101),
+                Body::text("across".into()),
+                None,
+            )
             .unwrap();
         let offer = g.first.next(&sc, 10, token(750)).unwrap().unwrap();
         let inner = encode(&offer.packet, &offer.clear).unwrap();
@@ -2302,7 +2336,12 @@ mod attachment_tests {
                 .unwrap();
         }
         // It waits for the third device, as it arrived; no more than a few wait at once.
-        assert!(runner.forwards.iter().all(|(to, bytes)| to == &c && bytes == &sealed));
+        assert!(
+            runner
+                .forwards
+                .iter()
+                .all(|(group, to, bytes)| group == &g.scope && to == &c && bytes == &sealed)
+        );
         assert_eq!(
             runner.through(&mut link, &arrived(&a, sealed.clone()), 10),
             Err(Fault::Rate)
@@ -2315,6 +2354,11 @@ mod attachment_tests {
             runner.through(&mut link, &arrived(&c, sealed), 10),
             Err(Fault::Invalid)
         );
+        // This device leaves the group (everything of it deleted here) while they wait: none of them is sent (this host
+        // answers storage alone, so a frame handed to the network would stop the test there).
+        runner.engine.clear(&g.room, false, true).unwrap();
+        runner.dispatch(&mut link, 20);
+        assert!(runner.forwards.is_empty());
     }
     fn host_revision(runner: &Runner) -> u64 {
         runner.revision

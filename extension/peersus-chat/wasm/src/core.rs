@@ -488,6 +488,14 @@ impl Engine {
         }
         Ok(())
     }
+    /// For a test: owe `to` as much as it may be owed, control work included, whatever the work.
+    #[cfg(test)]
+    pub(crate) fn fill_outbox_for(&mut self, room: &RoomKey, to: &ScopeId) {
+        while self
+            .add(room, vec![(to.clone(), Work::Define)], true)
+            .is_ok()
+        {}
+    }
     pub fn create_group(&mut self, group: Group, own: ScopeId) -> Result<RoomKey, Fault> {
         let room = RoomKey::Group(group.id.clone());
         if !group.valid() || group.creator != own || self.data.rooms.contains_key(&room) {
@@ -634,9 +642,7 @@ impl Engine {
             .get(group)
             .into_iter()
             .flatten()
-            .filter(|(peer, member)| {
-                *member != to && self.routes.get(*peer) == Some(&Route::Ready)
-            })
+            .filter(|(peer, member)| *member != to && self.routes.get(*peer) == Some(&Route::Ready))
             .map(|(peer, _)| peer.clone())
             .collect()
     }
@@ -922,7 +928,25 @@ impl Engine {
         }
         self.data.rows.retain(|_, row| &row.room != room);
         if purge {
-            self.data.rooms.remove(room);
+            if let Some(Room {
+                group: Some(group), ..
+            }) = self.data.rooms.remove(room)
+            {
+                // Each member reached through another had a lane of its own, named by its id in this group: with the
+                // group gone nothing is sent on it again, so its slot is given back. What arrives is still checked against
+                // what was received before (the cursors stay), so nothing old can be played in again.
+                let owed: BTreeSet<_> = self
+                    .data
+                    .jobs
+                    .values()
+                    .filter_map(|job| job.peer.clone())
+                    .collect();
+                for member in &group.roster {
+                    if !owed.contains(&member.id) {
+                        self.data.lanes.remove(&member.id);
+                    }
+                }
+            }
             self.collect_groups();
         } else if let Some(info) = self.data.rooms.get_mut(room) {
             info.cleared = pending;
@@ -1537,9 +1561,12 @@ impl Engine {
                 Err(Verdict::Invalid)
             }
             (Scope::Group(_), Op::Key { .. } | Op::Keys { .. }) => {
-                match self.data.rooms.get(&room).and_then(|r| {
-                    Some((r.group.as_ref()?, r.member.as_ref()?))
-                }) {
+                match self
+                    .data
+                    .rooms
+                    .get(&room)
+                    .and_then(|r| Some((r.group.as_ref()?, r.member.as_ref()?)))
+                {
                     None => Err(Verdict::NeedGroup),
                     Some((group, own)) => {
                         let from_creator = actor.as_ref() == Some(&group.creator);
@@ -1620,17 +1647,29 @@ impl Engine {
                         .cloned();
                     match known {
                         Some(known) if known == key => Verdict::Applied,
-                        Some(_) => Verdict::Invalid,
-                        None if public_valid(&key) => {
+                        // Said by the member itself, over its own link (`direct` above): the key it signs with now, after
+                        // it lost the one it had (everything of the group deleted on that device, then offered it again).
+                        _ if public_valid(&key) => {
+                            let jobs = self.data.jobs.clone();
                             if let Some(info) = self.data.rooms.get_mut(&room) {
-                                info.keys.insert(member, key);
+                                info.keys.insert(member.clone(), key);
                             }
                             match self.announce_keys(&room) {
                                 Ok(()) => Verdict::Applied,
-                                Err(_) => Verdict::Quota,
+                                // No room to tell the others now: nothing of it is kept, and the member says it again.
+                                Err(_) => {
+                                    self.data.jobs = jobs;
+                                    if let Some(info) = self.data.rooms.get_mut(&room) {
+                                        match known {
+                                            Some(known) => info.keys.insert(member, known),
+                                            None => info.keys.remove(&member),
+                                        };
+                                    }
+                                    Verdict::Unknown
+                                }
                             }
                         }
-                        None => Verdict::Invalid,
+                        _ => Verdict::Invalid,
                     }
                 }
                 Op::Keys { keys } => {
@@ -1639,12 +1678,10 @@ impl Engine {
                     };
                     let own = info.member.clone();
                     let roster = info.group.as_ref();
+                    // The creator passes each member's key on and is trusted for it: a key it says again in place of an
+                    // older one is a member that made a new one (see `Op::Key`). Only ever taken from the creator itself.
                     let fits = keys.iter().all(|entry| {
-                        roster.is_some_and(|group| group.has(&entry.id))
-                            && public_valid(&entry.key)
-                            && info.keys.get(&entry.id).is_none_or(|known| {
-                                known == &entry.key || Some(&entry.id) == own.as_ref()
-                            })
+                        roster.is_some_and(|group| group.has(&entry.id)) && public_valid(&entry.key)
                     });
                     if fits {
                         for entry in keys {

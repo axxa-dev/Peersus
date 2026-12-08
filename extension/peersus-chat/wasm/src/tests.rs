@@ -2271,10 +2271,38 @@ impl Bridged {
     /// Each of the two tells the creator its key, and the creator passes on what it then knows.
     pub(crate) fn keyed(mut self) -> Self {
         let [a, b, c] = self.devices.clone();
-        send(&mut self.first, &mut self.creator, &b, &a, 2, Policy::default());
-        send(&mut self.third, &mut self.creator, &b, &c, 2, Policy::default());
-        send(&mut self.creator, &mut self.first, &a, &b, 3, Policy::default());
-        send(&mut self.creator, &mut self.third, &c, &b, 3, Policy::default());
+        send(
+            &mut self.first,
+            &mut self.creator,
+            &b,
+            &a,
+            2,
+            Policy::default(),
+        );
+        send(
+            &mut self.third,
+            &mut self.creator,
+            &b,
+            &c,
+            2,
+            Policy::default(),
+        );
+        send(
+            &mut self.creator,
+            &mut self.first,
+            &a,
+            &b,
+            3,
+            Policy::default(),
+        );
+        send(
+            &mut self.creator,
+            &mut self.third,
+            &c,
+            &b,
+            3,
+            Policy::default(),
+        );
         self.first.set_route(self.members[2].clone(), Route::Ready);
         self.third.set_route(self.members[0].clone(), Route::Ready);
         self
@@ -2363,8 +2391,7 @@ fn what_comes_through_another_member_is_taken_only_as_its_writer_signed_it() {
     for at in [sealed.len() - 1, 4 + 64 + 31, 4 + 32 + 31, 4 + 31, 4 + 96] {
         let mut changed = sealed.clone();
         changed[at] ^= 1;
-        let refused = relay_decode(&changed)
-            .and_then(|relayed| g.third.relay_accept(&b, &relayed));
+        let refused = relay_decode(&changed).and_then(|relayed| g.third.relay_accept(&b, &relayed));
         assert!(refused.is_err(), "byte {at}");
     }
     // The member in between writes one of its own and names the first member as its writer.
@@ -2406,10 +2433,7 @@ fn what_comes_through_another_member_is_taken_only_as_its_writer_signed_it() {
         (Scope::Group(token(51)), change.clone()),
         (Scope::Direct, change.clone()),
         (Scope::Group(g.scope.clone()), keys.clone()),
-        (
-            Scope::Group(g.scope.clone()),
-            Op::Key { key: token(77) },
-        ),
+        (Scope::Group(g.scope.clone()), Op::Key { key: token(77) }),
         (
             Scope::Group(g.scope.clone()),
             Op::Define {
@@ -2506,11 +2530,13 @@ fn a_member_reached_only_through_another_may_not_delete_or_clear_here() {
 }
 
 #[test]
-fn a_key_once_said_is_never_replaced_and_only_the_creator_passes_keys_on() {
+fn a_member_s_new_key_is_taken_only_from_that_member_and_passed_on_by_the_creator_alone() {
     let mut g = bridged().keyed();
     let [a, b, _] = g.devices.clone();
-    let [sa, _, _] = g.members.clone();
-    let said = g.creator.data.rooms[&g.room].keys[&sa].clone();
+    let [sa, _, sc] = g.members.clone();
+    // A key that is a valid point and is not the one the first member said: the third member's.
+    let other = g.creator.data.rooms[&g.room].keys[&sc].clone();
+    assert_ne!(other, g.creator.data.rooms[&g.room].keys[&sa]);
     let epoch = g.first.lane_epoch(&b).unwrap().clone();
     let again = |seq, change| Packet::Mutation {
         key: Key {
@@ -2521,12 +2547,21 @@ fn a_key_once_said_is_never_replaced_and_only_the_creator_passes_keys_on() {
         scope: Scope::Group(g.scope.clone()),
         change,
     };
-    // The same device says another key later: refused, and the first one stands.
+    // A member that is not the creator passes a key list on: refused by the creator, and nothing changes.
+    let before = g.creator.data.rooms[&g.room].keys.clone();
     let verdict = g
         .creator
         .receive(
             &a,
-            again(50, Op::Key { key: token(904) }),
+            again(
+                50,
+                Op::Keys {
+                    keys: vec![MemberKey {
+                        id: sa.clone(),
+                        key: other.clone(),
+                    }],
+                },
+            ),
             &[],
             20,
             Policy::default(),
@@ -2534,28 +2569,35 @@ fn a_key_once_said_is_never_replaced_and_only_the_creator_passes_keys_on() {
         )
         .unwrap();
     assert_eq!(verdict, Verdict::Invalid);
-    assert_eq!(g.creator.data.rooms[&g.room].keys[&sa], said);
-    // A member that is not the creator passes a key list on: refused by the creator.
+    assert_eq!(g.creator.data.rooms[&g.room].keys, before);
+    // The member itself, over its own link, says the key it signs with now (it lost the one it had): the creator takes
+    // it and owes every other member the keys again.
+    let owed = |g: &Bridged| {
+        g.creator
+            .data
+            .jobs
+            .values()
+            .filter(|job| job.to == sc)
+            .count()
+    };
+    let owed_before = owed(&g);
     let verdict = g
         .creator
         .receive(
             &a,
-            again(
-                51,
-                Op::Keys {
-                    keys: vec![MemberKey {
-                        id: sa.clone(),
-                        key: token(905),
-                    }],
-                },
-            ),
+            again(51, Op::Key { key: other.clone() }),
             &[],
             21,
             Policy::default(),
             None,
         )
         .unwrap();
-    assert_eq!(verdict, Verdict::Invalid);
+    assert_eq!(verdict, Verdict::Applied);
+    assert_eq!(g.creator.data.rooms[&g.room].keys[&sa], other);
+    assert!(
+        owed(&g) > owed_before,
+        "the other members are not told the new key"
+    );
 }
 
 #[test]
@@ -2581,4 +2623,53 @@ fn a_member_passes_on_only_between_members_of_its_group_that_it_reaches() {
         Engine::default().relay_for(&a, &relayed, 10),
         Err(Fault::Missing)
     );
+}
+
+#[test]
+fn leaving_a_group_gives_back_the_lanes_of_the_members_reached_through_another() {
+    let mut g = bridged().keyed();
+    let [_, _, sc] = g.members.clone();
+    g.first
+        .queue(
+            g.room.clone(),
+            token(101),
+            Body::text("across".into()),
+            None,
+        )
+        .unwrap();
+    g.first.next(&sc, 10, token(750)).unwrap().unwrap();
+    assert!(g.first.data.lanes.contains_key(&sc));
+    // Everything of the group deleted here: nothing is sent on that lane again, so its slot is free for another.
+    g.first.clear(&g.room, false, true).unwrap();
+    assert!(!g.first.data.lanes.contains_key(&sc));
+}
+
+#[test]
+fn a_new_key_the_creator_has_no_room_to_pass_on_is_not_kept_and_is_said_again() {
+    let mut g = bridged().keyed();
+    let [a, b, _] = g.devices.clone();
+    let [sa, _, sc] = g.members.clone();
+    let said = g.creator.data.rooms[&g.room].keys[&sa].clone();
+    let other = g.creator.data.rooms[&g.room].keys[&sc].clone();
+    // The creator owes the third member all it may be owed, what is kept for control work included.
+    let room = g.room.clone();
+    g.creator.fill_outbox_for(&room, &sc);
+    let epoch = g.first.lane_epoch(&b).unwrap().clone();
+    let key = Packet::Mutation {
+        key: Key {
+            epoch,
+            seq: 60,
+            operation: 60,
+        },
+        scope: Scope::Group(g.scope.clone()),
+        change: Op::Key { key: other.clone() },
+    };
+    let verdict = g
+        .creator
+        .receive(&a, key, &[], 30, Policy::default(), None)
+        .unwrap();
+    // Not taken while the others cannot be told: the old key stands and the member is asked to say it again.
+    assert_eq!(verdict, Verdict::Unknown);
+    assert!(!verdict.terminal());
+    assert_eq!(g.creator.data.rooms[&g.room].keys[&sa], said);
 }
