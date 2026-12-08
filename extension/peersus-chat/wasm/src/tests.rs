@@ -78,7 +78,19 @@ fn dump_pages() {
             row.asset = Some("asset/theirs".into());
         }
     }
-    let (directory, thumbs) = (BTreeMap::new(), Thumbs::default());
+    // The other device by a name, as a paired one is shown: these pictures are also the store's.
+    let directory = BTreeMap::from([(
+        b.clone(),
+        crate::ui::Peer {
+            alias: "phone-alias".into(),
+            name: "Ana's phone".into(),
+            route: Route::Ready,
+            sleeping: false,
+            policy: Policy::default(),
+            can_reply: true,
+        },
+    )]);
+    let thumbs = Thumbs::default();
     let context = Context {
         engine: &left,
         directory: &directory,
