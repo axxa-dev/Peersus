@@ -2,9 +2,9 @@
   "strictness": 2,
   "commentTypes": ["logic", "syntax"],
   "autoReview": ["open", "push"],
-  "includeBranches": ["main", "extension"],
+  "includeBranches": ["main", "extensions"],
   "ignorePatterns": "**/target/**\n**/Cargo.lock\nvendor/**\n.backup/**",
-  "instructions": "Peersus is a private Rust workspace (edition 2024, MSRV 1.96) for peer-to-peer file transfer with optional, separately installed extensions. Pull requests to `extension` are single-extension source submissions; pull requests to `main` change the host. Report only concrete, evidenced defects in behaviour, security or contracts, following .greptile/rules.md; skip style preferences and requests beyond the PR's stated scope.",
+  "instructions": "Peersus is a private Rust workspace (edition 2024, MSRV 1.96) for peer-to-peer file transfer with optional, separately installed extensions. Pull requests to `extensions` are single-extension source submissions; pull requests to `main` change the host. Report only concrete, evidenced defects in behaviour, security or contracts, following .greptile/rules.md; skip style preferences and requests beyond the PR's stated scope.",
   "rules": [
     {
       "id": "agnostic-host",
