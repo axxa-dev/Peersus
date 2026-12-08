@@ -26,6 +26,10 @@ const TOTAL_STAGE: u64 = 300_000;
 const DATA_WAIT: u64 = 6000;
 const MAX_ACTIVE_IN: usize = 4;
 const MAX_REPLIES: usize = 32;
+/// Most frames this device holds, in memory, to pass on between two members of a group it is in.
+const MAX_FORWARDS: usize = 4;
+/// How long after a signing key could not be made for a group it is tried again.
+const MESH_RETRY_MS: u64 = 30_000;
 /// How long a message that arrived in a conversation open on a page waits to be seen there before it is notified.
 const NOTICE_WAIT: u64 = 3000;
 /// Most messages waiting to be notified; past it the oldest is notified at once.
@@ -74,6 +78,18 @@ struct Runner {
     outgoing: Option<Outgoing>,
     uploads: BTreeMap<ScopeId, Upload>,
     replies: VecDeque<Reply>,
+    /// What this device passes on between two members of a group it is in, each with its group and the device to hand it
+    /// to. Never read, never kept: what is still here when the process stops is sent again by its writer. One of a group
+    /// this device has left is not sent.
+    forwards: VecDeque<(ScopeId, ScopeId, Vec<u8>)>,
+    /// When to try again to make this device's signing key for a group it has none for yet, after a try that failed.
+    mesh_retry: Option<u64>,
+    /// The time of the turn being handled.
+    clock: u64,
+    /// The members this device reaches only through another member, each with its group (`Engine::relayed_peers`).
+    relayed: BTreeMap<ScopeId, ScopeId>,
+    /// Which of the members that can pass something on is asked next: each sending asks the next one.
+    relay_turn: usize,
     due: u64,
     routes_stale: bool,
     last_peer: Option<ScopeId>,
@@ -132,6 +148,7 @@ fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i
         if state.fault {
             return 1;
         }
+        state.clock = now;
         state.expire_drafts(&mut link, now);
         state.notify_waiting(&mut link, now);
         state.pump_sound(&mut link, now);
@@ -143,6 +160,9 @@ fn run_loop<H: Wire + host::Data>(mut link: Link<'_, H>, mut state: Runner) -> i
             return 1;
         }
         state.sample_wall(&mut link, now);
+        if state.mesh_retry.is_some_and(|at| at <= now) {
+            state.mesh(&mut link);
+        }
         if let Some(message) = link.deferred.pop_front()
             && !state.control(&mut link, message, now)
         {
@@ -275,11 +295,12 @@ impl Runner {
     fn next_deadline(&self, now: u64) -> Option<u64> {
         let dispatch = if self.outgoing.is_some() {
             None
-        } else if !self.replies.is_empty() {
+        } else if !self.replies.is_empty() || !self.forwards.is_empty() {
             Some(now)
         } else if !self.engine.data.jobs.is_empty() {
             self.peers
                 .keys()
+                .chain(self.relayed.keys())
                 .filter_map(|peer| self.engine.dispatch_at(peer))
                 .min()
         } else {
@@ -311,6 +332,7 @@ impl Runner {
                     .map(|sound| sound.asked.saturating_add(sound::ASK_MS)),
             )
             .chain(self.refresh_retry_at())
+            .chain(self.mesh_retry)
             .chain(dispatch.map(|at| {
                 if at <= now {
                     now.saturating_add(DISPATCH_RETRY_MS)
@@ -454,16 +476,26 @@ impl Runner {
                 },
             );
         }
-        if self.engine.data.jobs.values().any(|job| {
-            !job.held
-                && job
-                    .peer
-                    .as_ref()
-                    .is_some_and(|id| !peers.get(id).is_some_and(|peer| peer.can_reply))
-        }) {
+        // Work begun through another member is held by no grant of a device: that member has no device here.
+        let through: std::collections::BTreeSet<ScopeId> = self
+            .engine
+            .data
+            .jobs
+            .values()
+            .filter_map(|job| job.peer.clone())
+            .filter(|id| self.engine.relayed_group(id).is_some())
+            .collect();
+        let admitted =
+            |id: &ScopeId| through.contains(id) || peers.get(id).is_some_and(|peer| peer.can_reply);
+        if self
+            .engine
+            .data
+            .jobs
+            .values()
+            .any(|job| !job.held && job.peer.as_ref().is_some_and(|id| !admitted(id)))
+        {
             let previous = self.engine.data.clone();
-            self.engine
-                .hold_revoked(|id| peers.get(id).is_some_and(|peer| peer.can_reply));
+            self.engine.hold_revoked(admitted);
             if self.commit(link, previous, None, None).is_err() {
                 return false;
             }
@@ -497,7 +529,46 @@ impl Runner {
                 self.routes_stale = true;
             }
         }
-        true
+        self.mesh(link);
+        !self.fault
+    }
+    /// Give this device a signing key in every group it has none in, then say which members it reaches only through
+    /// another member and whether one that can pass things on is there now.
+    fn mesh<H: Wire + host::Data>(&mut self, link: &mut Link<'_, H>) {
+        let unkeyed = self.engine.unkeyed_groups();
+        self.mesh_retry = None;
+        if !unkeyed.is_empty() && !self.fault {
+            let previous = self.engine.data.clone();
+            for group in unkeyed {
+                let Ok(seed) = link.scope() else {
+                    break;
+                };
+                let _ = self.engine.adopt_key(&group, seed);
+            }
+            let _ = self.commit(link, previous, None, None);
+            // A key not made (no fresh bytes, no room to owe the creator its half): tried again later, page open or not.
+            if !self.engine.unkeyed_groups().is_empty() {
+                self.mesh_retry = Some(self.clock.saturating_add(MESH_RETRY_MS));
+            }
+        }
+        self.route_relayed();
+    }
+    fn route_relayed(&mut self) {
+        let relayed: BTreeMap<_, _> = self.engine.relayed_peers().into_iter().collect();
+        for old in self.relayed.keys() {
+            if !relayed.contains_key(old) {
+                self.engine.set_route(old.clone(), Route::Denied);
+            }
+        }
+        for (member, group) in &relayed {
+            let route = if self.engine.relays(group, member).is_empty() {
+                Route::Offline
+            } else {
+                Route::Ready
+            };
+            self.engine.set_route(member.clone(), route);
+        }
+        self.relayed = relayed;
     }
     fn invalidate_routes(&mut self) {
         if self.readiness.owner().is_none() {
@@ -510,6 +581,9 @@ impl Runner {
         }
         self.peers.clear();
         self.alias.clear();
+        for member in std::mem::take(&mut self.relayed).into_keys() {
+            self.engine.set_route(member, Route::Denied);
+        }
     }
     fn references<H: Wire + host::Data>(
         &self,
@@ -677,14 +751,14 @@ impl Runner {
             return;
         };
         let mut buffer = [0; 8192];
-        let room = (FRAME + 1)
+        let room = (RELAY_FRAME + 1)
             .saturating_sub(entry.bytes.len())
             .min(buffer.len());
         let got = link.host.read(handle, &mut buffer[..room]);
         if let Ok(n) = got
             && n > 0
             && n <= room
-            && entry.bytes.len() + n <= FRAME
+            && entry.bytes.len() + n <= RELAY_FRAME
         {
             entry.bytes.extend_from_slice(&buffer[..n]);
             return;
@@ -693,6 +767,17 @@ impl Runner {
             return;
         };
         link.host.close(handle);
+        if is_relayed(&entry.bytes) {
+            let result = if got == Ok(0) {
+                self.through(link, &entry, now)
+            } else {
+                Err(Fault::Invalid)
+            };
+            if !link.cancelled(entry.ticket) {
+                let _ = reply(link, entry.ticket, result.map(|_| json!({})));
+            }
+            return;
+        }
         let Ok((packet, bytes)) = decode(&entry.bytes).filter_err(got == Ok(0)) else {
             let _ = reply(link, entry.ticket, Err(Fault::Invalid));
             return;
@@ -712,6 +797,43 @@ impl Runner {
             let _ = reply(link, entry.ticket, result.map(|_| json!({})));
         }
     }
+    /// A frame that came through another member. For another member of a group this device is in: handed on, unread
+    /// and unkept, when that member is reached here. For this device: taken only when the member it names as its
+    /// writer signed it, and then as that member's, never as the one's it came through. Who is in a group and which key
+    /// is whose is never taken this way.
+    fn through<H: Wire + host::Data>(
+        &mut self,
+        link: &mut Link<'_, H>,
+        entry: &Incoming,
+        now: u64,
+    ) -> Result<(), Fault> {
+        let relayed = relay_decode(&entry.bytes)?;
+        if self.engine.own_member(&relayed.group) != Some(&relayed.to) {
+            let peer = self.engine.relay_for(&entry.peer, &relayed, now)?;
+            if self.forwards.len() >= MAX_FORWARDS {
+                return Err(Fault::Rate);
+            }
+            self.forwards
+                .push_back((relayed.group.clone(), peer, entry.bytes.clone()));
+            return Ok(());
+        }
+        self.engine.relay_accept(&entry.peer, &relayed)?;
+        let (packet, bytes) = relay_inner(&relayed)?;
+        if entry
+            .cleared
+            .contains(&RoomKey::Group(relayed.group.clone()))
+        {
+            return Err(Fault::Conflict);
+        }
+        let writer = Incoming {
+            peer: relayed.from.clone(),
+            ticket: entry.ticket,
+            expires: entry.expires,
+            bytes: Vec::new(),
+            cleared: Default::default(),
+        };
+        self.accept(link, &writer, packet, bytes, now)
+    }
     fn accept<H: Wire + host::Data>(
         &mut self,
         link: &mut Link<'_, H>,
@@ -721,6 +843,13 @@ impl Runner {
         now: u64,
     ) -> Result<(), Fault> {
         let peer = &entry.peer;
+        let keyed = matches!(
+            packet,
+            Packet::Mutation {
+                change: Op::Define { .. } | Op::Key { .. } | Op::Keys { .. },
+                ..
+            }
+        );
         self.engine.admit(peer, &packet, bytes, now)?;
         let key = packet.key().clone();
         let does_reply = !matches!(packet, Packet::Result { .. });
@@ -744,13 +873,13 @@ impl Runner {
                 return Err(Fault::Storage);
             }
         }
-        let policy = self
-            .peers
-            .get(peer)
-            .filter(|p| p.can_reply)
-            .ok_or(Fault::Invalid)?
-            .policy
-            .clone();
+        let policy = match self.peers.get(peer) {
+            Some(known) if known.can_reply => known.policy.clone(),
+            // A member reached only through another has no device here to have been allowed anything for: it may write,
+            // react and say what it saw, and may not delete or clear anything on this device.
+            None if self.engine.relayed_group(peer).is_some() => Policy::default(),
+            _ => return Err(Fault::Invalid),
+        };
         if link.cancelled(entry.ticket) {
             return Err(Fault::Conflict);
         }
@@ -934,6 +1063,13 @@ impl Runner {
             link.abort(stage);
         }
         committed?;
+        if keyed {
+            // A group this device has just joined needs its key, and a key just learned may open a way to a member.
+            self.mesh(link);
+            if self.fault {
+                return Err(Fault::Storage);
+            }
+        }
         self.notice(link, fresh, now);
         if result.terminal()
             && let Some(held) = self.uploads.get(peer)
@@ -999,6 +1135,10 @@ impl Runner {
                 .peers
                 .get(&result.peer)
                 .is_some_and(|p| p.route == Route::Ready)
+                || self
+                    .engine
+                    .relayed_group(&result.peer)
+                    .is_some_and(|group| !self.engine.relays(group, &result.peer).is_empty())
             {
                 self.send(
                     link,
@@ -1014,15 +1154,36 @@ impl Runner {
                 return;
             }
         }
+        while let Some((group, peer, bytes)) = self.forwards.pop_front() {
+            if self.engine.own_member(&group).is_none() {
+                continue;
+            }
+            if let Some(alias) = self
+                .peers
+                .get(&peer)
+                .filter(|p| p.route == Route::Ready)
+                .map(|p| p.alias.clone())
+            {
+                self.send_bytes(link, &alias, bytes, None, now);
+                return;
+            }
+        }
         if self.engine.data.jobs.is_empty() {
             return;
         }
-        let peers: Vec<_> = self
+        let mut peers: Vec<_> = self
             .peers
             .iter()
             .filter(|(_, p)| p.route == Route::Ready)
             .map(|(id, _)| id.clone())
+            .chain(
+                self.relayed
+                    .keys()
+                    .filter(|member| self.engine.reached_through(member))
+                    .cloned(),
+            )
             .collect();
+        peers.sort();
         let split = self
             .last_peer
             .as_ref()
@@ -1079,17 +1240,56 @@ impl Runner {
         key: Option<Key>,
         now: u64,
     ) {
-        let Some(route) = self.peers.get(&peer) else {
+        let through = if self.peers.contains_key(&peer) {
+            None
+        } else if let Some(group) = self.engine.relayed_group(&peer).cloned() {
+            Some(group)
+        } else {
             return;
         };
         let Ok(bytes) = encode(&packet, data) else {
             self.note_transport(link, key.as_ref(), now, true);
             return;
         };
+        let (alias, bytes) = match through {
+            None => match self.peers.get(&peer) {
+                Some(route) => (route.alias.clone(), bytes),
+                None => return,
+            },
+            // To a member reached only through another: signed, and handed to a member that reaches both. Each sending
+            // asks the next such member, so one that cannot pass it on now is not the only one ever asked.
+            Some(group) => {
+                let relays = self.engine.relays(&group, &peer);
+                self.relay_turn = self.relay_turn.wrapping_add(1);
+                let found = relays
+                    .get(self.relay_turn % relays.len().max(1))
+                    .and_then(|relay| self.peers.get(relay))
+                    .map(|route| route.alias.clone())
+                    .zip(self.engine.relay_seal(&group, &peer, &bytes));
+                match found {
+                    Some(found) => found,
+                    None => {
+                        self.note_transport(link, key.as_ref(), now, false);
+                        return;
+                    }
+                }
+            }
+        };
+        self.send_bytes(link, &alias, bytes, key, now);
+    }
+    /// One stream to the device `alias` names, carrying `bytes`; its outcome is read when the stream says so.
+    fn send_bytes<H: Wire + host::Data>(
+        &mut self,
+        link: &mut Link<'_, H>,
+        alias: &str,
+        bytes: Vec<u8>,
+        key: Option<Key>,
+        now: u64,
+    ) {
         let claim = link.call(
             api::PEERS,
             "send",
-            json!({"device":route.alias,"service":SERVICE,"version":VERSION}),
+            json!({"device":alias,"service":SERVICE,"version":VERSION}),
             2000,
         );
         let opened = match claim {
@@ -1209,6 +1409,7 @@ impl Runner {
         let previous = self.engine.data.clone();
         let mut promotion = None;
         let mut scope_changed = None;
+        let grouped = matches!(action, Local::Group { .. });
         let value = match action {
             Local::Open(room) => {
                 self.engine.open_room(room)?;
@@ -1335,6 +1536,9 @@ impl Runner {
         // What the change lets go of in transfers under way is let go of only once the change is kept: one that could not
         // be kept leaves them as they were.
         self.commit(link, previous, promotion, None)?;
+        if grouped {
+            self.mesh(link);
+        }
         if self
             .outgoing
             .as_ref()
@@ -1458,6 +1662,83 @@ mod wake_tests {
     }
 
     /// Even the first wall sample waits for the caller's configuration.
+    #[test]
+    fn what_is_for_a_member_reached_through_another_goes_signed_to_a_member_that_reaches_both() {
+        let mut g = crate::tests::bridged().keyed();
+        let [a, b, _] = g.devices.clone();
+        let [sa, _, sc] = g.members.clone();
+        g.first
+            .queue(
+                g.room.clone(),
+                token(101),
+                Body::text("across".into()),
+                None,
+            )
+            .unwrap();
+        // The creator has its copy already, sent to it itself; what remains is owed to the member that is not paired.
+        crate::tests::send(&mut g.first, &mut g.creator, &b, &a, 5, Policy::default());
+        let mut state = Runner {
+            engine: g.first,
+            due: 1,
+            ..Runner::default()
+        };
+        state.peers.insert(
+            b.clone(),
+            Peer {
+                alias: "creator-device".into(),
+                name: "Second".into(),
+                route: Route::Ready,
+                sleeping: false,
+                policy: Policy::default(),
+                can_reply: true,
+            },
+        );
+        state.route_relayed();
+        assert_eq!(state.relayed.get(&sc), Some(&g.scope));
+        let mut host = Script {
+            acks: true,
+            ..Script::default()
+        };
+        host.results.extend([
+            ok(json!({"scope": token(750)})),
+            ok(json!({"revision": 1})),
+            ok(json!({"claim": 9})),
+        ]);
+        let mut link = Link::new(&mut host);
+        state.dispatch(&mut link, 10);
+        assert!(state.outgoing.is_some());
+        // It was handed to the creator's device, which reaches both, and to no other.
+        let sends: Vec<_> = host
+            .sent
+            .iter()
+            .filter(|call| call["service"] == api::PEERS && call["method"] == "send")
+            .collect();
+        assert_eq!(sends.len(), 1);
+        assert_eq!(sends[0]["args"]["device"], "creator-device");
+        // What was written names its writer and who it is for, and the member it is for takes it by the writer's key.
+        let relayed = relay_decode(&host.written).unwrap();
+        assert!(relayed.from == sa && relayed.to == sc && relayed.group == g.scope);
+        g.third.relay_accept(&b, &relayed).unwrap();
+        let (packet, _) = relay_inner(&relayed).unwrap();
+        assert!(matches!(
+            packet,
+            Packet::Mutation {
+                change: Op::Message { .. },
+                ..
+            }
+        ));
+        // With no member there that reaches both, nothing is sent and the work waits.
+        state.outgoing = None;
+        state.peers.get_mut(&b).unwrap().route = Route::Offline;
+        state.engine.set_route(b.clone(), Route::Offline);
+        state.route_relayed();
+        assert!(!state.engine.reached_through(&sc));
+        let before = host.sent.len();
+        let mut link = Link::new(&mut host);
+        state.dispatch(&mut link, 20_000);
+        assert_eq!(host.sent.len(), before);
+    }
+
     #[test]
     fn startup_does_not_probe_known_missing_grants() {
         let mut host = Script {
@@ -1953,6 +2234,134 @@ mod attachment_tests {
             Err(Fault::Storage)
         );
         assert_eq!(link.read_whole(&second, runner.revision, 1).unwrap(), b"b");
+    }
+
+    fn reached(alias: &str) -> Peer {
+        Peer {
+            alias: alias.into(),
+            name: alias.into(),
+            route: Route::Ready,
+            sleeping: false,
+            policy: Policy {
+                delete: true,
+                clear: true,
+            },
+            can_reply: true,
+        }
+    }
+    fn arrived(peer: &ScopeId, bytes: Vec<u8>) -> Incoming {
+        Incoming {
+            peer: peer.clone(),
+            ticket: 1,
+            expires: DATA_WAIT,
+            bytes,
+            cleared: Default::default(),
+        }
+    }
+
+    #[test]
+    fn what_came_through_another_member_is_kept_as_its_writer_s_and_answered_to_its_writer() {
+        let mut g = crate::tests::bridged().keyed();
+        let [_, b, _] = g.devices.clone();
+        let [sa, _, sc] = g.members.clone();
+        g.first
+            .queue(
+                g.room.clone(),
+                token(101),
+                Body::text("across".into()),
+                None,
+            )
+            .unwrap();
+        let offer = g.first.next(&sc, 10, token(750)).unwrap().unwrap();
+        let inner = encode(&offer.packet, &offer.clear).unwrap();
+        let sealed = g.first.relay_seal(&g.scope, &sc, &inner).unwrap();
+        let mut runner = Runner {
+            engine: g.third,
+            ..Runner::default()
+        };
+        runner.peers.insert(b.clone(), reached("b"));
+        let mut host = BlobHost::default();
+        let mut link = Link::new(&mut host);
+        // One changed byte: refused, nothing kept, nothing answered.
+        let mut changed = sealed.clone();
+        *changed.last_mut().unwrap() ^= 1;
+        assert_eq!(
+            runner.through(&mut link, &arrived(&b, changed), 10),
+            Err(Fault::Invalid)
+        );
+        assert!(runner.engine.data.rows.is_empty() && runner.replies.is_empty());
+        runner
+            .through(&mut link, &arrived(&b, sealed.clone()), 10)
+            .unwrap();
+        let row = runner.engine.data.rows.values().next().unwrap();
+        assert_eq!(row.member.as_ref(), Some(&sa));
+        assert_eq!(row.body.as_ref().unwrap().text.as_deref(), Some("across"));
+        // The answer is owed to the member that wrote it, and none to the device it came through.
+        assert_eq!(runner.replies.len(), 1);
+        let answer = &runner.replies[0];
+        assert!(answer.peer == sa && answer.key == offer.key && answer.verdict == Verdict::Applied);
+        // The same frame again changes nothing and is answered the same.
+        runner.through(&mut link, &arrived(&b, sealed), 11).unwrap();
+        assert_eq!(runner.engine.data.rows.len(), 1);
+    }
+
+    #[test]
+    fn a_member_in_between_hands_on_a_few_frames_and_keeps_and_reads_none() {
+        let mut g = crate::tests::bridged().keyed();
+        let [a, _, c] = g.devices.clone();
+        let [_, _, sc] = g.members.clone();
+        g.first
+            .queue(
+                g.room.clone(),
+                token(101),
+                Body::text("across".into()),
+                None,
+            )
+            .unwrap();
+        let offer = g.first.next(&sc, 10, token(750)).unwrap().unwrap();
+        let inner = encode(&offer.packet, &offer.clear).unwrap();
+        let sealed = g.first.relay_seal(&g.scope, &sc, &inner).unwrap();
+        let mut runner = Runner {
+            engine: g.creator,
+            ..Runner::default()
+        };
+        runner.peers.insert(a.clone(), reached("a"));
+        runner.peers.insert(c.clone(), reached("c"));
+        let mut host = BlobHost::default();
+        let mut link = Link::new(&mut host);
+        let before = host_revision(&runner);
+        for _ in 0..MAX_FORWARDS {
+            runner
+                .through(&mut link, &arrived(&a, sealed.clone()), 10)
+                .unwrap();
+        }
+        // It waits for the third device, as it arrived; no more than a few wait at once.
+        assert!(
+            runner
+                .forwards
+                .iter()
+                .all(|(group, to, bytes)| group == &g.scope && to == &c && bytes == &sealed)
+        );
+        assert_eq!(
+            runner.through(&mut link, &arrived(&a, sealed.clone()), 10),
+            Err(Fault::Rate)
+        );
+        // Nothing of it is in what this device keeps, and nothing was written for it.
+        assert!(runner.engine.data.rows.is_empty() && runner.replies.is_empty());
+        assert_eq!(host_revision(&runner), before);
+        // Handed in by the device it is for, as if another had written it: refused.
+        assert_eq!(
+            runner.through(&mut link, &arrived(&c, sealed), 10),
+            Err(Fault::Invalid)
+        );
+        // This device leaves the group (everything of it deleted here) while they wait: none of them is sent (this host
+        // answers storage alone, so a frame handed to the network would stop the test there).
+        runner.engine.clear(&g.room, false, true).unwrap();
+        runner.dispatch(&mut link, 20);
+        assert!(runner.forwards.is_empty());
+    }
+    fn host_revision(runner: &Runner) -> u64 {
+        runner.revision
     }
 
     #[test]

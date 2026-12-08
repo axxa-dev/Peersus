@@ -1057,12 +1057,18 @@ impl Page {
         loop {
             self.shown.set(0);
             let (tree, bindings) = self.tree(context, start.clone());
-            let value = tree
-                .validate()
-                .is_ok()
-                .then(|| serde_json::to_value(&tree).ok())
-                .flatten()
-                .filter(sdk_wire_size);
+            // The page as it was last shown fitted then, and is not written out again only to find that nothing changed:
+            // most of what a page is asked (a pointer moving, a tick, a row coming into view) changes nothing on it.
+            let unchanged = !force && self.last.as_ref() == Some(&tree);
+            let value = if unchanged {
+                Some(Value::Null)
+            } else {
+                tree.validate()
+                    .is_ok()
+                    .then(|| serde_json::to_value(&tree).ok())
+                    .flatten()
+                    .filter(sdk_wire_size)
+            };
             let shown = self.shown.get();
             if value.is_none() && shown > MIN_FIT {
                 let fewer = shown * 3 / 4;
@@ -1090,7 +1096,7 @@ impl Page {
                 self.bindings.current.clear();
                 return json!({"k":"text","text":l.t("This page was too large to display.", "Pagina este prea mare pentru a fi afișată.")});
             };
-            if !force && self.last.as_ref() == Some(&tree) {
+            if unchanged {
                 return Value::Null;
             }
             self.last = Some(tree);
@@ -2476,7 +2482,7 @@ impl Page {
             }
             Overlay::NewGroup => {
                 items.push(text(l.t("New group", "Grup nou"), Tone::Title));
-                items.push(text(l.t("Choose two to seven devices. Each receives the group’s name and members; pair with each member for replies both ways.","Alege între două și șapte dispozitive. Fiecare primește numele grupului și membrii; asociază-te cu fiecare membru pentru răspunsuri în ambele sensuri."),Tone::Muted));
+                items.push(text(l.t("Choose two to seven devices. Each receives the group’s name and members. Members that are not paired with each other reach each other through a member paired with both, while that one is online.","Alege între două și șapte dispozitive. Fiecare primește numele grupului și membrii. Membrii care nu sunt asociați între ei ajung unul la altul printr-un membru asociat cu amândoi, cât timp acela este online."),Tone::Muted));
                 if self.group.len() < 7 {
                     items.push(chooser(b, None));
                 }
@@ -2560,9 +2566,22 @@ impl Page {
                     l.t("Devices and delivery", "Dispozitive și livrare"),
                     Tone::Title,
                 ));
-                let mut add = |label: String, local: Option<ScopeId>, resend: Option<ScopeId>| {
+                let mut add = |label: String,
+                               local: Option<ScopeId>,
+                               resend: Option<ScopeId>,
+                               through: bool| {
                     items.push(text(
-                        format!("{label} · {}", c.presence(local.as_ref())),
+                        format!(
+                            "{label} · {}",
+                            if through {
+                                l.t(
+                                    "Through another member of the group",
+                                    "Prin alt membru al grupului",
+                                )
+                            } else {
+                                c.presence(local.as_ref())
+                            }
+                        ),
                         Tone::Body,
                     ));
                     if let Some(id) = local
@@ -2582,7 +2601,7 @@ impl Page {
                     }
                 };
                 match room {
-                    RoomKey::Direct(id) => add(c.peer_name(id), Some(id.clone()), None),
+                    RoomKey::Direct(id) => add(c.peer_name(id), Some(id.clone()), None, false),
                     RoomKey::Group(id) => {
                         if let Some(state) = c.engine.data.rooms.get(room)
                             && let Some(group) = &state.group
@@ -2592,11 +2611,15 @@ impl Page {
                                 .iter()
                                 .filter(|m| Some(&m.id) != state.member.as_ref())
                             {
+                                let local = c.engine.group_peer(id, &member.id).cloned();
+                                let through =
+                                    local.is_none() && c.engine.reached_through(&member.id);
                                 add(
                                     member.label.clone(),
-                                    c.engine.group_peer(id, &member.id).cloned(),
+                                    local,
                                     (state.member.as_ref() == Some(&group.creator))
                                         .then_some(member.id.clone()),
+                                    through,
                                 );
                             }
                         }

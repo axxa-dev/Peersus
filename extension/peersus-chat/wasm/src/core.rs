@@ -65,6 +65,14 @@ pub(crate) struct Room {
     pub cleared: BTreeMap<ScopeId, Removal>,
     /// Members that acknowledged this exact immutable descriptor.
     pub introduced: BTreeSet<ScopeId>,
+    /// The seed of the key this device signs with in this group, for what it sends a member through another. Made on
+    /// this device, kept only here, never sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing: Option<ScopeId>,
+    /// The public keys the members said, by member: this device's own, and the others' as the group's creator, which
+    /// every member reaches itself, heard them and passed them on. A key once known is never replaced.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keys: BTreeMap<ScopeId, ScopeId>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(crate = "serde", rename_all = "kebab-case")]
@@ -190,6 +198,10 @@ fn row_key(room: &RoomKey, member: Option<&ScopeId>, mine: bool, id: &Id) -> Str
 #[serde(crate = "serde", rename_all = "kebab-case")]
 enum Work {
     Define,
+    /// Tell the creator the key this device signs with in the group.
+    Key,
+    /// Tell a member the keys the creator knows.
+    Keys,
     Message(Id),
     React {
         target: Target,
@@ -244,6 +256,18 @@ pub(crate) struct Engine {
     limits: BTreeMap<(ScopeId, u8), Bucket>,
     aggregate: [Bucket; 3],
     schedule: BTreeMap<u64, Retry>,
+}
+/// The public half of the key made from `seed`.
+fn public_key(seed: &ScopeId) -> Result<ScopeId, Fault> {
+    scope_of(
+        ed25519_dalek::SigningKey::from_bytes(&raw(seed))
+            .verifying_key()
+            .as_bytes(),
+    )
+}
+/// Whether `key` is a public key a signature can be checked with.
+fn public_valid(key: &ScopeId) -> bool {
+    ed25519_dalek::VerifyingKey::from_bytes(&raw(key)).is_ok_and(|key| !key.is_weak())
 }
 #[derive(Default)]
 struct Bucket {
@@ -328,7 +352,20 @@ impl Engine {
             .retain(|g, _| self.group_routes.contains_key(g));
     }
     fn auth_group(&self, group: &ScopeId, peer: &ScopeId) -> Option<&ScopeId> {
+        self.direct_member(group, peer)
+            .or_else(|| self.relayed_member(group, peer))
+    }
+    /// The member a device this one reaches itself is in `group`.
+    fn direct_member(&self, group: &ScopeId, peer: &ScopeId) -> Option<&ScopeId> {
         self.group_routes.get(group).and_then(|map| map.get(peer))
+    }
+    /// A member this device reaches only through another member has no device of its own here: wherever a device is
+    /// named (a lane, a cursor, a route), such a member is named by its member id. Only what its signature was checked
+    /// on is ever applied under that name (see [`Self::relay_accept`]).
+    fn relayed_member(&self, group: &ScopeId, peer: &ScopeId) -> Option<&ScopeId> {
+        let room = self.data.rooms.get(&RoomKey::Group(group.clone()))?;
+        let found = room.group.as_ref()?.roster.iter().find(|m| &m.id == peer)?;
+        (room.member.as_ref() != Some(peer)).then_some(&found.id)
     }
     pub fn group_member(&self, group: &ScopeId, peer: &ScopeId) -> Option<&ScopeId> {
         self.auth_group(group, peer)
@@ -451,6 +488,14 @@ impl Engine {
         }
         Ok(())
     }
+    /// For a test: owe `to` as much as it may be owed, control work included, whatever the work.
+    #[cfg(test)]
+    pub(crate) fn fill_outbox_for(&mut self, room: &RoomKey, to: &ScopeId) {
+        while self
+            .add(room, vec![(to.clone(), Work::Define)], true)
+            .is_ok()
+        {}
+    }
     pub fn create_group(&mut self, group: Group, own: ScopeId) -> Result<RoomKey, Fault> {
         let room = RoomKey::Group(group.id.clone());
         if !group.valid() || group.creator != own || self.data.rooms.contains_key(&room) {
@@ -478,6 +523,206 @@ impl Engine {
             },
         );
         Ok(room)
+    }
+    /// The group in which `peer` names a member other than this device: what a member reached only through another is
+    /// named by wherever a device is named.
+    pub fn relayed_group(&self, peer: &ScopeId) -> Option<&ScopeId> {
+        self.data.rooms.iter().find_map(|(key, room)| match key {
+            RoomKey::Group(group)
+                if room.member.as_ref() != Some(peer)
+                    && room.group.as_ref().is_some_and(|info| info.has(peer)) =>
+            {
+                Some(group)
+            }
+            _ => None,
+        })
+    }
+    /// This device's own member id in `group`.
+    pub fn own_member(&self, group: &ScopeId) -> Option<&ScopeId> {
+        self.data
+            .rooms
+            .get(&RoomKey::Group(group.clone()))?
+            .member
+            .as_ref()
+    }
+    /// Whether `member` is reached through another member now.
+    pub fn reached_through(&self, member: &ScopeId) -> bool {
+        self.relayed_group(member).is_some() && self.routes.get(member) == Some(&Route::Ready)
+    }
+    /// The groups this device is in and has no signing key for yet.
+    pub fn unkeyed_groups(&self) -> Vec<ScopeId> {
+        self.data
+            .rooms
+            .iter()
+            .filter_map(|(key, room)| match key {
+                RoomKey::Group(group)
+                    if room.group.is_some() && room.member.is_some() && room.signing.is_none() =>
+                {
+                    Some(group.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+    /// Take `seed` as this device's signing key in `group`, and owe the creator its public half.
+    pub fn adopt_key(&mut self, group: &ScopeId, seed: ScopeId) -> Result<(), Fault> {
+        let key = RoomKey::Group(group.clone());
+        let room = self.data.rooms.get(&key).ok_or(Fault::Missing)?;
+        let (Some(info), Some(own)) = (room.group.as_ref(), room.member.clone()) else {
+            return Err(Fault::Invalid);
+        };
+        if room.signing.is_some() {
+            return Ok(());
+        }
+        let creator = info.creator.clone();
+        let public = public_key(&seed)?;
+        if own != creator {
+            self.add(&key, vec![(creator, Work::Key)], true)?;
+        }
+        let room = self.data.rooms.get_mut(&key).ok_or(Fault::Missing)?;
+        room.signing = Some(seed);
+        room.keys.insert(own, public);
+        Ok(())
+    }
+    /// The creator owes every other member the keys it knows, in place of what it owed them of an older list and had
+    /// not begun to send.
+    fn announce_keys(&mut self, room: &RoomKey) -> Result<(), Fault> {
+        let Some(info) = self.data.rooms.get(room) else {
+            return Ok(());
+        };
+        let (Some(group), Some(own)) = (info.group.as_ref(), info.member.as_ref()) else {
+            return Ok(());
+        };
+        if own != &group.creator {
+            return Ok(());
+        }
+        let batch: Vec<_> = group
+            .roster
+            .iter()
+            .filter(|m| &m.id != own)
+            .map(|m| (m.id.clone(), Work::Keys))
+            .collect();
+        self.data.jobs.retain(|_, job| {
+            &job.room != room || job.key.is_some() || !matches!(job.work, Work::Keys)
+        });
+        self.add(room, batch, true)
+    }
+    /// The members of its groups this device reaches only through another member and whose key it knows, each with its
+    /// group: those it reaches itself are never among them, except while it still owes one work it began this way.
+    pub fn relayed_peers(&self) -> Vec<(ScopeId, ScopeId)> {
+        let mut found = Vec::new();
+        for (key, room) in &self.data.rooms {
+            let (RoomKey::Group(id), Some(group), Some(own)) = (key, &room.group, &room.member)
+            else {
+                continue;
+            };
+            if room.signing.is_none() {
+                continue;
+            }
+            for member in &group.roster {
+                if &member.id != own
+                    && room.keys.contains_key(&member.id)
+                    && (self.group_peer(id, &member.id).is_none()
+                        || self
+                            .data
+                            .jobs
+                            .values()
+                            .any(|job| job.peer.as_ref() == Some(&member.id)))
+                {
+                    found.push((member.id.clone(), id.clone()));
+                }
+            }
+        }
+        found
+    }
+    /// The devices this one reaches itself that are other members of `group` and ready, except `to`: each can be asked
+    /// to pass something on.
+    pub fn relays(&self, group: &ScopeId, to: &ScopeId) -> Vec<ScopeId> {
+        self.group_routes
+            .get(group)
+            .into_iter()
+            .flatten()
+            .filter(|(peer, member)| *member != to && self.routes.get(*peer) == Some(&Route::Ready))
+            .map(|(peer, _)| peer.clone())
+            .collect()
+    }
+    /// What this device sends `to`, a member of `group` it reaches only through another: `inner` with who wrote it and
+    /// who it is for beside it, signed. `None` when this device has no key in that group.
+    pub fn relay_seal(&self, group: &ScopeId, to: &ScopeId, inner: &[u8]) -> Option<Vec<u8>> {
+        use ed25519_dalek::Signer;
+        let room = self.data.rooms.get(&RoomKey::Group(group.clone()))?;
+        let from = room.member.as_ref()?;
+        let key = ed25519_dalek::SigningKey::from_bytes(&raw(room.signing.as_ref()?));
+        let signature = key.sign(&relay_signed(group, from, to, inner)).to_bytes();
+        relay_encode(&Relayed {
+            group: group.clone(),
+            from: from.clone(),
+            to: to.clone(),
+            signature,
+            inner,
+        })
+        .ok()
+    }
+    /// Whether what arrived through `sender`, a member this device reaches itself, is for this device and was written
+    /// by the member it names: that member's signature, by the key the creator passed on, is over all of it.
+    /// `Missing` while that key is not known here yet: nothing is taken on the word of the member in between.
+    pub fn relay_accept(&self, sender: &ScopeId, relayed: &Relayed<'_>) -> Result<(), Fault> {
+        let room = self
+            .data
+            .rooms
+            .get(&RoomKey::Group(relayed.group.clone()))
+            .ok_or(Fault::Missing)?;
+        let group = room.group.as_ref().ok_or(Fault::Missing)?;
+        let through = self
+            .direct_member(&relayed.group, sender)
+            .ok_or(Fault::Invalid)?;
+        if room.member.as_ref() != Some(&relayed.to)
+            || through == &relayed.from
+            || !group.has(through)
+            || !group.has(&relayed.from)
+        {
+            return Err(Fault::Invalid);
+        }
+        let key = room.keys.get(&relayed.from).ok_or(Fault::Missing)?;
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&raw(key)).map_err(|_| Fault::Invalid)?;
+        key.verify_strict(
+            &relay_signed(&relayed.group, &relayed.from, &relayed.to, relayed.inner),
+            &ed25519_dalek::Signature::from_bytes(&relayed.signature),
+        )
+        .map_err(|_| Fault::Invalid)
+    }
+    /// Whether this device passes on what `sender` wrote for another member of a group all three are in: `sender` must
+    /// be the device this one reaches itself for the member named as the writer, and the member it is for must be
+    /// reached and ready here. The device to hand it to. Nothing is read of it and nothing is kept.
+    pub fn relay_for(
+        &mut self,
+        sender: &ScopeId,
+        relayed: &Relayed<'_>,
+        now: u64,
+    ) -> Result<ScopeId, Fault> {
+        let room = self
+            .data
+            .rooms
+            .get(&RoomKey::Group(relayed.group.clone()))
+            .ok_or(Fault::Missing)?;
+        let group = room.group.as_ref().ok_or(Fault::Missing)?;
+        if self.direct_member(&relayed.group, sender) != Some(&relayed.from)
+            || !group.has(&relayed.from)
+            || !group.has(&relayed.to)
+            || room.member.as_ref() == Some(&relayed.to)
+        {
+            return Err(Fault::Invalid);
+        }
+        let peer = self
+            .group_peer(&relayed.group, &relayed.to)
+            .filter(|peer| self.routes.get(*peer) == Some(&Route::Ready))
+            .cloned()
+            .ok_or(Fault::Missing)?;
+        // What is passed on counts as the heaviest thing its writer may send here: a piece of a file.
+        if !self.rate(sender, 1, now) {
+            return Err(Fault::Rate);
+        }
+        Ok(peer)
     }
     pub fn offer_group(&mut self, room: &RoomKey, to: ScopeId) -> Result<(), Fault> {
         let info = self.data.rooms.get(room).ok_or(Fault::Missing)?;
@@ -667,7 +912,12 @@ impl Engine {
             }
         }
         let mut old = std::mem::take(&mut self.data.jobs);
-        self.data.jobs = old.extract_if(.., |_, job| &job.room != room).collect();
+        // What the members owe each other of their keys is no part of the conversation that is cleared.
+        self.data.jobs = old
+            .extract_if(.., |_, job| {
+                &job.room != room || !purge && matches!(job.work, Work::Key | Work::Keys)
+            })
+            .collect();
         let pending = batch
             .iter()
             .map(|(to, _)| (to.clone(), Removal::Pending))
@@ -678,7 +928,25 @@ impl Engine {
         }
         self.data.rows.retain(|_, row| &row.room != room);
         if purge {
-            self.data.rooms.remove(room);
+            if let Some(Room {
+                group: Some(group), ..
+            }) = self.data.rooms.remove(room)
+            {
+                // Each member reached through another had a lane of its own, named by its id in this group: with the
+                // group gone nothing is sent on it again, so its slot is given back. What arrives is still checked against
+                // what was received before (the cursors stay), so nothing old can be played in again.
+                let owed: BTreeSet<_> = self
+                    .data
+                    .jobs
+                    .values()
+                    .filter_map(|job| job.peer.clone())
+                    .collect();
+                for member in &group.roster {
+                    if !owed.contains(&member.id) {
+                        self.data.lanes.remove(&member.id);
+                    }
+                }
+            }
             self.collect_groups();
         } else if let Some(info) = self.data.rooms.get_mut(room) {
             info.cleared = pending;
@@ -868,6 +1136,31 @@ impl Engine {
                     .get(&room)
                     .and_then(|r| r.group.clone())
                     .ok_or(Fault::Missing)?,
+            },
+            Work::Key => {
+                let info = self.data.rooms.get(&room).ok_or(Fault::Missing)?;
+                Op::Key {
+                    key: info
+                        .member
+                        .as_ref()
+                        .and_then(|own| info.keys.get(own))
+                        .cloned()
+                        .ok_or(Fault::Missing)?,
+                }
+            }
+            Work::Keys => Op::Keys {
+                keys: self
+                    .data
+                    .rooms
+                    .get(&room)
+                    .ok_or(Fault::Missing)?
+                    .keys
+                    .iter()
+                    .map(|(id, key)| MemberKey {
+                        id: id.clone(),
+                        key: key.clone(),
+                    })
+                    .collect(),
             },
             Work::Message(id) => {
                 let row = self.local_row(&room, &id).ok_or(Fault::Missing)?;
@@ -1067,7 +1360,7 @@ impl Engine {
                     pending.room == job.room
                         && pending.to == job.to
                         && pending.key.is_none()
-                        && matches!(pending.work, Work::Message(_))
+                        && matches!(pending.work, Work::Message(_) | Work::Keys)
                 }) {
                     pending.held = false;
                 }
@@ -1254,9 +1547,40 @@ impl Engine {
         } else {
             None
         };
+        // What says who is in a group and which key is whose is taken only from the device itself, never through another.
+        let direct = match &scope {
+            Scope::Direct => true,
+            Scope::Group(group) => self.direct_member(group, peer).is_some(),
+        };
         let membership = match (&scope, &change) {
-            (Scope::Direct, Op::Define { .. }) => Err(Verdict::Invalid),
+            (Scope::Direct, Op::Define { .. } | Op::Key { .. } | Op::Keys { .. }) => {
+                Err(Verdict::Invalid)
+            }
             (Scope::Direct, _) => Ok(()),
+            (Scope::Group(_), Op::Define { .. } | Op::Key { .. } | Op::Keys { .. }) if !direct => {
+                Err(Verdict::Invalid)
+            }
+            (Scope::Group(_), Op::Key { .. } | Op::Keys { .. }) => {
+                match self
+                    .data
+                    .rooms
+                    .get(&room)
+                    .and_then(|r| Some((r.group.as_ref()?, r.member.as_ref()?)))
+                {
+                    None => Err(Verdict::NeedGroup),
+                    Some((group, own)) => {
+                        let from_creator = actor.as_ref() == Some(&group.creator);
+                        let to_creator = own == &group.creator;
+                        let fits = match &change {
+                            Op::Key { .. } => {
+                                to_creator && actor.as_ref().is_some_and(|a| group.has(a))
+                            }
+                            _ => from_creator && !to_creator,
+                        };
+                        if fits { Ok(()) } else { Err(Verdict::Invalid) }
+                    }
+                }
+            }
             (Scope::Group(g), Op::Define { group }) => {
                 let ours = self.group_self.get(g);
                 if actor.as_ref() != Some(&group.creator)
@@ -1311,6 +1635,66 @@ impl Engine {
                         Verdict::Applied
                     }
                 }
+                Op::Key { key } => {
+                    let Some(member) = actor.clone() else {
+                        return Ok(Verdict::Invalid);
+                    };
+                    let known = self
+                        .data
+                        .rooms
+                        .get(&room)
+                        .and_then(|r| r.keys.get(&member))
+                        .cloned();
+                    match known {
+                        Some(known) if known == key => Verdict::Applied,
+                        // Said by the member itself, over its own link (`direct` above): the key it signs with now, after
+                        // it lost the one it had (everything of the group deleted on that device, then offered it again).
+                        _ if public_valid(&key) => {
+                            let jobs = self.data.jobs.clone();
+                            if let Some(info) = self.data.rooms.get_mut(&room) {
+                                info.keys.insert(member.clone(), key);
+                            }
+                            match self.announce_keys(&room) {
+                                Ok(()) => Verdict::Applied,
+                                // No room to tell the others now: nothing of it is kept, and the member says it again.
+                                Err(_) => {
+                                    self.data.jobs = jobs;
+                                    if let Some(info) = self.data.rooms.get_mut(&room) {
+                                        match known {
+                                            Some(known) => info.keys.insert(member, known),
+                                            None => info.keys.remove(&member),
+                                        };
+                                    }
+                                    Verdict::Unknown
+                                }
+                            }
+                        }
+                        _ => Verdict::Invalid,
+                    }
+                }
+                Op::Keys { keys } => {
+                    let Some(info) = self.data.rooms.get_mut(&room) else {
+                        return Ok(Verdict::NeedGroup);
+                    };
+                    let own = info.member.clone();
+                    let roster = info.group.as_ref();
+                    // The creator passes each member's key on and is trusted for it: a key it says again in place of an
+                    // older one is a member that made a new one (see `Op::Key`). Only ever taken from the creator itself.
+                    let fits = keys.iter().all(|entry| {
+                        roster.is_some_and(|group| group.has(&entry.id)) && public_valid(&entry.key)
+                    });
+                    if fits {
+                        for entry in keys {
+                            // This device's own key is the one it made, whatever anyone says of it.
+                            if Some(&entry.id) != own.as_ref() {
+                                info.keys.insert(entry.id, entry.key);
+                            }
+                        }
+                        Verdict::Applied
+                    } else {
+                        Verdict::Invalid
+                    }
+                }
                 Op::Message { id, order, body } => self.insert(
                     &room,
                     peer,
@@ -1346,7 +1730,8 @@ impl Engine {
                             .data
                             .rows
                             .get_mut(&key)
-                            .filter(|row| row.from.as_ref() == Some(peer))
+                            // In a group the row was found by its writer already, whichever way it came.
+                            .filter(|row| actor.is_some() || row.from.as_ref() == Some(peer))
                         {
                             Some(row) => {
                                 let former = row.target();
