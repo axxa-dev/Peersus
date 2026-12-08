@@ -16,6 +16,8 @@ development-diagnostics = []
 
 [dependencies]
 peersus-api = { path = "../../../crates/peersus-api" }
+# Signs what one group member sends another through a third (see `wire::Relayed`): no randomness of its own, no std.
+ed25519-dalek = { version = "3.0", default-features = false }
 
 [profile.release]
 opt-level = "s"

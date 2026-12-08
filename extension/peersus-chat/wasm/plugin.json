@@ -11,7 +11,7 @@
   "program": "peersus_chat_wasm.wasm",
   "execution": {"kind": "wasm", "abi": 1},
   "capabilities": {
-    "chat.use": "Send and receive chat messages, attachments, reactions, and receipts with this paired device. Changing or clearing your copies is separately opt-in."
+    "chat.use": "Send and receive chat messages, attachments, reactions, and receipts with this paired device, and, in a group you both are in, hand on through each other what other members of that group write. Changing or clearing your copies is separately opt-in."
   },
   "imports": [
     {"provider":"host","service":"peersus.peers","version":1,"methods":["list","send","references","new-scope"],"events":[]},
@@ -45,7 +45,7 @@
   "agreements": {
     "pages": [
       {"kind":"licence","title":"Apache License 2.0","explains":"You may use, copy, change and share this extension under Apache-2.0. Keep its licence and notices with copies you share.","changes":"Accepting this agreement grants no permission to your devices or files.","spdx":"Apache-2.0","links":[{"label":"Apache License 2.0 text","url":"https://www.apache.org/licenses/LICENSE-2.0"}]},
-      {"kind":"notice","title":"Messages stay on the participating devices","explains":"Chat keeps local copies of messages and chosen attachments, and queues sends until a paired recipient is reachable. Group recipients see the group title and member labels.","changes":"Each recipient keeps its own copy. Remote deletion and clear requests are optional and may be declined. Exported copies are outside Chat's control."}
+      {"kind":"notice","title":"Messages stay on the participating devices","explains":"Chat keeps local copies of messages and chosen attachments, and queues sends until a recipient is reachable. Group recipients see the group title and member labels. In a group, two members that are not paired with each other reach each other through a member paired with both.","changes":"Each recipient keeps its own copy. Remote deletion and clear requests are optional and may be declined. Exported copies are outside Chat's control. While it is online, your device may hand on messages and attachments between two members of a group you are in; it keeps nothing of what it hands on. A member that hands yours on can read them, as every member of that group can, and cannot change them or write in your name."}
     ]
   }
 }

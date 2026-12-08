@@ -11,6 +11,12 @@ pub(crate) const VERSION: u32 = 1;
 pub(crate) const HEADER: usize = 8192;
 pub(crate) const CHUNK: usize = 32 * 1024;
 pub(crate) const FRAME: usize = 8 + HEADER + CHUNK;
+/// What stands before a frame one group member sends another through a third: the mark, the group, who wrote it, who it
+/// is for (32 bytes each) and the writer's signature (64).
+pub(crate) const RELAY_HEAD: usize = 4 + 3 * 32 + 64;
+/// The largest thing one stream carries: a frame, or a frame sent through another member.
+pub(crate) const RELAY_FRAME: usize = RELAY_HEAD + FRAME;
+const RELAY_MARK: &[u8; 4] = b"PCR1";
 pub(crate) const MAX_ATTACHMENT: u32 = 8 * 1024 * 1024;
 pub(crate) const MAX_ROOM_ROWS: usize = 512;
 pub(crate) const MAX_ORDER: u64 = (1 << 53) - 1;
@@ -84,6 +90,13 @@ impl Group {
 }
 fn label(value: &str) -> bool {
     name::text(value, 80) && value.len() <= 320
+}
+/// The public half of the key a member signs with in one group, as that member said it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(crate = "serde", deny_unknown_fields)]
+pub(crate) struct MemberKey {
+    pub id: ScopeId,
+    pub key: ScopeId,
 }
 /// Bars of a voice message's waveform, as its writer measured it.
 pub(crate) const WAVE_BARS: usize = 40;
@@ -243,6 +256,14 @@ pub(crate) enum Op {
     Define {
         group: Group,
     },
+    /// A member tells the group's creator the key it signs with in this group. Only ever sent to the creator itself.
+    Key {
+        key: ScopeId,
+    },
+    /// The creator tells a member the keys the members said. Only ever taken from the creator itself.
+    Keys {
+        keys: Vec<MemberKey>,
+    },
     Message {
         id: Id,
         order: u64,
@@ -301,6 +322,13 @@ impl Packet {
         match change {
             Op::Define { group } => {
                 payload.is_empty() && group.valid() && *scope == Scope::Group(group.id.clone())
+            }
+            Op::Key { .. } => payload.is_empty() && matches!(scope, Scope::Group(_)),
+            Op::Keys { keys } => {
+                payload.is_empty()
+                    && matches!(scope, Scope::Group(_))
+                    && (1..=8).contains(&keys.len())
+                    && keys.windows(2).all(|pair| pair[0].id < pair[1].id)
             }
             Op::Message { id, order, body } | Op::Begin { id, order, body } => {
                 payload.is_empty()
@@ -379,6 +407,96 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Packet, &[u8]), Fault> {
         return Err(Fault::Invalid);
     }
     Ok((packet, tail))
+}
+
+
+/// A frame one group member sends another through a third member that reaches both: who wrote it and who it is for are
+/// named beside it, and the writer signs all of it, so the member in between can neither change it, write one of its own
+/// in the writer's name, nor hand it to someone it was not for.
+pub(crate) struct Relayed<'a> {
+    pub group: ScopeId,
+    pub from: ScopeId,
+    pub to: ScopeId,
+    pub signature: [u8; 64],
+    pub inner: &'a [u8],
+}
+pub(crate) fn raw(id: &ScopeId) -> [u8; 32] {
+    fn digit(c: u8) -> u8 {
+        if c <= b'9' { c - b'0' } else { c - b'a' + 10 }
+    }
+    let mut bytes = [0; 32];
+    for (byte, pair) in bytes.iter_mut().zip(id.as_str().as_bytes().chunks_exact(2)) {
+        *byte = digit(pair[0]) * 16 + digit(pair[1]);
+    }
+    bytes
+}
+pub(crate) fn scope_of(bytes: &[u8]) -> Result<ScopeId, Fault> {
+    use std::fmt::Write;
+    let mut text = String::with_capacity(64);
+    for byte in bytes {
+        write!(text, "{byte:02x}").map_err(|_| Fault::Invalid)?;
+    }
+    ScopeId::try_from(text).map_err(|_| Fault::Invalid)
+}
+pub(crate) fn is_relayed(bytes: &[u8]) -> bool {
+    bytes.starts_with(RELAY_MARK)
+}
+/// The bytes a writer signs: everything a member in between could otherwise change.
+pub(crate) fn relay_signed(group: &ScopeId, from: &ScopeId, to: &ScopeId, inner: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(24 + 96 + inner.len());
+    bytes.extend(b"peersus-chat group relay 1");
+    for id in [group, from, to] {
+        bytes.extend(raw(id));
+    }
+    bytes.extend(inner);
+    bytes
+}
+pub(crate) fn relay_encode(relayed: &Relayed<'_>) -> Result<Vec<u8>, Fault> {
+    if relayed.inner.len() > FRAME || relayed.from == relayed.to {
+        return Err(Fault::Invalid);
+    }
+    let mut bytes = Vec::with_capacity(RELAY_HEAD + relayed.inner.len());
+    bytes.extend(RELAY_MARK);
+    for id in [&relayed.group, &relayed.from, &relayed.to] {
+        bytes.extend(raw(id));
+    }
+    bytes.extend(relayed.signature);
+    bytes.extend(relayed.inner);
+    Ok(bytes)
+}
+pub(crate) fn relay_decode(bytes: &[u8]) -> Result<Relayed<'_>, Fault> {
+    if bytes.len() > RELAY_FRAME || bytes.len() <= RELAY_HEAD || !is_relayed(bytes) {
+        return Err(Fault::Invalid);
+    }
+    let relayed = Relayed {
+        group: scope_of(&bytes[4..36])?,
+        from: scope_of(&bytes[36..68])?,
+        to: scope_of(&bytes[68..100])?,
+        signature: bytes[100..RELAY_HEAD]
+            .try_into()
+            .map_err(|_| Fault::Invalid)?,
+        inner: &bytes[RELAY_HEAD..],
+    };
+    if relayed.from == relayed.to {
+        return Err(Fault::Invalid);
+    }
+    Ok(relayed)
+}
+/// The one frame inside what came through another member, once its writer's signature was checked: an ordinary frame
+/// (never another one that came through someone), and, when it changes anything, about the very group it was signed
+/// for and nothing that says who is in a group or which key is whose.
+pub(crate) fn relay_inner<'a>(relayed: &Relayed<'a>) -> Result<(Packet, &'a [u8]), Fault> {
+    let (packet, payload) = decode(relayed.inner)?;
+    if let Packet::Mutation { scope, change, .. } = &packet
+        && (scope != &Scope::Group(relayed.group.clone())
+            || matches!(
+                change,
+                Op::Define { .. } | Op::Key { .. } | Op::Keys { .. }
+            ))
+    {
+        return Err(Fault::Invalid);
+    }
+    Ok((packet, payload))
 }
 
 pub(crate) fn clear_ids(targets: &[Target], group: Option<&Group>) -> Result<Vec<u8>, Fault> {

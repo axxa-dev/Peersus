@@ -1,10 +1,12 @@
 # Chat
 
-Chat is an optional Peersus extension for conversations between paired devices. It has no message server or relay mailbox. History, attachments, and the outbox are stored only on the participating devices.
+Chat is an optional Peersus extension for conversations between paired devices. It has no message server or relay mailbox: in a group, a member that is online may hand a message on between two members that are not paired, and stores nothing of it. History, attachments, and the outbox are stored only on the participating devices.
 
 ## Start a conversation
 
-Open **Chat** from the extension page, or enable **Add Chat to navigation** in its settings. Choose a paired device for a direct conversation, or create a group with at least two other devices. Chat sends the same group ID and roster directly to each member. The roster is fixed; create a new group to change it. For everyone to reply to everyone, each pair of members needs to be paired and grant the extension access.
+Open **Chat** from the extension page, or enable **Add Chat to navigation** in its settings. Choose a paired device for a direct conversation, or create a group with at least two other devices. Chat sends the same group ID and roster directly to each member, so whoever creates a group must be paired with every member. The roster is fixed; create a new group to change it.
+
+Two members that are not paired with each other still reach each other: what one writes is handed to a member that is paired with both, which hands it on. Each member makes a signing key for the group on its own device and tells the creator its public half; the creator, the one device every member reaches itself, passes the public keys on. Everything sent through another member is signed by its writer, so the member in between cannot change it, write in someone else's name or hand it to someone it was not for; it can read it, as any member of the group can. That member keeps nothing: both ends and the member in between must be online at the same time, and what could not be handed on is sent again later by its writer. A member reached only this way can write, attach, react and mark as seen; it cannot ask your device to delete or clear anything, since those permissions are set per paired device.
 
 Your messages appear on the right; received messages appear on the left. Send text, attach a photo, audio file, or other file from the device picker, or react to a message with an emoji. Use **Save file…** to export a received attachment to a location you choose. An exported copy is no longer controlled by Chat.
 

@@ -160,7 +160,7 @@ fn body(text: &str) -> Body {
 fn reserve(engine: &mut Engine, peer: &ScopeId, now: u64) -> Option<Offer> {
     engine.next(peer, now, token(750)).unwrap()
 }
-fn send(
+pub(crate) fn send(
     from: &mut Engine,
     to: &mut Engine,
     destination: &ScopeId,
@@ -2205,4 +2205,380 @@ fn every_older_message_of_a_conversation_too_long_for_one_page_is_reached_and_th
             "{shape}"
         );
     }
+}
+
+/// Three devices in one group. Its creator reaches the other two itself; those two are not paired with each other, so each
+/// reaches the other only through the creator. Every device has its key, and the creator passed the keys on.
+pub(crate) struct Bridged {
+    pub room: RoomKey,
+    pub scope: ScopeId,
+    /// The devices, as the others name them: first, creator, third.
+    pub devices: [ScopeId; 3],
+    pub members: [ScopeId; 3],
+    pub first: Engine,
+    pub creator: Engine,
+    pub third: Engine,
+}
+pub(crate) fn bridged() -> Bridged {
+    let (a, b, c) = (token(1), token(2), token(3));
+    let (sa, sb, sc, scope) = (token(11), token(12), token(13), token(50));
+    let (mut first, mut creator, mut third) =
+        (Engine::default(), Engine::default(), Engine::default());
+    first.set_group_routes(scope.clone(), sa.clone(), [(b.clone(), sb.clone())].into());
+    creator.set_group_routes(
+        scope.clone(),
+        sb.clone(),
+        [(a.clone(), sa.clone()), (c.clone(), sc.clone())].into(),
+    );
+    third.set_group_routes(scope.clone(), sc.clone(), [(b.clone(), sb.clone())].into());
+    let room = creator
+        .create_group(
+            Group {
+                id: scope.clone(),
+                title: "Workshop".into(),
+                creator: sb.clone(),
+                roster: [(&sa, "First"), (&sb, "Second"), (&sc, "Third")]
+                    .into_iter()
+                    .map(|(id, label)| Member {
+                        id: id.clone(),
+                        label: label.into(),
+                    })
+                    .collect(),
+            },
+            sb.clone(),
+        )
+        .unwrap();
+    first.set_route(b.clone(), Route::Ready);
+    third.set_route(b.clone(), Route::Ready);
+    creator.set_route(a.clone(), Route::Ready);
+    creator.set_route(c.clone(), Route::Ready);
+    send(&mut creator, &mut first, &a, &b, 1, Policy::default());
+    send(&mut creator, &mut third, &c, &b, 1, Policy::default());
+    first.adopt_key(&scope, token(901)).unwrap();
+    creator.adopt_key(&scope, token(902)).unwrap();
+    third.adopt_key(&scope, token(903)).unwrap();
+    Bridged {
+        room,
+        scope,
+        devices: [a, b, c],
+        members: [sa, sb, sc],
+        first,
+        creator,
+        third,
+    }
+}
+impl Bridged {
+    /// Each of the two tells the creator its key, and the creator passes on what it then knows.
+    pub(crate) fn keyed(mut self) -> Self {
+        let [a, b, c] = self.devices.clone();
+        send(&mut self.first, &mut self.creator, &b, &a, 2, Policy::default());
+        send(&mut self.third, &mut self.creator, &b, &c, 2, Policy::default());
+        send(&mut self.creator, &mut self.first, &a, &b, 3, Policy::default());
+        send(&mut self.creator, &mut self.third, &c, &b, 3, Policy::default());
+        self.first.set_route(self.members[2].clone(), Route::Ready);
+        self.third.set_route(self.members[0].clone(), Route::Ready);
+        self
+    }
+}
+
+#[test]
+fn a_member_reaches_one_it_is_not_paired_with_through_a_member_paired_with_both() {
+    let mut g = bridged().keyed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, _, sc] = g.members.clone();
+    // Only the two that are not paired name each other as reached through someone; the creator names nobody so.
+    assert_eq!(g.first.relayed_peers(), vec![(sc.clone(), g.scope.clone())]);
+    assert_eq!(g.third.relayed_peers(), vec![(sa.clone(), g.scope.clone())]);
+    assert!(g.creator.relayed_peers().is_empty());
+    assert_eq!(g.first.relays(&g.scope, &sc), vec![b.clone()]);
+    // Each knows the other's key as that device made it, though it never heard it from that device.
+    assert_eq!(
+        g.first.data.rooms[&g.room].keys[&sc],
+        g.third.data.rooms[&g.room].keys[&sc]
+    );
+    let id = g
+        .first
+        .queue(g.room.clone(), token(101), body("across"), None)
+        .unwrap();
+    let offer = reserve(&mut g.first, &sc, 10).unwrap();
+    let inner = encode(&offer.packet, &offer.clear).unwrap();
+    let sealed = g.first.relay_seal(&g.scope, &sc, &inner).unwrap();
+    let relayed = relay_decode(&sealed).unwrap();
+    // The creator hands it to the third device, having read nothing of it.
+    assert_eq!(g.creator.relay_for(&a, &relayed, 10), Ok(c.clone()));
+    assert!(g.creator.data.rows.is_empty());
+    g.third.relay_accept(&b, &relayed).unwrap();
+    let (packet, payload) = relay_inner(&relayed).unwrap();
+    let verdict = g
+        .third
+        .receive(&sa, packet, payload, 10, Policy::default(), None)
+        .unwrap();
+    assert_eq!(verdict, Verdict::Applied);
+    let row = g.third.data.rows.values().next().unwrap();
+    assert_eq!(row.key, id);
+    // It is the first member's message there, not the creator's it came through.
+    assert_eq!(row.member.as_ref(), Some(&sa));
+    // The answer comes back the same way, and only then is the message delivered for its writer.
+    assert_eq!(
+        g.first.data.rows.values().next().unwrap().delivery[&sc],
+        Delivery::Unconfirmed
+    );
+    let back = encode(
+        &Packet::Result {
+            key: offer.key.clone(),
+            verdict,
+        },
+        &[],
+    )
+    .unwrap();
+    let sealed = g.third.relay_seal(&g.scope, &sa, &back).unwrap();
+    let relayed = relay_decode(&sealed).unwrap();
+    assert_eq!(g.creator.relay_for(&c, &relayed, 11), Ok(a.clone()));
+    g.first.relay_accept(&b, &relayed).unwrap();
+    let (packet, payload) = relay_inner(&relayed).unwrap();
+    g.first
+        .receive(&sc, packet, payload, 11, Policy::default(), None)
+        .unwrap();
+    assert_eq!(
+        g.first.data.rows.values().next().unwrap().delivery[&sc],
+        Delivery::Sent
+    );
+}
+
+#[test]
+fn what_comes_through_another_member_is_taken_only_as_its_writer_signed_it() {
+    let mut g = bridged().keyed();
+    let [_, b, _] = g.devices.clone();
+    let [sa, sb, sc] = g.members.clone();
+    g.first
+        .queue(g.room.clone(), token(101), body("across"), None)
+        .unwrap();
+    let offer = reserve(&mut g.first, &sc, 10).unwrap();
+    let inner = encode(&offer.packet, &offer.clear).unwrap();
+    let sealed = g.first.relay_seal(&g.scope, &sc, &inner).unwrap();
+    g.third
+        .relay_accept(&b, &relay_decode(&sealed).unwrap())
+        .unwrap();
+    // One changed byte of the message, of who it is for or of who wrote it, and it is refused.
+    for at in [sealed.len() - 1, 4 + 64 + 31, 4 + 32 + 31, 4 + 31, 4 + 96] {
+        let mut changed = sealed.clone();
+        changed[at] ^= 1;
+        let refused = relay_decode(&changed)
+            .and_then(|relayed| g.third.relay_accept(&b, &relayed));
+        assert!(refused.is_err(), "byte {at}");
+    }
+    // The member in between writes one of its own and names the first member as its writer.
+    let mut forged = g.creator.relay_seal(&g.scope, &sc, &inner).unwrap();
+    forged[36..68].copy_from_slice(&raw(&sa));
+    assert_eq!(
+        g.third.relay_accept(&b, &relay_decode(&forged).unwrap()),
+        Err(Fault::Invalid)
+    );
+    // A member this device reaches itself is not also taken through itself.
+    let own = g.creator.relay_seal(&g.scope, &sc, &inner).unwrap();
+    assert_eq!(relay_decode(&own).unwrap().from, sb);
+    assert_eq!(
+        g.third.relay_accept(&b, &relay_decode(&own).unwrap()),
+        Err(Fault::Invalid)
+    );
+    // What was written for the third member is not taken by the creator as its own.
+    assert_eq!(
+        g.creator
+            .relay_accept(&token(1), &relay_decode(&sealed).unwrap()),
+        Err(Fault::Invalid)
+    );
+    // A frame that came through someone is never inside another: the signature is good and it is still refused.
+    let nested = g.first.relay_seal(&g.scope, &sc, &sealed).unwrap();
+    let nested = relay_decode(&nested).unwrap();
+    g.third.relay_accept(&b, &nested).unwrap();
+    assert!(relay_inner(&nested).is_err());
+    // Nor a frame about another group or a conversation of two, nor one that says who is in the group or whose key is whose.
+    let Packet::Mutation { key, change, .. } = offer.packet.clone() else {
+        panic!("a message is a change");
+    };
+    let keys = Op::Keys {
+        keys: vec![MemberKey {
+            id: sa.clone(),
+            key: token(77),
+        }],
+    };
+    for (scope, change) in [
+        (Scope::Group(token(51)), change.clone()),
+        (Scope::Direct, change.clone()),
+        (Scope::Group(g.scope.clone()), keys.clone()),
+        (
+            Scope::Group(g.scope.clone()),
+            Op::Key { key: token(77) },
+        ),
+        (
+            Scope::Group(g.scope.clone()),
+            Op::Define {
+                group: g.third.data.rooms[&g.room].group.clone().unwrap(),
+            },
+        ),
+    ] {
+        let packet = Packet::Mutation {
+            key: key.clone(),
+            scope,
+            change,
+        };
+        let inner = encode(&packet, &[]).unwrap();
+        let sealed = g.first.relay_seal(&g.scope, &sc, &inner).unwrap();
+        let relayed = relay_decode(&sealed).unwrap();
+        g.third.relay_accept(&b, &relayed).unwrap();
+        assert!(relay_inner(&relayed).is_err());
+    }
+    // And were one applied all the same, the device itself refuses a key list that did not come from the creator itself.
+    let verdict = g
+        .third
+        .receive(
+            &sa,
+            Packet::Mutation {
+                key: key.clone(),
+                scope: Scope::Group(g.scope.clone()),
+                change: keys,
+            },
+            &[],
+            10,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Invalid);
+    assert_eq!(
+        g.third.data.rooms[&g.room].keys[&sa],
+        g.first.data.rooms[&g.room].keys[&sa]
+    );
+}
+
+#[test]
+fn nothing_is_taken_through_another_member_before_the_creator_passed_the_writer_s_key_on() {
+    let g = bridged();
+    let [_, b, _] = g.devices.clone();
+    let [_, _, sc] = g.members.clone();
+    // The third device has the group and its own key, and has heard nobody else's yet.
+    let sealed = g.first.relay_seal(&g.scope, &sc, b"anything").unwrap();
+    assert_eq!(
+        g.third.relay_accept(&b, &relay_decode(&sealed).unwrap()),
+        Err(Fault::Missing)
+    );
+    // Nor does the first name the third as reached through anyone while it does not know its key.
+    assert!(g.first.relayed_peers().is_empty());
+}
+
+#[test]
+fn a_member_reached_only_through_another_may_not_delete_or_clear_here() {
+    let mut g = bridged().keyed();
+    let [sa, _, sc] = g.members.clone();
+    let id = g
+        .first
+        .queue(g.room.clone(), token(101), body("across"), None)
+        .unwrap();
+    let offer = reserve(&mut g.first, &sc, 10).unwrap();
+    g.third
+        .receive(&sa, offer.packet.clone(), &[], 10, Policy::default(), None)
+        .unwrap();
+    let Packet::Mutation { key, scope, .. } = offer.packet else {
+        panic!("a message is a change");
+    };
+    // The page gives such a member no settings of a device, so the runner applies what it sends with nothing allowed.
+    let verdict = g
+        .third
+        .receive(
+            &sa,
+            Packet::Mutation {
+                key: Key {
+                    seq: key.seq + 1,
+                    operation: key.operation + 1,
+                    ..key
+                },
+                scope,
+                change: Op::Delete { id },
+            },
+            &[],
+            11,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Declined);
+    assert!(g.third.data.rows.values().next().unwrap().body.is_some());
+}
+
+#[test]
+fn a_key_once_said_is_never_replaced_and_only_the_creator_passes_keys_on() {
+    let mut g = bridged().keyed();
+    let [a, b, _] = g.devices.clone();
+    let [sa, _, _] = g.members.clone();
+    let said = g.creator.data.rooms[&g.room].keys[&sa].clone();
+    let epoch = g.first.lane_epoch(&b).unwrap().clone();
+    let again = |seq, change| Packet::Mutation {
+        key: Key {
+            epoch: epoch.clone(),
+            seq,
+            operation: seq,
+        },
+        scope: Scope::Group(g.scope.clone()),
+        change,
+    };
+    // The same device says another key later: refused, and the first one stands.
+    let verdict = g
+        .creator
+        .receive(
+            &a,
+            again(50, Op::Key { key: token(904) }),
+            &[],
+            20,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Invalid);
+    assert_eq!(g.creator.data.rooms[&g.room].keys[&sa], said);
+    // A member that is not the creator passes a key list on: refused by the creator.
+    let verdict = g
+        .creator
+        .receive(
+            &a,
+            again(
+                51,
+                Op::Keys {
+                    keys: vec![MemberKey {
+                        id: sa.clone(),
+                        key: token(905),
+                    }],
+                },
+            ),
+            &[],
+            21,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Invalid);
+}
+
+#[test]
+fn a_member_passes_on_only_between_members_of_its_group_that_it_reaches() {
+    let mut g = bridged().keyed();
+    let [a, _, c] = g.devices.clone();
+    let [_, _, sc] = g.members.clone();
+    let sealed = g.first.relay_seal(&g.scope, &sc, b"anything").unwrap();
+    let relayed = relay_decode(&sealed).unwrap();
+    // Handed in by a device that is not the one its writer is reached at.
+    assert_eq!(g.creator.relay_for(&c, &relayed, 10), Err(Fault::Invalid));
+    // For a member that is not there now: said at once, nothing is held for later.
+    g.creator.set_route(c.clone(), Route::Offline);
+    assert_eq!(g.creator.relay_for(&a, &relayed, 10), Err(Fault::Missing));
+    g.creator.set_route(c.clone(), Route::Ready);
+    // And only so much of it: a member that floods is refused, as it is for what it sends this device itself.
+    let passed = (0..500)
+        .filter(|_| g.creator.relay_for(&a, &relayed, 10).is_ok())
+        .count();
+    assert!((1..500).contains(&passed), "{passed}");
+    // A device that is in no such group passes nothing on.
+    assert_eq!(
+        Engine::default().relay_for(&a, &relayed, 10),
+        Err(Fault::Missing)
+    );
 }
