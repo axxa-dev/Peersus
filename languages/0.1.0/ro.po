@@ -3541,9 +3541,6 @@ msgstr "Extensia s-a oprit înainte să termine. Reîncearcă după ce pornește
 msgid "EXTENSIONS"
 msgstr "EXTENSII"
 
-msgid "Extension pages in one place"
-msgstr "Paginile extensiilor într-un singur loc"
-
 msgid "Choose a device"
 msgstr "Alege un dispozitiv"
 
@@ -4343,8 +4340,6 @@ msgid "Save as…"
 msgstr "Salvează ca…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "COPIAZĂ SETĂRILE"
 
@@ -4389,9 +4384,6 @@ msgstr "Șterge tot"
 
 msgid "The signed list names another release channel"
 msgstr "Lista semnată indică alt canal de lansare"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "Paginile adăugate de extensii au un singur loc comun în navigare, Extensii, care comută între ele. Dacă există o singură pagină, aceasta își păstrează propriul loc. Când opțiunea e dezactivată, fiecare are propriul loc."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Monitorizarea interfețelor de rețea. Copia locală 0.20.2 raportează erorile de trimitere în loc să le ignore și ține biblioteca chrono neîntreținută în afara versiunii pentru Windows; avertismentele rămase despre dependențe nu sunt suprimate."
@@ -4653,3 +4645,90 @@ msgstr "Import"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Această versiune rulează într-un sandbox Flatpak și instalează doar extensii WebAssembly; acest pachet este un program nativ"
+
+msgid "Not installed first"
+msgstr "Mai întâi cele neinstalate"
+
+msgid "Installed first"
+msgstr "Mai întâi cele instalate"
+
+msgid "A to Z"
+msgstr "De la A la Z"
+
+msgid "Install debuggable builds"
+msgstr "Instalează versiuni care permit depanarea"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "Pornit: la următoarea actualizare se instalează un APK care permite depanarea. Oprit: se instalează APK-ul obișnuit."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Această versiune nu include un APK care permite depanarea pe acest dispozitiv."
+
+msgid "Each extension on its own page"
+msgstr "Fiecare extensie pe pagina ei"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "Activat: fiecare pagină adăugată de o extensie are locul ei în navigare. Dezactivat: împart un singur loc, Extensii, care comută între ele; o singură pagină își păstrează locul ei."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "Transferul nu a putut continua; dispozitivul lui nu este conectat"
+
+msgid "WAITING TO CONTINUE"
+msgstr "SE AȘTEAPTĂ CONTINUAREA"
+
+msgid "Pause"
+msgstr "Pauză"
+
+msgid "PAUSED"
+msgstr "ÎN PAUZĂ"
+
+msgid "This transfer cannot be paused"
+msgstr "Acest transfer nu poate fi pus în pauză"
+
+msgid "Could not pause the transfer"
+msgstr "Transferul nu a putut fi pus în pauză"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "Acest transfer nu mai poate fi continuat; trimite-l din nou"
+
+msgid "Could not continue the transfer"
+msgstr "Transferul nu a putut continua"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "transferul a fost pus în pauză de dispozitivul care îl trimite"
+
+msgid "Continue interrupted transfers"
+msgstr "Continuă transferurile întrerupte"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Oprit: un fișier a cărui conexiune se întrerupe o ia de la capăt data viitoare când este trimis. Pornit: ce a sosit este păstrat, ascuns, în folderul în care se salva, iar când dispozitivul revine același fișier continuă de acolo; ambele dispozitive verifică că fișierul este același înainte de a refolosi ceva. Funcționează pentru fișiere de 8 MB sau mai mari, cât timp dispozitivul care trimite ține Peersus pornit, și trebuie activat pe ambele dispozitive. O parte care nu este continuată niciodată este ștearsă după șapte zile."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Acest transfer nu are un dosar salvat de arătat"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Arătarea unui dosar nu este acceptată pe acest dispozitiv"
+
+msgid "A folder is already being opened"
+msgstr "Un dosar este deja în curs de deschidere"
+
+msgid "This transfer has no saved file to open"
+msgstr "Acest transfer nu are un fișier salvat de deschis"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Deschiderea unui fișier primit nu este acceptată pe acest dispozitiv"
+
+msgid "A file is already being opened"
+msgstr "Un fișier este deja în curs de deschidere"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "Fișierul nu a putut fi deschis: a fost mutat sau șters, ori nicio aplicație de aici nu îl deschide"
+
+msgid "That is not an address of a placed file"
+msgstr "Aceasta nu este adresa unui fișier așezat"
+
+msgid "This transfer is not a file received here"
+msgstr "Acest transfer nu este un fișier primit aici"
+
+msgid "Could not record where the file was placed"
+msgstr "Nu s-a putut nota unde a fost așezat fișierul"

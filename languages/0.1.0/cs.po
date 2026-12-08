@@ -3542,9 +3542,6 @@ msgstr "Plugin se zastavil před dokončením. Zkuste to znovu, až zase poběž
 msgid "EXTENSIONS"
 msgstr "ROZŠÍŘENÍ"
 
-msgid "Extension pages in one place"
-msgstr "Stránky rozšíření na jednom místě"
-
 msgid "Choose a device"
 msgstr "Vyber zařízení"
 
@@ -4344,8 +4341,6 @@ msgid "Save as…"
 msgstr "Uložit jako…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "KOPÍROVAT NASTAVENÍ"
 
@@ -4390,9 +4385,6 @@ msgstr "Vymazat vše"
 
 msgid "The signed list names another release channel"
 msgstr "Podepsaný seznam uvádí jiný kanál vydání"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "Stránky přidané rozšířeními sdílejí v navigaci jedno místo, Rozšíření, které mezi nimi přepíná. Je-li stránka jen jedna, má vlastní místo. Při vypnutí má každá vlastní místo."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Sledování síťových rozhraní. Místní kopie 0.20.2 hlásí chyby odesílání místo jejich zahazování a drží neudržovanou knihovnu chrono mimo sestavení pro Windows; zbývající upozornění k závislostem nejsou potlačena."
@@ -4654,3 +4646,90 @@ msgstr "Import"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Toto sestavení běží v sandboxu Flatpak a instaluje jen rozšíření WebAssembly; tento balíček je nativní program"
+
+msgid "Not installed first"
+msgstr "Nejdříve nenainstalované"
+
+msgid "Installed first"
+msgstr "Nejdříve nainstalované"
+
+msgid "A to Z"
+msgstr "A až Z"
+
+msgid "Install debuggable builds"
+msgstr "Instalovat sestavení s povoleným laděním"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "Zapnuto: při příští aktualizaci se nainstaluje APK s povoleným laděním. Vypnuto: nainstaluje se běžné APK."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Toto vydání neobsahuje APK s povoleným laděním pro toto zařízení."
+
+msgid "Each extension on its own page"
+msgstr "Každé rozšíření na vlastní stránce"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "Zapnuto: každá stránka, kterou rozšíření přidá, má v navigaci vlastní místo. Vypnuto: sdílejí jedno místo, Rozšíření, které mezi nimi přepíná; jediná stránka si ponechá vlastní místo."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "Přenos se nepodařilo obnovit; jeho zařízení není připojeno"
+
+msgid "WAITING TO CONTINUE"
+msgstr "ČEKÁ NA POKRAČOVÁNÍ"
+
+msgid "Pause"
+msgstr "Pozastavit"
+
+msgid "PAUSED"
+msgstr "POZASTAVENO"
+
+msgid "This transfer cannot be paused"
+msgstr "Tento přenos nelze pozastavit"
+
+msgid "Could not pause the transfer"
+msgstr "Přenos se nepodařilo pozastavit"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "V tomto přenosu už nelze pokračovat; odešlete jej znovu"
+
+msgid "Could not continue the transfer"
+msgstr "V přenosu se nepodařilo pokračovat"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "přenos byl pozastaven zařízením, které jej odesílá"
+
+msgid "Continue interrupted transfers"
+msgstr "Pokračovat v přerušených přenosech"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Vypnuto: soubor, jehož spojení se přeruší, začne při dalším odeslání od začátku. Zapnuto: to, co dorazilo, se uchová skryté ve složce, kam se ukládalo, a až se zařízení vrátí, stejný soubor pokračuje odtud; obě zařízení ověří, že jde o stejný soubor, než se cokoli znovu použije. Funguje pro soubory od 8 MB, dokud má odesílající zařízení Peersus spuštěný, a musí být zapnuto na obou zařízeních. Část, ve které se nikdy nepokračuje, se po sedmi dnech odstraní."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Tento přenos nemá žádnou uloženou složku k zobrazení"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Zobrazení složky není na tomto zařízení podporováno"
+
+msgid "A folder is already being opened"
+msgstr "Složka se již otevírá"
+
+msgid "This transfer has no saved file to open"
+msgstr "Tento přenos nemá žádný uložený soubor k otevření"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Otevření přijatého souboru není na tomto zařízení podporováno"
+
+msgid "A file is already being opened"
+msgstr "Soubor se již otevírá"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "Soubor se nepodařilo otevřít: byl přesunut nebo smazán, nebo jej zde žádná aplikace neotevře"
+
+msgid "That is not an address of a placed file"
+msgstr "To není adresa umístěného souboru"
+
+msgid "This transfer is not a file received here"
+msgstr "Tento přenos není soubor přijatý zde"
+
+msgid "Could not record where the file was placed"
+msgstr "Nepodařilo se zaznamenat, kam byl soubor umístěn"

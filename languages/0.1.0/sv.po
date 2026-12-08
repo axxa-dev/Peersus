@@ -3536,9 +3536,6 @@ msgstr "Tillägget stannade innan det blev klart. Försök igen när det körs i
 msgid "EXTENSIONS"
 msgstr "TILLÄGG"
 
-msgid "Extension pages in one place"
-msgstr "Tilläggssidor på en plats"
-
 msgid "Choose a device"
 msgstr "Välj en enhet"
 
@@ -4338,8 +4335,6 @@ msgid "Save as…"
 msgstr "Spara som…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "KOPIERA INSTÄLLNINGAR"
 
@@ -4384,9 +4379,6 @@ msgstr "Rensa alla"
 
 msgid "The signed list names another release channel"
 msgstr "Den signerade listan anger en annan utgivningskanal"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "Sidorna som tillägg lägger till delar en plats i navigeringen, Tillägg, som växlar mellan dem. Om det bara finns en sida behåller den sin egen plats. Om inaktiverat får varje sida en egen plats."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Övervakning av nätverksgränssnitt. Den lokala kopian av 0.20.2 rapporterar sändningsfel i stället för att ignorera dem och håller det ounderhållna chrono utanför Windows-bygget; återstående beroendevarningar undertrycks inte."
@@ -4648,3 +4640,90 @@ msgstr "Importera"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Det här bygget körs i en Flatpak-sandlåda och installerar bara WebAssembly-tillägg; det här paketet är ett inbyggt program"
+
+msgid "Not installed first"
+msgstr "Ej installerade först"
+
+msgid "Installed first"
+msgstr "Installerade först"
+
+msgid "A to Z"
+msgstr "A till Ö"
+
+msgid "Install debuggable builds"
+msgstr "Installera versioner som kan felsökas"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "På: nästa uppdatering installerar en APK som tillåter felsökning. Av: den vanliga APK-filen installeras."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Den här utgåvan saknar en APK som kan felsökas på den här enheten."
+
+msgid "Each extension on its own page"
+msgstr "Varje tillägg på en egen sida"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "På: varje sida som ett tillägg lägger till har en egen plats i navigeringen. Av: de delar en plats, Tillägg, som växlar mellan dem; en enda sida behåller sin egen plats."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "Överföringen kunde inte fortsätta; dess enhet är inte ansluten"
+
+msgid "WAITING TO CONTINUE"
+msgstr "VÄNTAR PÅ ATT FORTSÄTTA"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "PAUSED"
+msgstr "PAUSAD"
+
+msgid "This transfer cannot be paused"
+msgstr "Den här överföringen kan inte pausas"
+
+msgid "Could not pause the transfer"
+msgstr "Det gick inte att pausa överföringen"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "Den här överföringen kan inte längre fortsättas; skicka den igen"
+
+msgid "Could not continue the transfer"
+msgstr "Det gick inte att fortsätta överföringen"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "överföringen pausades av enheten som skickar den"
+
+msgid "Continue interrupted transfers"
+msgstr "Fortsätt avbrutna överföringar"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Av: en fil vars anslutning bryts börjar om nästa gång den skickas. På: det som kommit fram sparas, dolt, i mappen där det sparades, och när enheten är tillbaka fortsätter samma fil därifrån; båda enheterna kontrollerar att filen är densamma innan något återanvänds. Fungerar för filer på 8 MB och större, så länge den sändande enheten har Peersus igång, och måste vara påslaget på båda enheterna. En del som aldrig fortsätts tas bort efter sju dagar."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Den här överföringen har ingen sparad mapp att visa"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Att visa en mapp stöds inte på den här enheten"
+
+msgid "A folder is already being opened"
+msgstr "En mapp håller redan på att öppnas"
+
+msgid "This transfer has no saved file to open"
+msgstr "Den här överföringen har ingen sparad fil att öppna"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Att öppna en mottagen fil stöds inte på den här enheten"
+
+msgid "A file is already being opened"
+msgstr "En fil håller redan på att öppnas"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "Filen kunde inte öppnas: den har flyttats eller tagits bort, eller så öppnar ingen app här den"
+
+msgid "That is not an address of a placed file"
+msgstr "Det där är inte adressen till en placerad fil"
+
+msgid "This transfer is not a file received here"
+msgstr "Den här överföringen är inte en fil som tagits emot här"
+
+msgid "Could not record where the file was placed"
+msgstr "Det gick inte att notera var filen placerades"

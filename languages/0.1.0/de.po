@@ -3536,9 +3536,6 @@ msgstr "Das Plugin wurde vor dem Abschluss beendet. Versuche es erneut, wenn es 
 msgid "EXTENSIONS"
 msgstr "ERWEITERUNGEN"
 
-msgid "Extension pages in one place"
-msgstr "Erweiterungsseiten an einem Platz"
-
 msgid "Choose a device"
 msgstr "Wähle ein Gerät"
 
@@ -4338,8 +4335,6 @@ msgid "Save as…"
 msgstr "Speichern unter…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "EINSTELLUNGEN KOPIEREN"
 
@@ -4384,9 +4379,6 @@ msgstr "Alle löschen"
 
 msgid "The signed list names another release channel"
 msgstr "Die signierte Liste nennt einen anderen Veröffentlichungskanal"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "Die Seiten, die Erweiterungen hinzufügen, teilen sich einen Platz in der Navigation, Erweiterungen, der zwischen ihnen wechselt. Bei nur einer Seite behält sie ihren eigenen Platz. Ist dies aus, hat jede einen eigenen Platz."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Überwachung der Netzwerkschnittstellen. Die lokale Kopie von 0.20.2 meldet Sendefehler, statt sie zu verwerfen, und hält das nicht mehr gepflegte chrono aus dem Windows-Build heraus; verbleibende Hinweise zu Abhängigkeiten werden nicht unterdrückt."
@@ -4648,3 +4640,90 @@ msgstr "Importieren"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Dieser Build läuft in einer Flatpak-Sandbox und installiert nur WebAssembly-Erweiterungen; dieses Paket ist ein natives Programm"
+
+msgid "Not installed first"
+msgstr "Nicht installierte zuerst"
+
+msgid "Installed first"
+msgstr "Installierte zuerst"
+
+msgid "A to Z"
+msgstr "A bis Z"
+
+msgid "Install debuggable builds"
+msgstr "Debugfähige Versionen installieren"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "Ein: Beim nächsten Update wird eine APK installiert, die Debugging erlaubt. Aus: Die normale APK wird installiert."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Diese Version enthält keine debugfähige APK für dieses Gerät."
+
+msgid "Each extension on its own page"
+msgstr "Jede Erweiterung auf eigener Seite"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "An: Jede Seite, die eine Erweiterung hinzufügt, hat einen eigenen Platz in der Navigation. Aus: Sie teilen sich einen Platz, Erweiterungen, der zwischen ihnen wechselt; eine einzelne Seite behält ihren eigenen Platz."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "Die Übertragung konnte nicht fortgesetzt werden; ihr Gerät ist nicht verbunden"
+
+msgid "WAITING TO CONTINUE"
+msgstr "WARTET AUF FORTSETZUNG"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "PAUSED"
+msgstr "PAUSIERT"
+
+msgid "This transfer cannot be paused"
+msgstr "Diese Übertragung kann nicht pausiert werden"
+
+msgid "Could not pause the transfer"
+msgstr "Die Übertragung konnte nicht pausiert werden"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "Diese Übertragung kann nicht mehr fortgesetzt werden; sende sie erneut"
+
+msgid "Could not continue the transfer"
+msgstr "Die Übertragung konnte nicht fortgesetzt werden"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "die Übertragung wurde vom sendenden Gerät pausiert"
+
+msgid "Continue interrupted transfers"
+msgstr "Unterbrochene Übertragungen fortsetzen"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Aus: Eine Datei, deren Verbindung abbricht, beginnt beim nächsten Senden von vorn. Ein: Was angekommen ist, bleibt verborgen in dem Ordner, in dem gespeichert wurde, und wenn das Gerät zurück ist, geht dieselbe Datei von dort weiter; beide Geräte prüfen, dass die Datei dieselbe ist, bevor etwas wiederverwendet wird. Funktioniert für Dateien ab 8 MB, solange das sendende Gerät Peersus geöffnet lässt, und muss auf beiden Geräten eingeschaltet sein. Ein Teil, der nie fortgesetzt wird, wird nach sieben Tagen entfernt."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Diese Übertragung hat keinen gespeicherten Ordner zum Anzeigen"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Das Anzeigen eines Ordners wird auf diesem Gerät nicht unterstützt"
+
+msgid "A folder is already being opened"
+msgstr "Ein Ordner wird bereits geöffnet"
+
+msgid "This transfer has no saved file to open"
+msgstr "Diese Übertragung hat keine gespeicherte Datei zum Öffnen"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Das Öffnen einer empfangenen Datei wird auf diesem Gerät nicht unterstützt"
+
+msgid "A file is already being opened"
+msgstr "Eine Datei wird bereits geöffnet"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "Die Datei konnte nicht geöffnet werden: Sie wurde verschoben oder gelöscht, oder keine App hier öffnet sie"
+
+msgid "That is not an address of a placed file"
+msgstr "Das ist keine Adresse einer abgelegten Datei"
+
+msgid "This transfer is not a file received here"
+msgstr "Diese Übertragung ist keine hier empfangene Datei"
+
+msgid "Could not record where the file was placed"
+msgstr "Es konnte nicht festgehalten werden, wo die Datei abgelegt wurde"

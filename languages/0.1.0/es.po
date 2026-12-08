@@ -3536,9 +3536,6 @@ msgstr "El plugin se detuvo antes de terminar. Reinténtalo cuando vuelva a func
 msgid "EXTENSIONS"
 msgstr "EXTENSIONES"
 
-msgid "Extension pages in one place"
-msgstr "Páginas de extensiones en un solo lugar"
-
 msgid "Choose a device"
 msgstr "Elige un dispositivo"
 
@@ -4338,8 +4335,6 @@ msgid "Save as…"
 msgstr "Guardar como…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "COPIAR AJUSTES"
 
@@ -4384,9 +4379,6 @@ msgstr "Borrar todo"
 
 msgid "The signed list names another release channel"
 msgstr "La lista firmada indica otro canal de versiones"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "Las páginas que añaden las extensiones comparten un lugar en la navegación, Extensiones, que alterna entre ellas. Si solo hay una página, conserva su propio lugar. Desactivado, cada una tiene su propio lugar."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Supervisión de interfaces de red. La copia local 0.20.2 informa de los errores de envío en lugar de descartarlos y mantiene el chrono sin mantenimiento fuera de la compilación de Windows; los avisos de dependencias restantes no se ocultan."
@@ -4648,3 +4640,90 @@ msgstr "Importar"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Esta compilación se ejecuta en un entorno aislado de Flatpak e instala solo extensiones WebAssembly; este paquete es un programa nativo"
+
+msgid "Not installed first"
+msgstr "Primero las no instaladas"
+
+msgid "Installed first"
+msgstr "Primero las instaladas"
+
+msgid "A to Z"
+msgstr "De la A a la Z"
+
+msgid "Install debuggable builds"
+msgstr "Instalar versiones depurables"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "Activado: la próxima actualización instalará un APK que permite la depuración. Desactivado: instalará el APK normal."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Esta versión no incluye un APK depurable para este dispositivo."
+
+msgid "Each extension on its own page"
+msgstr "Cada extensión en su propia página"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "Activado: cada página que añade una extensión tiene su propio lugar en la navegación. Desactivado: comparten un lugar, Extensiones, que cambia entre ellas; una sola página conserva su propio lugar."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "No se pudo continuar la transferencia; su dispositivo no está conectado"
+
+msgid "WAITING TO CONTINUE"
+msgstr "ESPERANDO PARA CONTINUAR"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "PAUSED"
+msgstr "EN PAUSA"
+
+msgid "This transfer cannot be paused"
+msgstr "Esta transferencia no se puede pausar"
+
+msgid "Could not pause the transfer"
+msgstr "No se pudo pausar la transferencia"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "Esta transferencia ya no se puede continuar; envíala de nuevo"
+
+msgid "Could not continue the transfer"
+msgstr "No se pudo continuar la transferencia"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "la transferencia fue pausada por el dispositivo que la envía"
+
+msgid "Continue interrupted transfers"
+msgstr "Continuar transferencias interrumpidas"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Desactivado: un archivo cuya conexión se corta empieza de nuevo la próxima vez que se envía. Activado: lo que llegó se conserva, oculto, en la carpeta donde se estaba guardando, y cuando el dispositivo vuelve el mismo archivo continúa desde ahí; ambos dispositivos comprueban que el archivo es el mismo antes de reutilizar nada. Funciona con archivos de 8 MB o más, mientras el dispositivo que envía mantenga Peersus abierto, y debe estar activado en ambos dispositivos. Una parte que nunca se continúa se elimina a los siete días."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Esta transferencia no tiene una carpeta guardada que mostrar"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Mostrar una carpeta no es compatible con este dispositivo"
+
+msgid "A folder is already being opened"
+msgstr "Ya se está abriendo una carpeta"
+
+msgid "This transfer has no saved file to open"
+msgstr "Esta transferencia no tiene un archivo guardado que abrir"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Abrir un archivo recibido no es compatible con este dispositivo"
+
+msgid "A file is already being opened"
+msgstr "Ya se está abriendo un archivo"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "No se pudo abrir el archivo: se movió o se eliminó, o ninguna aplicación de aquí lo abre"
+
+msgid "That is not an address of a placed file"
+msgstr "Eso no es la dirección de un archivo colocado"
+
+msgid "This transfer is not a file received here"
+msgstr "Esta transferencia no es un archivo recibido aquí"
+
+msgid "Could not record where the file was placed"
+msgstr "No se pudo registrar dónde se colocó el archivo"

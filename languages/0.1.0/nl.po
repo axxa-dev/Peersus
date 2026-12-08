@@ -3536,9 +3536,6 @@ msgstr "De plugin stopte voordat hij klaar was. Probeer het opnieuw zodra hij we
 msgid "EXTENSIONS"
 msgstr "UITBREIDINGEN"
 
-msgid "Extension pages in one place"
-msgstr "Uitbreidingspagina's op één plek"
-
 msgid "Choose a device"
 msgstr "Kies een apparaat"
 
@@ -4338,8 +4335,6 @@ msgid "Save as…"
 msgstr "Opslaan als…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "INSTELLINGEN KOPIËREN"
 
@@ -4384,9 +4379,6 @@ msgstr "Alles wissen"
 
 msgid "The signed list names another release channel"
 msgstr "De ondertekende lijst noemt een ander releasekanaal"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "De pagina's die extensies toevoegen delen één plek in de navigatie, Extensies, waarmee je tussen ze wisselt. Met maar één pagina houdt die zijn eigen plek. Uitgeschakeld krijgt elke pagina een eigen plek."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Bewaking van netwerkinterfaces. De lokale kopie van 0.20.2 meldt verzendfouten in plaats van ze te negeren en houdt het niet meer onderhouden chrono buiten de Windows-build; overige waarschuwingen over afhankelijkheden worden niet onderdrukt."
@@ -4648,3 +4640,90 @@ msgstr "Importeren"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Deze build draait in een Flatpak-sandbox en installeert alleen WebAssembly-extensies; dit pakket is een native programma"
+
+msgid "Not installed first"
+msgstr "Niet geïnstalleerd eerst"
+
+msgid "Installed first"
+msgstr "Geïnstalleerd eerst"
+
+msgid "A to Z"
+msgstr "A tot Z"
+
+msgid "Install debuggable builds"
+msgstr "Versies installeren die debuggen toestaan"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "Aan: bij de volgende update wordt een APK geïnstalleerd die debuggen toestaat. Uit: de normale APK wordt geïnstalleerd."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Deze versie bevat geen APK die debuggen toestaat voor dit apparaat."
+
+msgid "Each extension on its own page"
+msgstr "Elke extensie op een eigen pagina"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "Aan: elke pagina die een extensie toevoegt heeft een eigen plek in de navigatie. Uit: ze delen één plek, Uitbreidingen, die tussen ze wisselt; een enkele pagina houdt haar eigen plek."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "De overdracht kon niet worden voortgezet; het apparaat is niet verbonden"
+
+msgid "WAITING TO CONTINUE"
+msgstr "WACHT OP VOORTZETTING"
+
+msgid "Pause"
+msgstr "Pauzeren"
+
+msgid "PAUSED"
+msgstr "GEPAUZEERD"
+
+msgid "This transfer cannot be paused"
+msgstr "Deze overdracht kan niet worden gepauzeerd"
+
+msgid "Could not pause the transfer"
+msgstr "De overdracht kon niet worden gepauzeerd"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "Deze overdracht kan niet meer worden voortgezet; verstuur hem opnieuw"
+
+msgid "Could not continue the transfer"
+msgstr "De overdracht kon niet worden voortgezet"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "de overdracht is gepauzeerd door het apparaat dat hem verstuurt"
+
+msgid "Continue interrupted transfers"
+msgstr "Onderbroken overdrachten voortzetten"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Uit: een bestand waarvan de verbinding wegvalt begint opnieuw bij de volgende verzending. Aan: wat is aangekomen wordt verborgen bewaard in de map waarin het werd opgeslagen, en wanneer het apparaat terug is gaat hetzelfde bestand daar verder; beide apparaten controleren of het bestand hetzelfde is voordat iets wordt hergebruikt. Werkt voor bestanden van 8 MB en groter, zolang het verzendende apparaat Peersus open houdt, en moet op beide apparaten zijn ingeschakeld. Een deel dat nooit wordt voortgezet wordt na zeven dagen verwijderd."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Deze overdracht heeft geen opgeslagen map om te tonen"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Een map tonen wordt op dit apparaat niet ondersteund"
+
+msgid "A folder is already being opened"
+msgstr "Er wordt al een map geopend"
+
+msgid "This transfer has no saved file to open"
+msgstr "Deze overdracht heeft geen opgeslagen bestand om te openen"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Een ontvangen bestand openen wordt op dit apparaat niet ondersteund"
+
+msgid "A file is already being opened"
+msgstr "Er wordt al een bestand geopend"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "Het bestand kon niet worden geopend: het is verplaatst of verwijderd, of geen app hier opent het"
+
+msgid "That is not an address of a placed file"
+msgstr "Dat is geen adres van een geplaatst bestand"
+
+msgid "This transfer is not a file received here"
+msgstr "Deze overdracht is geen hier ontvangen bestand"
+
+msgid "Could not record where the file was placed"
+msgstr "Kon niet vastleggen waar het bestand is geplaatst"

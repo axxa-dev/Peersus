@@ -3530,9 +3530,6 @@ msgstr "插件在完成前停止了。请在它重新运行后重试。"
 msgid "EXTENSIONS"
 msgstr "扩展"
 
-msgid "Extension pages in one place"
-msgstr "扩展页面合并到一个位置"
-
 msgid "Choose a device"
 msgstr "选择设备"
 
@@ -4332,8 +4329,6 @@ msgid "Save as…"
 msgstr "另存为…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "复制设置"
 
@@ -4378,9 +4373,6 @@ msgstr "全部清除"
 
 msgid "The signed list names another release channel"
 msgstr "签名列表指定了另一个发布渠道"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "扩展添加的页面在导航中共用一个位置“扩展”，可在其间切换。只有一个页面时，它保留自己的位置。关闭后，每个页面各有自己的位置。"
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "网络接口监控。本地 0.20.2 副本会报告发送错误而非丢弃，并将无人维护的 chrono 排除在 Windows 构建之外；其余依赖安全公告未被屏蔽。"
@@ -4642,3 +4634,90 @@ msgstr "导入"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "此版本在 Flatpak 沙盒中运行，只安装 WebAssembly 扩展；此软件包是原生程序"
+
+msgid "Not installed first"
+msgstr "未安装的在前"
+
+msgid "Installed first"
+msgstr "已安装的在前"
+
+msgid "A to Z"
+msgstr "按字母顺序"
+
+msgid "Install debuggable builds"
+msgstr "安装可调试版本"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "开启：下次更新时安装可调试的 APK。关闭：安装普通 APK。"
+
+msgid "This release has no debuggable APK for this device."
+msgstr "此版本没有适用于此设备的可调试 APK。"
+
+msgid "Each extension on its own page"
+msgstr "每个扩展单独一页"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "开启：扩展添加的每个页面在导航中都有自己的位置。关闭：它们共用一个位置“扩展”，在其中切换；只有一个页面时保留自己的位置。"
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "无法继续传输；其设备未连接"
+
+msgid "WAITING TO CONTINUE"
+msgstr "等待继续"
+
+msgid "Pause"
+msgstr "暂停"
+
+msgid "PAUSED"
+msgstr "已暂停"
+
+msgid "This transfer cannot be paused"
+msgstr "此传输无法暂停"
+
+msgid "Could not pause the transfer"
+msgstr "无法暂停传输"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "此传输已无法继续；请重新发送"
+
+msgid "Could not continue the transfer"
+msgstr "无法继续传输"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "发送设备已暂停传输"
+
+msgid "Continue interrupted transfers"
+msgstr "继续中断的传输"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "关闭：连接中断的文件下次发送时会从头开始。开启：已收到的部分会隐藏保存在原保存文件夹中，设备重新连接后同一文件从该处继续；在重新使用任何内容之前，两台设备都会确认文件相同。适用于 8 MB 及以上的文件，发送设备需保持 Peersus 运行，并且两台设备都需开启此选项。从未继续的部分会在七天后删除。"
+
+msgid "This transfer has no saved folder to show"
+msgstr "此传输没有可显示的已保存文件夹"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "此设备不支持显示文件夹"
+
+msgid "A folder is already being opened"
+msgstr "已有文件夹正在打开"
+
+msgid "This transfer has no saved file to open"
+msgstr "此传输没有可打开的已保存文件"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "此设备不支持打开已接收的文件"
+
+msgid "A file is already being opened"
+msgstr "已有文件正在打开"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "无法打开文件：文件已被移动或删除，或此处没有应用可打开它"
+
+msgid "That is not an address of a placed file"
+msgstr "这不是已放置文件的地址"
+
+msgid "This transfer is not a file received here"
+msgstr "此传输不是在此处接收的文件"
+
+msgid "Could not record where the file was placed"
+msgstr "无法记录文件的放置位置"

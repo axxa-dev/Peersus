@@ -3530,9 +3530,6 @@ msgstr "Eklenti bitirmeden durdu. Yeniden çalıştığında tekrar deneyin."
 msgid "EXTENSIONS"
 msgstr "UZANTILAR"
 
-msgid "Extension pages in one place"
-msgstr "Uzantı sayfaları tek yerde"
-
 msgid "Choose a device"
 msgstr "Bir cihaz seç"
 
@@ -4332,8 +4329,6 @@ msgid "Save as…"
 msgstr "Farklı kaydet…"
 
 
-
-
 msgid "COPY SETTINGS"
 msgstr "AYARLARI KOPYALA"
 
@@ -4378,9 +4373,6 @@ msgstr "Tümünü temizle"
 
 msgid "The signed list names another release channel"
 msgstr "İmzalı liste başka bir sürüm kanalını belirtiyor"
-
-msgid "The pages extensions add share one place in the navigation, Extensions, which switches between them. With only one page, it keeps its own place. Off, each has a place of its own."
-msgstr "Uzantıların eklediği sayfalar gezinmede tek bir yeri, aralarında geçiş yapan Uzantılar'ı paylaşır. Yalnızca bir sayfa varsa kendi yerini korur. Kapalıyken her birinin kendi yeri olur."
 
 msgid "Network interface monitoring. The local 0.20.2 copy reports send errors instead of dropping them and keeps the unmaintained chrono out of the Windows build; remaining dependency advisories are not suppressed."
 msgstr "Ağ arabirimi izleme. Yerel 0.20.2 kopyası gönderme hatalarını yok saymak yerine bildirir ve bakımı yapılmayan chrono'yu Windows derlemesinin dışında tutar; kalan bağımlılık uyarıları gizlenmez."
@@ -4642,3 +4634,90 @@ msgstr "İçe aktar"
 
 msgid "This build runs in a Flatpak sandbox and installs only WebAssembly extensions; this package is a native program"
 msgstr "Bu derleme bir Flatpak korumalı alanında çalışır ve yalnızca WebAssembly uzantıları yükler; bu paket yerel bir programdır"
+
+msgid "Not installed first"
+msgstr "Önce yüklü olmayanlar"
+
+msgid "Installed first"
+msgstr "Önce yüklü olanlar"
+
+msgid "A to Z"
+msgstr "A'dan Z'ye"
+
+msgid "Install debuggable builds"
+msgstr "Hata ayıklamaya izin veren sürümleri yükle"
+
+msgid "On: the next update installs an APK that allows debugging. Off: it installs the normal APK."
+msgstr "Açık: bir sonraki güncellemede hata ayıklamaya izin veren bir APK yüklenir. Kapalı: normal APK yüklenir."
+
+msgid "This release has no debuggable APK for this device."
+msgstr "Bu sürümde bu cihaz için hata ayıklamaya izin veren bir APK yok."
+
+msgid "Each extension on its own page"
+msgstr "Her uzantı kendi sayfasında"
+
+msgid "On, each page an extension adds has its own place in the navigation. Off, they share one place, Extensions, which switches between them; a single page keeps its own place."
+msgstr "Açık: bir uzantının eklediği her sayfanın gezinmede kendi yeri olur. Kapalı: tek bir yeri, Uzantılar'ı paylaşırlar ve bu yer aralarında geçiş yapar; tek bir sayfa kendi yerini korur."
+
+msgid "Could not continue the transfer; its device is not connected"
+msgstr "Aktarım sürdürülemedi; cihazı bağlı değil"
+
+msgid "WAITING TO CONTINUE"
+msgstr "DEVAM ETMEK İÇİN BEKLİYOR"
+
+msgid "Pause"
+msgstr "Duraklat"
+
+msgid "PAUSED"
+msgstr "DURAKLATILDI"
+
+msgid "This transfer cannot be paused"
+msgstr "Bu aktarım duraklatılamaz"
+
+msgid "Could not pause the transfer"
+msgstr "Aktarım duraklatılamadı"
+
+msgid "This transfer can no longer be continued; send it again"
+msgstr "Bu aktarım artık sürdürülemez; yeniden gönderin"
+
+msgid "Could not continue the transfer"
+msgstr "Aktarım sürdürülemedi"
+
+msgid "the transfer was paused by the device sending it"
+msgstr "aktarım, gönderen cihaz tarafından duraklatıldı"
+
+msgid "Continue interrupted transfers"
+msgstr "Kesilen aktarımları sürdür"
+
+msgid "Off: a file whose connection breaks starts over the next time it is sent. On: what arrived is kept, hidden, in the folder it was being saved to, and when the device is back the same file goes on from there; both devices check that the file is the same before anything is reused. Works for files of 8 MB and more, while the sending device keeps Peersus running, and needs this switched on at both devices. A part that is never continued is removed after seven days."
+msgstr "Kapalı: bağlantısı kopan bir dosya bir sonraki gönderimde baştan başlar. Açık: ulaşan kısım, kaydedildiği klasörde gizli olarak tutulur ve cihaz geri geldiğinde aynı dosya oradan devam eder; herhangi bir şey yeniden kullanılmadan önce iki cihaz da dosyanın aynı olduğunu doğrular. 8 MB ve üzeri dosyalar için, gönderen cihaz Peersus'u açık tuttuğu sürece çalışır ve iki cihazda da açık olması gerekir. Hiç sürdürülmeyen bir parça yedi gün sonra silinir."
+
+msgid "This transfer has no saved folder to show"
+msgstr "Bu aktarımın gösterilecek kayıtlı bir klasörü yok"
+
+msgid "Showing a folder is not supported on this device"
+msgstr "Klasör gösterme bu cihazda desteklenmiyor"
+
+msgid "A folder is already being opened"
+msgstr "Bir klasör zaten açılıyor"
+
+msgid "This transfer has no saved file to open"
+msgstr "Bu aktarımın açılacak kayıtlı bir dosyası yok"
+
+msgid "Opening a received file is not supported on this device"
+msgstr "Alınan bir dosyayı açma bu cihazda desteklenmiyor"
+
+msgid "A file is already being opened"
+msgstr "Bir dosya zaten açılıyor"
+
+msgid "The file could not be opened: it was moved or deleted, or no application here opens it"
+msgstr "Dosya açılamadı: taşınmış veya silinmiş ya da buradaki hiçbir uygulama onu açmıyor"
+
+msgid "That is not an address of a placed file"
+msgstr "Bu, yerleştirilmiş bir dosyanın adresi değil"
+
+msgid "This transfer is not a file received here"
+msgstr "Bu aktarım burada alınmış bir dosya değil"
+
+msgid "Could not record where the file was placed"
+msgstr "Dosyanın nereye yerleştirildiği kaydedilemedi"
