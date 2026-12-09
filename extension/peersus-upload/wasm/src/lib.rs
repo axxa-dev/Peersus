@@ -477,6 +477,11 @@ impl<W: Wire> Job<'_, W> {
             refreshed => refreshed?,
         }
         // Only the upload with the key depends on the key: the one without it loads none and goes ahead whatever is saved.
+        if mode == PooAuth::Keyless {
+            // The keyed row still follows what was just learned about the key. A row that could not be updated does
+            // not stop this upload: pressing the keyed one is refused without its key whatever is on show.
+            let _ = self.sync_offers(key);
+        }
         if mode == PooAuth::Keyed && key.saved != Some(true) {
             // Refresh a stale row if we can, but the action still did not establish its
             // requested mode. A failed offer update must never allow the upload to proceed.
@@ -1846,17 +1851,23 @@ mod tests {
 
     #[test]
     fn the_anonymous_upload_goes_ahead_whatever_is_known_about_the_key_and_never_sends_it() {
-        for state in [
-            Ok(json!({"saved":true})),
-            Ok(json!({"saved":false})),
-            Err("denied"),
-            Err("unavailable"),
-            Ok(json!({"saved":"false"})),
+        for (state, keyed_stays) in [
+            (Ok(json!({"saved":true})), true),
+            (Ok(json!({"saved":false})), false),
+            (Err("denied"), false),
+            (Err("unavailable"), false),
+            (Ok(json!({"saved":"false"})), false),
         ] {
             let mut result = uploaded();
             result["anonymous"] = json!(true);
-            let mut wire = told(vec![
-                state,
+            let mut answers = vec![state];
+            let mut expected = vec!["peersus.http/saved"];
+            if !keyed_stays {
+                // The keyed row is taken away as soon as its key is not known to be there; the upload goes on.
+                answers.push(Ok(json!({})));
+                expected.push("peersus.actions/withhold");
+            }
+            answers.extend([
                 Ok(json!({"file":"chosen","name":"small.txt","bytes":7})),
                 Ok(json!({"authorization":"approved"})),
                 Ok(json!({"status":200,"json":result})),
@@ -1864,6 +1875,15 @@ mod tests {
                 Ok(json!({"released":true})),
                 Ok(json!({"released":true})),
             ]);
+            expected.extend([
+                "peersus.files/selected",
+                "peersus.http/authorize",
+                "peersus.http/request",
+                "peersus.http/present",
+                "peersus.http/release",
+                "peersus.files/release",
+            ]);
+            let mut wire = told(answers);
             let mut job = Job::new(&mut wire, 1, 0);
             // As after a start that found a key: both poo.wang rows are on show.
             job.withheld = &[];
@@ -1873,23 +1893,17 @@ mod tests {
                 &json!({"context":42}),
             );
             assert_eq!(reply["value"]["url"], format!("{ORIGIN}/f/example"));
-            assert_eq!(
-                asked(&wire),
-                [
-                    "peersus.http/saved",
-                    "peersus.files/selected",
-                    "peersus.http/authorize",
-                    "peersus.http/request",
-                    "peersus.http/present",
-                    "peersus.http/release",
-                    "peersus.files/release",
-                ]
-            );
+            assert_eq!(job.withheld, if keyed_stays { &[][..] } else { &["upload"][..] });
+            assert_eq!(asked(&wire), expected);
+            if !keyed_stays {
+                assert_eq!(wire.sent[1]["args"]["actions"], json!(["upload"]));
+            }
             // No key is asked for the grant or put on the request, also when one is saved.
-            assert_eq!(wire.sent[2]["args"]["anonymous"], true);
-            assert_eq!(wire.sent[3]["args"].get("bearer"), None);
+            let grant = wire.sent.len() - 5;
+            assert_eq!(wire.sent[grant]["args"]["anonymous"], true);
+            assert_eq!(wire.sent[grant + 1]["args"].get("bearer"), None);
             assert_eq!(
-                wire.sent[3]["args"]["headers"],
+                wire.sent[grant + 1]["args"]["headers"],
                 json!({"x-poo-upload-client":"native"})
             );
         }
