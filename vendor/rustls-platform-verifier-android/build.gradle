@@ -1,0 +1,18 @@
+// The Android half of rustls-platform-verifier, compiled here from its upstream source (tag v/0.7.1, the release of the
+// crate in Cargo.lock) instead of fetched as a prebuilt AAR: every class in the APK comes from source this repository holds.
+// Only the library is kept: upstream's test-only native build and ktlint tasks are not part of the application.
+plugins { id 'com.android.library' }
+
+android {
+    namespace = 'org.rustls.platformverifier'
+    compileSdk = 36
+    defaultConfig {
+        minSdk = 30
+        // The verifier's own switch for its test keystore; the application never builds it for testing.
+        buildConfigField 'boolean', 'TEST', 'false'
+        // No consumer rules: upstream's file starts with the global `-dontobfuscate`, which a library may not pass on. The
+        // application keeps the verifier itself (`android/app/proguard-rules.pro`, `org.rustls.platformverifier.**`).
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}
