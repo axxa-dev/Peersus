@@ -1,0 +1,3065 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "at": "2026-12-03T07:46:36.010Z",
+      "sha": "2be7c969d0f2dc9463ac130e4f7e4dfc2e8c8dec",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 705,
+      "functions": 10584,
+      "loc": 284635,
+      "languages": 20,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 242792
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17641
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 8954
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6455
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.8,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11,
+      "securityIssues": 1,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 133,
+      "connections": 7754,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9.1,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 435
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 77
+        },
+        {
+          "name": "docs",
+          "count": 33
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 76,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 303,
+        "transitive": 550,
+        "total": 853
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 303,
+          "transitive": 550,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 214,
+          "transitive": 544,
+          "total": 758
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 207,
+          "transitive": 549,
+          "total": 756
+        }
+      ]
+    },
+    {
+      "at": "2026-12-03T08:55:42.458Z",
+      "sha": "4d3f3aa38379d0684295e243689f3a60a9eb7984",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 705,
+      "functions": 10630,
+      "loc": 285788,
+      "languages": 20,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 243766
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17676
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6456
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.8,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.1,
+      "securityIssues": 1,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 134,
+      "connections": 7837,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9.1,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 435
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 77
+        },
+        {
+          "name": "docs",
+          "count": 33
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 76,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 304,
+        "transitive": 552,
+        "total": 856
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 304,
+          "transitive": 552,
+          "total": 856
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 214,
+          "transitive": 545,
+          "total": 759
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 207,
+          "transitive": 551,
+          "total": 758
+        }
+      ]
+    },
+    {
+      "at": "2026-12-03T11:15:08.831Z",
+      "sha": "7b3cdc114d2135c22d60eec72932528d2f6257ec",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 705,
+      "functions": 10630,
+      "loc": 285801,
+      "languages": 20,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 243779
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17676
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6456
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.8,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.1,
+      "securityIssues": 1,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 135,
+      "connections": 7838,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9.1,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 435
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 77
+        },
+        {
+          "name": "docs",
+          "count": 33
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 76,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 304,
+        "transitive": 552,
+        "total": 856
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 304,
+          "transitive": 552,
+          "total": 856
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 214,
+          "transitive": 545,
+          "total": 759
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 207,
+          "transitive": 551,
+          "total": 758
+        }
+      ]
+    },
+    {
+      "at": "2026-12-03T15:14:43.227Z",
+      "sha": "5670ee0d8ff87553147806fb530aa83d5682326d",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 706,
+      "functions": 10645,
+      "loc": 286577,
+      "languages": 20,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 244547
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17676
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6462
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.8,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11,
+      "securityIssues": 1,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 7801,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9.1,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 436
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 77
+        },
+        {
+          "name": "docs",
+          "count": 33
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 76,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 304,
+        "transitive": 552,
+        "total": 856
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 304,
+          "transitive": 552,
+          "total": 856
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 214,
+          "transitive": 545,
+          "total": 759
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 207,
+          "transitive": 551,
+          "total": 758
+        }
+      ]
+    },
+    {
+      "at": "2026-12-03T19:41:27.686Z",
+      "sha": "9cde8c4bfd467862b41c962250b63f3e1a00ea95",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 707,
+      "functions": 10655,
+      "loc": 287294,
+      "languages": 20,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245259
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17676
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6466
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.8,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.1,
+      "securityIssues": 1,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 7826,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9.1,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 77
+        },
+        {
+          "name": "docs",
+          "count": 33
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 76,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 553,
+        "total": 858
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 553,
+          "total": 858
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 214,
+          "transitive": 546,
+          "total": 760
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 208,
+          "transitive": 552,
+          "total": 760
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T09:09:58.096Z",
+      "sha": "7060805e82a4f558448db85667292b3bec1a2e7f",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 707,
+      "functions": 10656,
+      "loc": 287421,
+      "languages": 20,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245380
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17676
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6466
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.8,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.1,
+      "securityIssues": 1,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 7830,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9.1,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 77
+        },
+        {
+          "name": "docs",
+          "count": 33
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 76,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 553,
+        "total": 858
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 553,
+          "total": 858
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 546,
+          "total": 761
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 208,
+          "transitive": 552,
+          "total": 760
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T12:56:35.585Z",
+      "sha": "9e2cbdb1e0d39ec497ec093a9b26680da6031ae2",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 715,
+      "functions": 10674,
+      "loc": 288391,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245431
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17883
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6986
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 8140,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 557,
+        "total": 862
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 557,
+          "total": 862
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 297,
+          "transitive": 556,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 551,
+          "total": 766
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T13:42:42.719Z",
+      "sha": "0cd0886c074f10e07529874a12a7e108bf7f1313",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 715,
+      "functions": 10674,
+      "loc": 288391,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245431
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17883
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6986
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 8140,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 557,
+        "total": 862
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 557,
+          "total": 862
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 297,
+          "transitive": 556,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 551,
+          "total": 766
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T14:05:50.488Z",
+      "sha": "d5f72d2ab78429acbf67e0918e82a349e3513ccc",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 715,
+      "functions": 10677,
+      "loc": 288423,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245431
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17913
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6988
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 8141,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 557,
+        "total": 862
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 557,
+          "total": 862
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 297,
+          "transitive": 556,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 551,
+          "total": 766
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T14:34:40.815Z",
+      "sha": "3368e3883caa239bb682f85df937864d34f42ff6",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 715,
+      "functions": 10677,
+      "loc": 288423,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245431
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17913
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9098
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6988
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 136,
+      "connections": 8141,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 93
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 557,
+        "total": 862
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 557,
+          "total": 862
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 297,
+          "transitive": 556,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 551,
+          "total": 766
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T16:53:32.180Z",
+      "sha": "4cd2c2fcd7f590732e33eae5a149319a9d2b28a3",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 716,
+      "functions": 10684,
+      "loc": 288621,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245519
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17913
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6988
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 37,
+      "layerViolations": 136,
+      "connections": 8145,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 557,
+        "total": 862
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 557,
+          "total": 862
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 297,
+          "transitive": 556,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 551,
+          "total": 766
+        }
+      ]
+    },
+    {
+      "at": "2026-12-04T17:55:39.354Z",
+      "sha": "7c6da8283b2e3de4b3f4a6424d7d738bba84b140",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 716,
+      "functions": 10685,
+      "loc": 288641,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 245519
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17933
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 6988
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 80,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 221,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 37,
+      "layerViolations": 136,
+      "connections": 8145,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 64,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 437
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 305,
+        "transitive": 557,
+        "total": 862
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 305,
+          "transitive": 557,
+          "total": 862
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 297,
+          "transitive": 556,
+          "total": 853
+        },
+        {
+          "path": "crates/peersus-app/src/page_views.rs",
+          "direct": 215,
+          "transitive": 551,
+          "total": 766
+        }
+      ]
+    },
+    {
+      "at": "2026-12-05T05:12:34.238Z",
+      "sha": "0ab549de3c58a8d72040d65af506fe1ce375e2af",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 740,
+      "functions": 11111,
+      "loc": 300040,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 256686
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17977
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7154
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 81,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 231,
+      "avgCoupling": 11.5,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 121,
+      "connections": 8483,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 66,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 461
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 315,
+        "transitive": 580,
+        "total": 895
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 315,
+          "transitive": 580,
+          "total": 895
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 314,
+          "transitive": 579,
+          "total": 893
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 217,
+          "transitive": 579,
+          "total": 796
+        }
+      ]
+    },
+    {
+      "at": "2026-12-05T06:33:46.685Z",
+      "sha": "284dc3bfcd31e8fde66e74c609511f12ca10aae0",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 740,
+      "functions": 11113,
+      "loc": 300116,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 256762
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17977
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7154
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 81,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 231,
+      "avgCoupling": 11.5,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 121,
+      "connections": 8484,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 66,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 461
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 315,
+        "transitive": 580,
+        "total": 895
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 315,
+          "transitive": 580,
+          "total": 895
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 314,
+          "transitive": 579,
+          "total": 893
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 217,
+          "transitive": 579,
+          "total": 796
+        }
+      ]
+    },
+    {
+      "at": "2026-12-05T07:29:16.666Z",
+      "sha": "57df434a0e5b1b133eb5d3b6287e3d945ced17e0",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 740,
+      "functions": 11113,
+      "loc": 300129,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 256762
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17990
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7154
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 81,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 231,
+      "avgCoupling": 11.5,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 121,
+      "connections": 8484,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 66,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 461
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 315,
+        "transitive": 580,
+        "total": 895
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 315,
+          "transitive": 580,
+          "total": 895
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 314,
+          "transitive": 579,
+          "total": 893
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 217,
+          "transitive": 579,
+          "total": 796
+        }
+      ]
+    },
+    {
+      "at": "2026-12-05T15:06:52.143Z",
+      "sha": "2ec877cf5c5b9e7793a1f990b264dd21a9f74691",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 740,
+      "functions": 11128,
+      "loc": 300875,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 257500
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 17990
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7162
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 81,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 231,
+      "avgCoupling": 11.5,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 121,
+      "connections": 8499,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 66,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 461
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 78
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 315,
+        "transitive": 580,
+        "total": 895
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 315,
+          "transitive": 580,
+          "total": 895
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 314,
+          "transitive": 579,
+          "total": 893
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 217,
+          "transitive": 579,
+          "total": 796
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T07:27:17.656Z",
+      "sha": "44b991ceafafaf5215684c2ddd78a9c2a5cd8742",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 741,
+      "functions": 11132,
+      "loc": 300990,
+      "languages": 21,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 257500
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18105
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7162
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1530
+        }
+      ],
+      "dead": 81,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 231,
+      "avgCoupling": 11.5,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 121,
+      "connections": 8504,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 66,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 461
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 315,
+        "transitive": 581,
+        "total": 896
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 315,
+          "transitive": 581,
+          "total": 896
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 315,
+          "transitive": 580,
+          "total": 895
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 217,
+          "transitive": 580,
+          "total": 797
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T20:37:13.276Z",
+      "sha": "97aa06916f2392853419f05104794cc9ce9c3ae8",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 743,
+      "functions": 11133,
+      "loc": 301123,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 257500
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18105
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9204
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7174
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 81,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 231,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 36,
+      "layerViolations": 121,
+      "connections": 8504,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 66,
+      "testRatio": 8.9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 461
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 36
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 315,
+        "transitive": 581,
+        "total": 896
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 315,
+          "transitive": 581,
+          "total": 896
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 315,
+          "transitive": 580,
+          "total": 895
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 217,
+          "transitive": 580,
+          "total": 797
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T08:36:09.408Z",
+      "sha": "92c5505b0cdbfc29e815cdef921a212a0ec5196b",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 748,
+      "functions": 11334,
+      "loc": 306669,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 262819
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18165
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 7293
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.5,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8607,
+      "avgFnLines": 15.4,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 9,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 465
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 37
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 319,
+        "transitive": 583,
+        "total": 902
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 319,
+          "transitive": 583,
+          "total": 902
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 318,
+          "transitive": 582,
+          "total": 900
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 581,
+          "total": 803
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T08:59:19.453Z",
+      "sha": "7954fe8f718b9f15ca1f9cdcafe744dd50a72cc7",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 765,
+      "functions": 11359,
+      "loc": 307569,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 262819
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18493
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8679,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.8,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 465
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 319,
+        "transitive": 587,
+        "total": 906
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 319,
+          "transitive": 587,
+          "total": 906
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 319,
+          "transitive": 586,
+          "total": 905
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 585,
+          "total": 807
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T09:31:47.965Z",
+      "sha": "182e83151e4e843fa2600b3a261875c1ba4b1e50",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 765,
+      "functions": 11359,
+      "loc": 307571,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 262819
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8679,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.8,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 465
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 319,
+        "transitive": 587,
+        "total": 906
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 319,
+          "transitive": 587,
+          "total": 906
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 319,
+          "transitive": 586,
+          "total": 905
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 585,
+          "total": 807
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T09:33:45.745Z",
+      "sha": "e6632a16af30f428eb99301cc63c47f395916d52",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 765,
+      "functions": 11359,
+      "loc": 307571,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 262819
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8679,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.8,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 465
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 319,
+        "transitive": 587,
+        "total": 906
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 319,
+          "transitive": 587,
+          "total": 906
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 319,
+          "transitive": 586,
+          "total": 905
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 585,
+          "total": 807
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T09:36:44.863Z",
+      "sha": "82dee2b99231cc79a70924e989b8566a3d84c414",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 765,
+      "functions": 11359,
+      "loc": 307571,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 262819
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8679,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.8,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 465
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 319,
+        "transitive": 587,
+        "total": 906
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 319,
+          "transitive": 587,
+          "total": 906
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 319,
+          "transitive": 586,
+          "total": 905
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 585,
+          "total": 807
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T11:59:20.220Z",
+      "sha": "fc661dde8e96175d9cb4c273e5a52a559cc94f60",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11371,
+      "loc": 307910,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 263152
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8674,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 320,
+        "transitive": 588,
+        "total": 908
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 320,
+          "transitive": 588,
+          "total": 908
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    },
+    {
+      "at": "2026-12-08T14:48:25.314Z",
+      "sha": "4e0a64cb1958b8ff2a9a484a106b05e1bc817399",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11371,
+      "loc": 307910,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 263152
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 97,
+      "connections": 8674,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 320,
+        "transitive": 588,
+        "total": 908
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 320,
+          "transitive": 588,
+          "total": 908
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T13:13:12.194Z",
+      "sha": "1b426bdd87aff971142419a1a5cf62a4210d3f0d",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11382,
+      "loc": 308331,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 263571
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 79,
+      "connections": 8661,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 320,
+        "transitive": 588,
+        "total": 908
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 320,
+          "transitive": 588,
+          "total": 908
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T14:21:08.241Z",
+      "sha": "b71ddb53d7c9ae516b03a75d0755b5e1b57fd212",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11382,
+      "loc": 308331,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 263571
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18495
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 79,
+      "connections": 8661,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 320,
+        "transitive": 588,
+        "total": 908
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 320,
+          "transitive": 588,
+          "total": 908
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:37:54.244Z",
+      "sha": "882d52512283c2f95427738c0a09a98f116077fb",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11382,
+      "loc": 308336,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 263572
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18498
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 79,
+      "connections": 8661,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 320,
+        "transitive": 588,
+        "total": 908
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 320,
+          "transitive": 588,
+          "total": 908
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T18:45:21.647Z",
+      "sha": "72717cb20811d8f462f1de816554b2d04dce4c5b",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11386,
+      "loc": 308453,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 85,
+          "lines": 263689
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18498
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7793
+        },
+        {
+          "ext": "js",
+          "pct": 0,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 235,
+      "avgCoupling": 11.3,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 38,
+      "layerViolations": 79,
+      "connections": 8666,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 320,
+        "transitive": 588,
+        "total": 908
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 320,
+          "transitive": 588,
+          "total": 908
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10T05:45:48.531Z",
+      "sha": "549cc9c0470e11be1b2809a31b5ababf4af1e905",
+      "pr": null,
+      "actor": "DarkPhilosophy",
+      "files": 766,
+      "functions": 11429,
+      "loc": 310042,
+      "languages": 22,
+      "topLanguages": [
+        {
+          "ext": "rs",
+          "pct": 86,
+          "lines": 265232
+        },
+        {
+          "ext": "py",
+          "pct": 6,
+          "lines": 18535
+        },
+        {
+          "ext": "java",
+          "pct": 3,
+          "lines": 9232
+        },
+        {
+          "ext": "md",
+          "pct": 3,
+          "lines": 7798
+        },
+        {
+          "ext": "js",
+          "pct": 0,
+          "lines": 1542
+        }
+      ],
+      "dead": 84,
+      "deadPct": 0.7,
+      "circular": 0,
+      "godObjects": 236,
+      "avgCoupling": 11.4,
+      "securityIssues": 2,
+      "patterns": 11,
+      "duplicates": 39,
+      "layerViolations": 79,
+      "connections": 8696,
+      "avgFnLines": 15.3,
+      "longestFn": 16,
+      "testFiles": 67,
+      "testRatio": 8.7,
+      "topFolders": [
+        {
+          "name": "crates",
+          "count": 466
+        },
+        {
+          "name": "android",
+          "count": 94
+        },
+        {
+          "name": "scripts",
+          "count": 79
+        },
+        {
+          "name": "docs",
+          "count": 54
+        },
+        {
+          "name": "site",
+          "count": 22
+        }
+      ],
+      "folders": 5,
+      "grade": "C",
+      "score": 71,
+      "topBlast": {
+        "path": "crates/peersus-core/src/layout.rs",
+        "direct": 321,
+        "transitive": 588,
+        "total": 909
+      },
+      "fragility": [
+        {
+          "path": "crates/peersus-core/src/layout.rs",
+          "direct": 321,
+          "transitive": 588,
+          "total": 909
+        },
+        {
+          "path": "scripts/skia-sources.py",
+          "direct": 320,
+          "transitive": 587,
+          "total": 907
+        },
+        {
+          "path": "crates/peersus-render/src/display.rs",
+          "direct": 222,
+          "transitive": 586,
+          "total": 808
+        }
+      ]
+    }
+  ]
+}
