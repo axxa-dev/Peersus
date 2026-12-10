@@ -3247,7 +3247,7 @@ fn a_message_taken_back_while_it_was_being_given_is_told_under_a_key_of_its_own(
     turn(&mut g.creator, &c, true);
     send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
     send_wired(&mut g.third, &mut g.creator, &b, &c, 21, Policy::default());
-    // The message is sent and its answer is lost.
+    // The message is given and taken, and the answer is lost on its way back.
     let hand = reserve(&mut g.creator, &c, 22).unwrap();
     assert!(matches!(
         hand.packet,
@@ -3256,6 +3256,13 @@ fn a_message_taken_back_while_it_was_being_given_is_told_under_a_key_of_its_own(
             ..
         }
     ));
+    let frame = encode(&hand.packet, &hand.clear).unwrap();
+    let (packet, payload) = decode(&frame).unwrap();
+    let taken = g
+        .third
+        .receive(&b, packet, payload, 22, Policy::default(), None)
+        .unwrap();
+    assert_eq!(taken, Verdict::Applied);
     // Its writer takes it back and the creator hears it: what it then gives the third device is the withdrawal, under a
     // key the third device has not answered for the message.
     g.first.delete(&g.room, &id, Delete::Everyone).unwrap();
@@ -3273,6 +3280,15 @@ fn a_message_taken_back_while_it_was_being_given_is_told_under_a_key_of_its_own(
         }
     ));
     assert_ne!(word.key, hand.key);
+    // The third device takes the withdrawal itself, not the answer it gave the message: it gives the message to no one.
+    let frame = encode(&word.packet, &word.clear).unwrap();
+    let (packet, payload) = decode(&frame).unwrap();
+    let heard = g
+        .third
+        .receive(&b, packet, payload, 31, Policy::default(), None)
+        .unwrap();
+    assert_eq!(heard, Verdict::Applied);
+    assert!(g.third.data.rows.values().next().unwrap().unsaid.is_some());
 }
 
 #[test]
@@ -4469,13 +4485,24 @@ fn a_pinned_reply_opens_among_a_few_of_its_thread_and_stays_shown_when_its_threa
     };
     let found = shown(&mut page, &engine);
     let opened = replies(&found);
-    assert!(opened.iter().any(|n| n == "010"), "{opened:?}");
+    // With the ones before and after it, in order.
+    assert!(
+        opened
+            .windows(3)
+            .any(|three| three == ["009", "010", "011"]),
+        "{opened:?}"
+    );
     assert!(opened.len() <= 6, "{opened:?}");
+    // The later replies are reached from there, a page at a time.
+    assert!(found.buttons.contains_key("Show newer messages"));
     assert!(!found.texts.iter().any(|(_, text)| text == "B"));
     // A new reply moves the thread after the message that followed it: the reply opened is still shown.
     reply(&mut engine, 60);
     let moved = replies(&shown(&mut page, &engine));
-    assert!(moved.iter().any(|n| n == "010"), "{moved:?}");
+    assert!(
+        moved.windows(3).any(|three| three == ["009", "010", "011"]),
+        "{moved:?}"
+    );
 }
 
 #[test]

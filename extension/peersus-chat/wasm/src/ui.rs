@@ -1746,7 +1746,7 @@ impl Page {
                 lines.push(self.replies(c, room, row, key, replies, b));
             }
         }
-        if end < line.len() {
+        if end < line.len() || self.found_hides_newer(&threads) {
             lines.push(boxed(
                 Style {
                     width: FULL,
@@ -2296,6 +2296,17 @@ impl Page {
             .min(replies.len())
             .saturating_sub(THREAD);
         &replies[first..(first + THREAD).min(replies.len())]
+    }
+    /// Whether the replies shown around the one a pin opened leave out newer ones of its thread.
+    fn found_hides_newer(&self, threads: &BTreeMap<String, Vec<&Row>>) -> bool {
+        threads.iter().any(|(root, replies)| {
+            let shown = self.newest_replies(root, replies);
+            self.found
+                .as_ref()
+                .is_some_and(|found| shown.iter().any(|reply| &reply.storage_key() == found))
+                && shown.last().map(|last| last.storage_key())
+                    != replies.last().map(|last| last.storage_key())
+        })
     }
     /// Where the line the page shows ends, not included: after the message a pin opened, or the one its thread hangs under,
     /// where it stands now; before the message older ones were asked up to; else after the newest.
