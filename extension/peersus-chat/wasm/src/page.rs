@@ -21,10 +21,17 @@ const DRAFT_LIFE_MS: u64 = 240_000;
 
 enum Stage {
     Pick(Media),
+    /// A file the application handed this page, dropped on it or pasted: redeemed by `context`, once.
+    Given {
+        context: u64,
+        media: Media,
+    },
     Import {
         media: Media,
         file: String,
         name: String,
+        /// The person named no kind for it: what is not a photo or a sound Chat shows is sent as a file.
+        given: bool,
     },
     Save,
 }
@@ -65,8 +72,11 @@ impl Runner {
         self.features.visibility = offered(elements::FEATURE_VISIBILITY);
         self.features.press = offered(elements::FEATURE_PRESS);
         self.features.back = offered(elements::FEATURE_BACK);
+        self.features.file = offered(elements::FEATURE_FILE);
+        self.features.reorder = offered(elements::FEATURE_REORDER);
         // Sounds are decoded by the helper a WASM guest runs in; a native library has no decoder.
         self.features.listen = cfg!(target_family = "wasm");
+        self.features.bottom = config["settings"][ui::BOTTOM] == true;
         self.locale = if allowed("language.read") {
             link.call(LANGUAGE, "get", json!({}), 1000)
                 .ok()
@@ -430,8 +440,14 @@ impl Runner {
                     view.feedback = Some(Feedback::Permissions);
                     return;
                 }
+                if let Err(error) = self.begin_file(link, name, view, room, Stage::Pick(media)) {
+                    view.feedback = Some(error);
+                }
+                return;
+            }
+            Effect::Given(room, context, media) => {
                 if let Err(error) =
-                    self.begin_file(link, name, view, room, Stage::Pick(media), 600_000)
+                    self.begin_file(link, name, view, room, Stage::Given { context, media })
                 {
                     view.feedback = Some(error);
                 }
@@ -522,6 +538,9 @@ impl Runner {
             }
             Effect::React(room, row, emoji) => self.local(link, Local::React { room, row, emoji }),
             Effect::Retry(peer) => self.local(link, Local::Retry { peer }),
+            Effect::PinChat(room, pin) => self.local(link, Local::PinRoom { room, pin }),
+            Effect::PlaceChat(room, before) => self.local(link, Local::PlacePin { room, before }),
+            Effect::Pin(room, row, pin) => self.local(link, Local::PinRow { room, row, pin }),
             Effect::OfferGroup(room, member) => {
                 self.local(link, Local::OfferGroup { room, member })
             }
@@ -658,18 +677,27 @@ impl Runner {
         view: &mut Page,
         room: RoomKey,
         stage: Stage,
-        timeout: u32,
     ) -> Result<(), Feedback> {
         if self.file_job.is_some() {
             return Err(Feedback::PickerBusy);
         }
-        let id = link
-            .request(
-                api::FILES,
+        // What the application handed over is redeemed at once; the system's picker waits for the person.
+        let (method, args, timeout, busy) = match &stage {
+            Stage::Given { context, .. } => (
+                "selected",
+                json!({"context":context,"max_bytes":MAX_ATTACHMENT}),
+                15_000,
+                Busy::Importing,
+            ),
+            _ => (
                 "choose",
                 json!({"max_bytes":MAX_ATTACHMENT,"kind":stage.kind()}),
-                timeout,
-            )
+                600_000,
+                Busy::Picking,
+            ),
+        };
+        let id = link
+            .request(api::FILES, method, args, timeout)
             .map_err(file_error)?;
         self.file_job = Some(FileJob {
             id,
@@ -678,7 +706,7 @@ impl Runner {
             room,
             stage,
         });
-        view.busy = Some(Busy::Picking);
+        view.busy = Some(busy);
         Ok(())
     }
 
@@ -720,57 +748,66 @@ impl Runner {
         if let Some(view) = page.as_mut() {
             view.busy = None;
         }
+        let given = matches!(job.stage, Stage::Given { .. });
         match job.stage {
-            Stage::Pick(media) => match store::outcome(&message["result"]) {
-                Ok(value) => {
-                    if let Some(file) = value["file"]
-                        .as_str()
-                        .filter(|f| !f.is_empty() && f.len() <= 128)
-                    {
-                        let filename = value["name"]
+            Stage::Pick(media) | Stage::Given { media, .. } => {
+                match store::outcome(&message["result"]) {
+                    Ok(value) => {
+                        if let Some(file) = value["file"]
                             .as_str()
-                            .filter(|n| !n.is_empty())
-                            .map(safe_filename);
-                        if let (Some(view), Some(name)) = (page.as_mut(), filename) {
-                            match link.request(
-                                api::FILES,
-                                api::STAGE_SELECTED,
-                                json!({"file":file}),
-                                15_000,
-                            ) {
-                                Ok(id) => {
-                                    self.file_job = Some(FileJob {
-                                        id,
-                                        page: job.page.clone(),
-                                        visit: job.visit,
-                                        room: job.room,
-                                        stage: Stage::Import {
-                                            media,
-                                            file: file.into(),
-                                            name,
-                                        },
-                                    });
-                                    view.busy = Some(Busy::Importing);
+                            .filter(|f| !f.is_empty() && f.len() <= 128)
+                        {
+                            let filename = value["name"]
+                                .as_str()
+                                .filter(|n| !n.is_empty())
+                                .map(safe_filename);
+                            if let (Some(view), Some(name)) = (page.as_mut(), filename) {
+                                match link.request(
+                                    api::FILES,
+                                    api::STAGE_SELECTED,
+                                    json!({"file":file}),
+                                    15_000,
+                                ) {
+                                    Ok(id) => {
+                                        self.file_job = Some(FileJob {
+                                            id,
+                                            page: job.page.clone(),
+                                            visit: job.visit,
+                                            room: job.room,
+                                            stage: Stage::Import {
+                                                media,
+                                                file: file.into(),
+                                                name,
+                                                given,
+                                            },
+                                        });
+                                        view.busy = Some(Busy::Importing);
+                                    }
+                                    Err(error) => {
+                                        release(link, file);
+                                        view.feedback = Some(file_error(error));
+                                    }
                                 }
-                                Err(error) => {
-                                    release(link, file);
-                                    view.feedback = Some(file_error(error));
-                                }
+                            } else {
+                                release(link, file);
                             }
-                        } else {
-                            release(link, file);
+                        } else if let Some(view) = page.as_mut() {
+                            view.feedback = Some(Feedback::Cancelled);
                         }
-                    } else if let Some(view) = page.as_mut() {
-                        view.feedback = Some(Feedback::Cancelled);
+                    }
+                    Err(error) => {
+                        if let Some(view) = page.as_mut() {
+                            view.feedback = Some(file_error(error));
+                        }
                     }
                 }
-                Err(error) => {
-                    if let Some(view) = page.as_mut() {
-                        view.feedback = Some(file_error(error));
-                    }
-                }
-            },
-            Stage::Import { media, file, name } => {
+            }
+            Stage::Import {
+                media,
+                file,
+                name,
+                given,
+            } => {
                 release(link, &file);
                 match store::outcome(&message["result"])
                     .and_then(|v| store::parse::<api::Sealed>(v).map_err(|_| Refusal::Other))
@@ -782,6 +819,13 @@ impl Runner {
                                 link.read_source(api::Source::Stage { stage: stage.stage }, 0, 32);
                             match bytes {
                                 Ok(bytes) => {
+                                    // Dropped or pasted, the person named no kind for it: what is not a photo or a
+                                    // sound Chat shows goes as a file, as it would chosen from File.
+                                    let media = if given && media_kind(media, &bytes).is_none() {
+                                        Media::File
+                                    } else {
+                                        media
+                                    };
                                     let media_type = media_kind(media, &bytes);
                                     if media_type.is_none() {
                                         view.feedback = Some(Feedback::NoMedia);
@@ -915,12 +959,34 @@ mod tests {
         api::ScopeId::try_from(format!("{n:064x}")).unwrap()
     }
 
+    /// Every `(service, method)` Chat's manifest imports from the application.
+    fn imports() -> impl Iterator<Item = (String, String)> {
+        let manifest: Value = serde_json::from_str(include_str!("../plugin.json")).unwrap();
+        manifest["imports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|import| import["provider"] == "host")
+            .flat_map(|import| {
+                let service = import["service"].as_str().unwrap().to_owned();
+                import["methods"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(move |m| (service.clone(), m.as_str().unwrap().to_owned()))
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
     #[derive(Default)]
     struct PageHost {
         refused: Option<&'static str>,
         sent: Vec<Value>,
         stages: u64,
         ack: bool,
+        /// What a staged file begins with, read once.
+        head: Vec<u8>,
     }
     impl Wire for PageHost {
         fn send(&mut self, value: Value) -> Result<(), &'static str> {
@@ -932,7 +998,12 @@ mod tests {
             let call = self.sent.last().ok_or("No page call")?;
             let method = call["method"].as_str().ok_or("Missing page method")?;
             let args = &call["args"];
-            let result = if Some(method) == self.refused {
+            // The application answers only what the manifest imports, as the broker does.
+            let imported = imports()
+                .any(|(service, name)| call["service"] == service.as_str() && name == method);
+            let result = if !imported {
+                json!({"status":"error","code":"denied"})
+            } else if Some(method) == self.refused {
                 json!({"status":"error","code":"quota"})
             } else {
                 let value = match method {
@@ -942,7 +1013,8 @@ mod tests {
                     }
                     "append" => json!({"claim": self.stages, "bytes": args["length"]}),
                     "seal" => json!({"stage": args["stage"], "bytes": 4, "sha256": token(4)}),
-                    "abort" | pictures::KEEP | pictures::FORGET => Value::Null,
+                    "abort" | "release" | pictures::KEEP | pictures::FORGET => Value::Null,
+                    "read" => json!({"claim": 1, "bytes": self.head.len()}),
                     "commit" => json!({"revision": 2}),
                     api::NEW_SCOPE => json!({"scope": token(3)}),
                     api::NOW => json!({"monotonic_ms": 1000}),
@@ -965,7 +1037,12 @@ mod tests {
             Ok(7)
         }
         fn read(&mut self, _: Handle, into: &mut [u8]) -> Result<usize, &'static str> {
-            if let Some(byte) = into.first_mut().filter(|_| std::mem::take(&mut self.ack)) {
+            if !self.head.is_empty() {
+                let count = self.head.len().min(into.len());
+                into[..count].copy_from_slice(&self.head[..count]);
+                self.head.drain(..count);
+                Ok(count)
+            } else if let Some(byte) = into.first_mut().filter(|_| std::mem::take(&mut self.ack)) {
                 *byte = 1;
                 Ok(1)
             } else {
@@ -1156,5 +1233,88 @@ mod tests {
     #[test]
     fn a_failed_recording_send_keeps_the_existing_draft_and_history_window() {
         attachment_send(true, true);
+    }
+
+    /// One file through the page: taken as `stage`, staged, and offered as a draft for what `head` shows it to be.
+    fn offered(stage: fn(&RoomKey) -> Effect, head: &[u8]) -> (Vec<Value>, Page) {
+        let room = RoomKey::Direct(token(2));
+        let mut runner = Runner::default();
+        runner.features.select = true;
+        let mut view = Page::default();
+        view.open(room.clone());
+        let mut host = PageHost::default();
+        runner.apply_effect(&mut Link::new(&mut host), ui::PAGE, &mut view, stage(&room));
+        assert!(view.feedback.is_none());
+        // One file at a time: a second is refused while the first is taken, and asks the application for nothing.
+        runner.apply_effect(&mut Link::new(&mut host), ui::PAGE, &mut view, stage(&room));
+        assert!(matches!(view.feedback.take(), Some(Feedback::PickerBusy)));
+        assert_eq!(host.sent.len(), 1);
+        runner.pages.insert(ui::PAGE.into(), view);
+        let answer = |host: &PageHost, value: Value| json!({"type":"result","id":host.sent.last().unwrap()["id"],"result":{"status":"ok","value":value}});
+        let taken = answer(&host, json!({"file":"f1","name":"holiday.heic","bytes":4}));
+        runner.file_result(&mut Link::new(&mut host), &taken, 0);
+        let staged = host.sent.last().unwrap();
+        assert_eq!(staged["method"], api::STAGE_SELECTED);
+        assert_eq!(staged["args"], json!({"file":"f1"}));
+        let sealed = answer(
+            &host,
+            json!({"stage":FILE_STAGE,"bytes":4,"sha256":token(4)}),
+        );
+        host.head = head.to_vec();
+        runner.file_result(&mut Link::new(&mut host), &sealed, 0);
+        // The application's copy is let go once Chat holds its own.
+        assert!(
+            host.sent
+                .iter()
+                .any(|call| call["method"] == "release" && call["args"] == json!({"file":"f1"}))
+        );
+        // Answered here by hand, so the broker's own refusal of a method the manifest does not import is checked here.
+        for call in &host.sent {
+            assert!(
+                imports().any(|(service, method)| call["service"] == service.as_str()
+                    && call["method"] == method.as_str()),
+                "{} {} is not imported",
+                call["service"],
+                call["method"]
+            );
+        }
+        (host.sent, runner.pages.remove(ui::PAGE).unwrap())
+    }
+
+    #[test]
+    fn a_file_handed_to_the_page_is_redeemed_by_its_context_and_offered_as_what_its_bytes_show() {
+        const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+        let given = |room: &RoomKey| Effect::Given(room.clone(), 5, Media::Photo);
+        let picked = |room: &RoomKey| Effect::Choose(room.clone(), Media::Photo);
+
+        // Redeemed by the context the application gave, with no picker shown.
+        let (sent, view) = offered(given, PNG);
+        assert_eq!(sent[0]["method"], "selected");
+        assert_eq!(
+            sent[0]["args"],
+            json!({"context":5,"max_bytes":MAX_ATTACHMENT})
+        );
+        let draft = view.draft.as_ref().unwrap();
+        assert_eq!(
+            (draft.selected, draft.media_type, draft.name.as_str()),
+            (Media::Photo, Some("image/png"), "holiday.heic")
+        );
+        assert!(view.feedback.is_none());
+
+        // A picture in a format Chat does not show was not named a photo by the person: it goes as a file.
+        let (_, view) = offered(given, b"heic");
+        let draft = view.draft.as_ref().unwrap();
+        assert_eq!(
+            (draft.selected, draft.media_type),
+            (Media::File, Some("application/octet-stream"))
+        );
+        assert!(view.feedback.is_none());
+
+        // Chosen from Photo, the same bytes are still told to be no photo.
+        let (sent, view) = offered(picked, b"heic");
+        assert_eq!(sent[0]["method"], "choose");
+        let draft = view.draft.as_ref().unwrap();
+        assert_eq!((draft.selected, draft.media_type), (Media::Photo, None));
+        assert!(matches!(view.feedback, Some(Feedback::NoMedia)));
     }
 }

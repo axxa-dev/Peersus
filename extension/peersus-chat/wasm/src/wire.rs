@@ -1,4 +1,4 @@
-//! Chat wire v1. Fixed header envelope; only attachment chunks and clear IDs use raw bytes.
+//! Chat wire v1. Fixed header envelope; only attachment chunks and lists of message IDs use raw bytes.
 use crate::sdk::{
     extension_data::{ScopeId, WallTime},
     name,
@@ -19,6 +19,8 @@ pub(crate) const RELAY_FRAME: usize = RELAY_HEAD + FRAME;
 const RELAY_MARK: &[u8; 4] = b"PCR1";
 pub(crate) const MAX_ATTACHMENT: u32 = 8 * 1024 * 1024;
 pub(crate) const MAX_ROOM_ROWS: usize = 512;
+/// Most messages one member asks another for at once.
+pub(crate) const MAX_WANT: usize = 64;
 pub(crate) const MAX_ORDER: u64 = (1 << 53) - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +62,36 @@ pub(crate) enum Actor {
 pub(crate) struct Target {
     pub actor: Actor,
     pub id: Id,
+}
+/// A member's signature, by the key it signs with in a group, as its two halves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(crate = "serde", deny_unknown_fields)]
+pub(crate) struct Sig {
+    pub r: ScopeId,
+    pub s: ScopeId,
+}
+impl Sig {
+    pub fn of(bytes: &[u8; 64]) -> Result<Self, Fault> {
+        Ok(Self {
+            r: scope_of(&bytes[..32])?,
+            s: scope_of(&bytes[32..])?,
+        })
+    }
+    pub fn bytes(&self) -> [u8; 64] {
+        let mut bytes = [0; 64];
+        bytes[..32].copy_from_slice(&raw(&self.r));
+        bytes[32..].copy_from_slice(&raw(&self.s));
+        bytes
+    }
+}
+/// A group message as its writer signed it: the order the writer gave it and its signature over the group, the writer,
+/// the message's id, that order and all of its content. With it a member that holds the message can give it to a
+/// member that lacks it, and that member knows it is the writer's, unchanged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(crate = "serde", deny_unknown_fields)]
+pub(crate) struct Seal {
+    pub order: u64,
+    pub sig: Sig,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -268,11 +300,21 @@ pub(crate) enum Op {
         id: Id,
         order: u64,
         body: Body,
+        /// In a group: the writer's signature, kept with the message so a member that holds it can give it to another.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seal: Option<Seal>,
+        /// Named when a member gives another a message it holds and did not write: the member that wrote it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        writer: Option<ScopeId>,
     },
     Begin {
         id: Id,
         order: u64,
         body: Body,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seal: Option<Seal>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        writer: Option<ScopeId>,
     },
     Chunk {
         offset: u32,
@@ -289,10 +331,50 @@ pub(crate) enum Op {
     },
     Delete {
         id: Id,
+        /// In a group: the writer's signature over taking the message back, kept so a member that heard of it can tell
+        /// one that did not.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sig: Option<Sig>,
+        /// Named when a member tells another that a third took a message back: the member that wrote it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        writer: Option<ScopeId>,
     },
     Clear {
         count: u16,
     },
+    /// A member tells another which messages of the other members it holds and can give it (`count` ids follow), and
+    /// which it knows their writers took back (`gone` ids after those).
+    Have {
+        count: u16,
+        gone: u16,
+    },
+    /// A member asks one that holds them for messages it lacks: `count` ids follow.
+    Want {
+        count: u16,
+    },
+}
+impl Op {
+    /// Whether this is part of one member giving another what a third wrote: only ever between two members that reach
+    /// each other themselves, never through another.
+    pub fn hands_on(&self) -> bool {
+        matches!(
+            self,
+            Self::Have { .. }
+                | Self::Want { .. }
+                | Self::Message {
+                    writer: Some(_),
+                    ..
+                }
+                | Self::Begin {
+                    writer: Some(_),
+                    ..
+                }
+                | Self::Delete {
+                    writer: Some(_),
+                    ..
+                }
+        )
+    }
 }
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -330,12 +412,30 @@ impl Packet {
                     && (1..=8).contains(&keys.len())
                     && keys.windows(2).all(|pair| pair[0].id < pair[1].id)
             }
-            Op::Message { id, order, body } | Op::Begin { id, order, body } => {
+            Op::Message {
+                id,
+                order,
+                body,
+                seal,
+                writer,
+            }
+            | Op::Begin {
+                id,
+                order,
+                body,
+                seal,
+                writer,
+            } => {
                 payload.is_empty()
                     && id.valid()
                     && (1..=MAX_ORDER).contains(order)
                     && body.valid()
                     && (matches!(change, Op::Message { .. }) == body.attachments.is_empty())
+                    // A signature is a group's, over the order beside it; a message given on by another member has one.
+                    && seal.as_ref().is_none_or(|seal| {
+                        seal.order == *order && matches!(scope, Scope::Group(_))
+                    })
+                    && (writer.is_none() || seal.is_some())
             }
             Op::Chunk { offset, len } => {
                 *len != 0
@@ -358,9 +458,26 @@ impl Packet {
             Op::Seen { target } => {
                 payload.is_empty() && target.id.valid() && target_fits(scope, target)
             }
-            Op::Delete { id } => payload.is_empty() && id.valid(),
+            Op::Delete { id, sig, writer } => {
+                payload.is_empty()
+                    && id.valid()
+                    && (sig.is_none() || matches!(scope, Scope::Group(_)))
+                    && (writer.is_none() || sig.is_some())
+            }
             Op::Clear { count } => {
                 usize::from(*count) <= MAX_ROOM_ROWS && payload.len() == usize::from(*count) * 41
+            }
+            // Nothing held is still said: it takes back what was said before.
+            Op::Have { count, gone } => {
+                let ids = usize::from(*count) + usize::from(*gone);
+                matches!(scope, Scope::Group(_))
+                    && ids <= MAX_ROOM_ROWS
+                    && payload.len() == ids * 41
+            }
+            Op::Want { count } => {
+                matches!(scope, Scope::Group(_))
+                    && (1..=MAX_WANT).contains(&usize::from(*count))
+                    && payload.len() == usize::from(*count) * 41
             }
             Op::Finish => payload.is_empty(),
         }
@@ -483,18 +600,52 @@ pub(crate) fn relay_decode(bytes: &[u8]) -> Result<Relayed<'_>, Fault> {
 }
 /// The one frame inside what came through another member, once its writer's signature was checked: an ordinary frame
 /// (never another one that came through someone), and, when it changes anything, about the very group it was signed
-/// for and nothing that says who is in a group or which key is whose.
+/// for, nothing that says who is in a group or which key is whose, and nothing of one member giving another what a
+/// third wrote.
 pub(crate) fn relay_inner<'a>(relayed: &Relayed<'a>) -> Result<(Packet, &'a [u8]), Fault> {
     let (packet, payload) = decode(relayed.inner)?;
     if let Packet::Mutation { scope, change, .. } = &packet
         && (scope != &Scope::Group(relayed.group.clone())
-            || matches!(change, Op::Define { .. } | Op::Key { .. } | Op::Keys { .. }))
+            || matches!(change, Op::Define { .. } | Op::Key { .. } | Op::Keys { .. })
+            || change.hands_on())
     {
         return Err(Fault::Invalid);
     }
     Ok((packet, payload))
 }
+/// The bytes a writer signs for a message of its own in a group: everything a member that gives it on could otherwise
+/// change.
+pub(crate) fn message_signed(
+    group: &ScopeId,
+    writer: &ScopeId,
+    id: &Id,
+    order: u64,
+    body: &Body,
+) -> Result<Vec<u8>, Fault> {
+    let body = serde_json::to_vec(body).map_err(|_| Fault::Invalid)?;
+    let mut bytes = Vec::with_capacity(28 + 96 + 16 + body.len());
+    bytes.extend(b"peersus-chat group message 1");
+    for id in [group, writer, &id.epoch] {
+        bytes.extend(raw(id));
+    }
+    bytes.extend(id.no.to_be_bytes());
+    bytes.extend(order.to_be_bytes());
+    bytes.extend(body);
+    Ok(bytes)
+}
+/// The bytes a writer signs when it takes a message of its own back from a group.
+pub(crate) fn delete_signed(group: &ScopeId, writer: &ScopeId, id: &Id) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(27 + 96 + 8);
+    bytes.extend(b"peersus-chat group delete 1");
+    for id in [group, writer, &id.epoch] {
+        bytes.extend(raw(id));
+    }
+    bytes.extend(id.no.to_be_bytes());
+    bytes
+}
 
+/// A list of messages as raw bytes, 41 a message: who wrote it (its place in the group's roster, or which of the two in a
+/// conversation of two), then its id. What a clear names, and what one member tells another it holds or asks it for.
 pub(crate) fn clear_ids(targets: &[Target], group: Option<&Group>) -> Result<Vec<u8>, Fault> {
     let mut ids = Vec::with_capacity(targets.len());
     for target in targets {
