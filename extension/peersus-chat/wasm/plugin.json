@@ -18,7 +18,7 @@
     {"provider":"host","service":"peersus.config","version":1,"methods":["get"],"events":["changed"]},
     {"provider":"host","service":"peersus.clock","version":1,"methods":["now","wall"],"events":[]},
     {"provider":"host","service":"peersus.storage","version":1,"methods":["list","read","stage","append","seal","abort","commit"],"events":[]},
-    {"provider":"host","service":"peersus.files","version":1,"methods":["choose","release","stage-selected","save"],"events":[]},
+    {"provider":"host","service":"peersus.files","version":1,"methods":["choose","selected","release","stage-selected","save"],"events":[]},
     {"provider":"host","service":"peersus.pages","version":1,"methods":["set"],"events":[]},
     {"provider":"host","service":"peersus.language","version":1,"methods":["get"],"events":["changed"]},
     {"provider":"host","service":"peersus.pictures","version":1,"methods":["keep","forget","decode"],"events":[]},
@@ -38,6 +38,7 @@
     ],
     "settings": [
       {"id":"show-chat","label":"Add Chat to navigation","help":"Show Chat as a separate page. You can always open it from this extension’s settings.","scope":"global","kind":{"type":"toggle","default":false}},
+      {"id":"list-bottom","label":"Keep conversations at the bottom","help":"The list of conversations starts from the lower edge of the page, with pinned and newest ones closest to it. Messages inside a conversation stay as they are.","scope":"global","kind":{"type":"toggle","default":false}},
       {"id":"allow-message-deletion","label":"Allow this device to delete its sent messages here","help":"A request can replace this device’s own messages here with a deletion marker. Off keeps your copies.","scope":"device","kind":{"type":"toggle","default":false}},
       {"id":"allow-chat-clear","label":"Allow this device to request clearing shared history","help":"A request can remove your copies of messages already exchanged with this device. This does not remove newer or unsent messages.","scope":"device","kind":{"type":"toggle","default":false}}
     ]
@@ -45,7 +46,7 @@
   "agreements": {
     "pages": [
       {"kind":"licence","title":"Apache License 2.0","explains":"You may use, copy, change and share this extension under Apache-2.0. Keep its licence and notices with copies you share.","changes":"Accepting this agreement grants no permission to your devices or files.","spdx":"Apache-2.0","links":[{"label":"Apache License 2.0 text","url":"https://www.apache.org/licenses/LICENSE-2.0"}]},
-      {"kind":"notice","title":"Messages stay on the participating devices","explains":"Chat keeps local copies of messages and chosen attachments, and queues sends until a recipient is reachable. Group recipients see the group title and member labels. In a group, two members that are not paired with each other reach each other through a member paired with both.","changes":"Each recipient keeps its own copy. Remote deletion and clear requests are optional and may be declined. Exported copies are outside Chat's control. While it is online, your device may hand on messages and attachments between two members of a group you are in; it keeps nothing of what it hands on. A member that hands yours on can read them, as every member of that group can, and cannot change them or write in your name. The group's creator passes each member's key on and is trusted for it: it could write to the others in a member's name."}
+      {"kind":"notice","title":"Messages stay on the participating devices","explains":"Chat keeps local copies of messages and chosen attachments, and queues sends until a recipient is reachable. Group recipients see the group title and member labels. In a group, two members that are not paired with each other reach each other through a member paired with both, and a member that was away when a message was written is given it by a member that holds it.","changes":"Each recipient keeps its own copy. Remote deletion and clear requests are optional and may be declined. Exported copies are outside Chat's control. While it is online, your device may hand on messages and attachments between two members of a group you are in; it keeps nothing of what it hands on. A member that hands yours on can read them, as every member of that group can, and cannot change them or write in your name. The group's creator passes each member's key on and is trusted for it: it could write to the others in a member's name.","body":[{"k":"paragraph","text":"In a group, every member keeps what you send it and may give it, signed by you and unchanged, with its attachment, to another member of that group that has not got it yet, also while you are offline. A device asks only for what it does not know: what it cleared, and what its writer took back, is not taken again. What you delete for everyone is given on by no member that has heard of it, and the members that heard tell the others; a member that has not heard yet may still give it on until it does."}]}
     ]
   }
 }

@@ -64,6 +64,9 @@ fn dump_pages() {
         None,
     )
     .unwrap();
+    // One shorter than its own time: the bubble is then as wide as the time under it.
+    left.queue(RoomKey::Direct(b.clone()), token(3), body("test"), None)
+        .unwrap();
     left.queue(
         RoomKey::Direct(b.clone()),
         token(3),
@@ -155,6 +158,94 @@ fn dump_pages() {
                 serde_json::to_vec(&value).unwrap(),
             )
             .unwrap();
+        }
+    }
+    // The list and the pins: other conversations beside this one, two of them pinned, and two messages pinned in it.
+    let mut pinned = Engine::new(left.data.clone());
+    pinned.wall = wall;
+    let others = [
+        (token(5), "Mihai's laptop", "See you at eight."),
+        (
+            token(6),
+            "Studio desktop",
+            "The files are on the shared drive.",
+        ),
+        (token(7), "Ioana's tablet", "Thanks!"),
+    ];
+    let mut directory = BTreeMap::new();
+    for (peer, name, said) in [(b.clone(), "Ana's phone", "")].into_iter().chain(others) {
+        if !said.is_empty() {
+            pinned
+                .queue(RoomKey::Direct(peer.clone()), token(3), body(said), None)
+                .unwrap();
+        }
+        directory.insert(
+            peer,
+            crate::ui::Peer {
+                alias: format!("alias-{name}"),
+                name: name.into(),
+                route: Route::Ready,
+                sleeping: false,
+                policy: Policy::default(),
+                can_reply: true,
+            },
+        );
+    }
+    pinned.pin_room(&room, true).unwrap();
+    pinned.pin_room(&RoomKey::Direct(token(6)), true).unwrap();
+    let said: Vec<String> = pinned
+        .data
+        .rows
+        .values()
+        .filter(|row| row.room == room && row.body.as_ref().is_some_and(|b| b.text.is_some()))
+        .map(Row::storage_key)
+        .collect();
+    for key in said.iter().take(2) {
+        pinned.pin_row(&room, key, true).unwrap();
+    }
+    for (name, width) in [("phone", 335_000), ("wide", 1_100_000)] {
+        for (low, bottom) in [("", false), ("low", true)] {
+            let context = Context {
+                engine: &pinned,
+                directory: &directory,
+                features: Features {
+                    bottom,
+                    ..context.features
+                },
+                ..context
+            };
+            let mut page = Page::default();
+            let _ = page.event(
+                context,
+                Event::Size {
+                    id: "width".into(),
+                    x: 0,
+                    y: 0,
+                    width,
+                    height: 900_000,
+                },
+            );
+            let write = |state: &str, page: &mut Page| {
+                std::fs::write(
+                    dir.join(format!("chat-{state}{low}-{name}.json")),
+                    serde_json::to_vec(&page.render(context, true)).unwrap(),
+                )
+                .unwrap();
+            };
+            write("list", &mut page);
+            let _ = page.event(
+                context,
+                Event::Hold {
+                    id: format!("row-{}", room.namespace()),
+                },
+            );
+            write("listmenu", &mut page);
+            if !bottom {
+                page.open(room.clone());
+                write("pinned", &mut page);
+                let _ = page.event(context, Event::Press { id: "pins".into() });
+                write("pins", &mut page);
+            }
         }
     }
 }
@@ -744,6 +835,8 @@ fn an_attachment_is_not_delivered_by_its_header_or_chunk_acknowledgements() {
                 id,
                 order: 1,
                 body: file,
+                seal: None,
+                writer: None,
             },
             3,
             "assets/remote".into(),
@@ -1353,6 +1446,206 @@ fn a_long_conversation_with_times_replies_and_voice_messages_is_cut_down_to_fit_
             "{width}: {texts:?}"
         );
     }
+}
+
+#[test]
+fn a_file_the_application_hands_over_goes_to_the_open_conversation_as_what_it_is() {
+    use crate::ui::{Context, Effect, Features, Media, Page, Thumbs};
+    use peersus_api::{
+        contributions::MediaClass,
+        elements::{Event, Node, Observe},
+    };
+    use std::collections::BTreeMap;
+
+    fn takers(node: &Node, found: &mut Vec<String>) {
+        match node {
+            Node::Box {
+                id,
+                observe,
+                children,
+                ..
+            } => {
+                if observe.contains(&Observe::File) {
+                    found.extend(id.clone());
+                }
+                children.iter().for_each(|child| takers(child, found));
+            }
+            Node::Column { children } | Node::Row { children } => {
+                children.iter().for_each(|child| takers(child, found));
+            }
+            Node::Interval { child, .. } => takers(child, found),
+            _ => {}
+        }
+    }
+    fn look(page: &mut Page, context: Context<'_>) -> Vec<String> {
+        let tree = Node::parse(&page.render(context, true)).unwrap();
+        tree.validate().unwrap();
+        let mut found = Vec::new();
+        takers(&tree, &mut found);
+        found
+    }
+
+    let peer = token(2);
+    let room = RoomKey::Direct(peer.clone());
+    let mut engine = Engine::default();
+    engine.set_route(peer, Route::Ready);
+    let (directory, thumbs) = (BTreeMap::new(), Thumbs::default());
+    let context = |file| Context {
+        engine: &engine,
+        directory: &directory,
+        locale: Default::default(),
+        features: Features {
+            file,
+            ..Features::default()
+        },
+        thumbs: &thumbs,
+        waves: &crate::ui::NO_WAVES,
+        listening: None,
+    };
+    let mut page = Page::default();
+    // The list has no conversation to take a file, and an application that hands none over is asked for none.
+    assert!(look(&mut page, context(true)).is_empty());
+    page.open(room.clone());
+    assert!(look(&mut page, context(false)).is_empty());
+    // Not while a voice message is recorded there.
+    page.recording = Some((room.clone(), 0));
+    assert!(look(&mut page, context(true)).is_empty());
+    page.recording = None;
+
+    // What the application says the file is decides how it is offered: what is neither a photo nor a sound is a file.
+    for (context_id, class, media) in [
+        (5, MediaClass::Image, Media::Photo),
+        (6, MediaClass::Audio, Media::Audio),
+        (7, MediaClass::Video, Media::File),
+        (8, MediaClass::Other, Media::File),
+    ] {
+        let found = look(&mut page, context(true));
+        let [id] = found.as_slice() else {
+            panic!("one box takes a file in a conversation: {found:?}");
+        };
+        let effect = page.event(
+            context(true),
+            Event::File {
+                id: id.clone(),
+                context: context_id,
+                class,
+                mime: "application/octet-stream".into(),
+            },
+        );
+        assert!(
+            matches!(&effect, Some(Effect::Given(to, given, as_media))
+                if to == &room && *given == context_id && *as_media == media),
+            "{effect:?}"
+        );
+    }
+    // A file for a box of an older view names nothing here.
+    let stale = page.event(
+        context(true),
+        Event::File {
+            id: "gone".into(),
+            context: 9,
+            class: MediaClass::Image,
+            mime: "image/png".into(),
+        },
+    );
+    assert!(stale.is_none(), "{stale:?}");
+}
+
+/// A time beside the words reads as part of them ("test 23:05"). It has the last line of the bubble, at the right and
+/// smaller, under a message of one word as under one of several lines.
+#[test]
+fn the_time_of_a_message_stands_under_its_words_at_the_right_and_never_beside_them() {
+    use crate::ui::{Context, Features, Page, Thumbs};
+    use peersus_api::{
+        elements::{Length, Node},
+        extension_data::WallTime,
+    };
+    use std::collections::BTreeMap;
+
+    let b = token(2);
+    let mut left = Engine::default();
+    left.set_route(b.clone(), Route::Ready);
+    left.wall = Some(WallTime {
+        unix_minute: 29_000_000,
+        utc_offset_minutes: 120,
+    });
+    let short = "ok";
+    let long = "a message long enough to need more than one line of a phone, with words to spare";
+    for words in [short, long] {
+        left.queue(RoomKey::Direct(b.clone()), token(3), body(words), None)
+            .unwrap();
+    }
+    let (directory, thumbs) = (BTreeMap::new(), Thumbs::default());
+    let context = Context {
+        engine: &left,
+        directory: &directory,
+        locale: Default::default(),
+        features: Features::default(),
+        thumbs: &thumbs,
+        waves: &crate::ui::NO_WAVES,
+        listening: None,
+    };
+    let mut page = Page::default();
+    let _ = page.event(
+        context,
+        peersus_api::elements::Event::Size {
+            id: "width".into(),
+            x: 0,
+            y: 0,
+            width: 400_000,
+            height: 900_000,
+        },
+    );
+    page.open(RoomKey::Direct(b.clone()));
+    let tree = Node::parse(&page.render(context, true)).unwrap();
+    tree.validate().unwrap();
+    let mut lines = Vec::new();
+    tree.visit(&mut |node| {
+        let Node::Box {
+            style, children, ..
+        } = node
+        else {
+            return;
+        };
+        let Some(words) = children.iter().find_map(|child| match child {
+            Node::Text { text, .. } if text == short || text == long => Some(text.clone()),
+            _ => None,
+        }) else {
+            return;
+        };
+        // The words are stacked over what follows them: nothing stands beside them.
+        assert!(!style.horizontal, "{words}");
+        let Some(Node::Box {
+            style: line,
+            children: mark,
+            ..
+        }) = children.last()
+        else {
+            panic!("{words}: no line under the words");
+        };
+        // The line rests what it holds on its right edge, and holds the time alone, smaller than the words.
+        assert!(line.horizontal && line.bottom, "{words}");
+        let mut time = None;
+        mark.iter().for_each(|part| {
+            part.visit(&mut |node| {
+                if let Node::Text { text, size, .. } = node {
+                    time = Some((text.clone(), *size));
+                }
+            })
+        });
+        let (time, size) = time.unwrap();
+        assert!(time.contains(':') && time.len() == 5, "{words}: {time}");
+        assert_eq!(size, Some(11), "{words}");
+        lines.push((words, line.width));
+    });
+    // A short message's bubble is as wide as the wider of its words and its time; a long one's line spans the bubble.
+    assert_eq!(
+        lines,
+        [
+            (short.to_owned(), Length::FillMinimum),
+            (long.to_owned(), Length::Percent(10_000)),
+        ]
+    );
 }
 
 #[test]
@@ -2441,9 +2734,22 @@ fn what_comes_through_another_member_is_taken_only_as_its_writer_signed_it() {
             key: token(77),
         }],
     };
+    // In a conversation of two a message carries no signature: only a group's messages are signed.
+    let unsigned = match change.clone() {
+        Op::Message {
+            id, order, body, ..
+        } => Op::Message {
+            id,
+            order,
+            body,
+            seal: None,
+            writer: None,
+        },
+        other => other,
+    };
     for (scope, change) in [
         (Scope::Group(token(51)), change.clone()),
-        (Scope::Direct, change.clone()),
+        (Scope::Direct, unsigned),
         (Scope::Group(g.scope.clone()), keys.clone()),
         (Scope::Group(g.scope.clone()), Op::Key { key: token(77) }),
         (
@@ -2529,7 +2835,11 @@ fn a_member_reached_only_through_another_may_not_delete_or_clear_here() {
                     ..key
                 },
                 scope,
-                change: Op::Delete { id },
+                change: Op::Delete {
+                    id,
+                    sig: None,
+                    writer: None,
+                },
             },
             &[],
             11,
@@ -2684,4 +2994,1332 @@ fn a_new_key_the_creator_has_no_room_to_pass_on_is_not_kept_and_is_said_again() 
     assert_eq!(verdict, Verdict::Unknown);
     assert!(!verdict.terminal());
     assert_eq!(g.creator.data.rooms[&g.room].keys[&sa], said);
+}
+
+/// Three devices in one group, each paired with the other two. Every device has its key and knows the others'.
+struct Meshed {
+    room: RoomKey,
+    scope: ScopeId,
+    /// The devices, as the others name them: first, creator, third.
+    devices: [ScopeId; 3],
+    members: [ScopeId; 3],
+    first: Engine,
+    creator: Engine,
+    third: Engine,
+}
+fn meshed() -> Meshed {
+    let (a, b, c) = (token(1), token(2), token(3));
+    let (sa, sb, sc, scope) = (token(11), token(12), token(13), token(50));
+    let (mut first, mut creator, mut third) =
+        (Engine::default(), Engine::default(), Engine::default());
+    first.set_group_routes(
+        scope.clone(),
+        sa.clone(),
+        [(b.clone(), sb.clone()), (c.clone(), sc.clone())].into(),
+    );
+    creator.set_group_routes(
+        scope.clone(),
+        sb.clone(),
+        [(a.clone(), sa.clone()), (c.clone(), sc.clone())].into(),
+    );
+    third.set_group_routes(
+        scope.clone(),
+        sc.clone(),
+        [(a.clone(), sa.clone()), (b.clone(), sb.clone())].into(),
+    );
+    let room = creator
+        .create_group(
+            Group {
+                id: scope.clone(),
+                title: "Workshop".into(),
+                creator: sb.clone(),
+                roster: [(&sa, "First"), (&sb, "Second"), (&sc, "Third")]
+                    .into_iter()
+                    .map(|(id, label)| Member {
+                        id: id.clone(),
+                        label: label.into(),
+                    })
+                    .collect(),
+            },
+            sb.clone(),
+        )
+        .unwrap();
+    for (engine, others) in [
+        (&mut first, [&b, &c]),
+        (&mut creator, [&a, &c]),
+        (&mut third, [&a, &b]),
+    ] {
+        for other in others {
+            engine.set_route(other.clone(), Route::Ready);
+        }
+    }
+    send(&mut creator, &mut first, &a, &b, 1, Policy::default());
+    send(&mut creator, &mut third, &c, &b, 1, Policy::default());
+    first.adopt_key(&scope, token(901)).unwrap();
+    creator.adopt_key(&scope, token(902)).unwrap();
+    third.adopt_key(&scope, token(903)).unwrap();
+    send(&mut first, &mut creator, &b, &a, 2, Policy::default());
+    send(&mut third, &mut creator, &b, &c, 2, Policy::default());
+    send(&mut creator, &mut first, &a, &b, 3, Policy::default());
+    send(&mut creator, &mut third, &c, &b, 3, Policy::default());
+    for engine in [&mut first, &mut creator, &mut third] {
+        engine.offer_turns();
+    }
+    Meshed {
+        room,
+        scope,
+        devices: [a, b, c],
+        members: [sa, sb, sc],
+        first,
+        creator,
+        third,
+    }
+}
+/// `peer` goes from `engine`'s reach or comes back into it, as the runner says it after it looked.
+fn turn(engine: &mut Engine, peer: &ScopeId, here: bool) {
+    engine.set_route(
+        peer.clone(),
+        if here { Route::Ready } else { Route::Offline },
+    );
+    engine.offer_turns();
+}
+/// As `send`, with the frame put on the wire and read back, as between two devices.
+fn send_wired(
+    from: &mut Engine,
+    to: &mut Engine,
+    destination: &ScopeId,
+    source: &ScopeId,
+    now: u64,
+    policy: Policy,
+) -> Offer {
+    let offer = reserve(from, destination, now).unwrap();
+    let frame = encode(&offer.packet, &offer.clear).unwrap();
+    let (packet, payload) = decode(&frame).unwrap();
+    let answer = to
+        .receive(source, packet, payload, now, policy, None)
+        .unwrap();
+    from.answer(destination, offer.key.clone(), answer, now)
+        .unwrap();
+    offer
+}
+/// The frame after `key` on its lane, carrying `change`.
+fn following(key: &Key, by: u64, scope: &ScopeId, change: Op) -> Packet {
+    Packet::Mutation {
+        key: Key {
+            seq: key.seq + by,
+            operation: key.operation + by,
+            ..key.clone()
+        },
+        scope: Scope::Group(scope.clone()),
+        change,
+    }
+}
+
+#[test]
+fn a_member_gives_what_it_holds_to_one_that_was_away_once_the_writer_has_gone() {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, _, sc] = g.members.clone();
+    // The third device is away when the first writes; the creator gets the message.
+    turn(&mut g.first, &c, false);
+    turn(&mut g.creator, &c, false);
+    turn(&mut g.third, &a, false);
+    let id = g
+        .first
+        .queue(
+            g.room.clone(),
+            token(101),
+            body("while you were away"),
+            None,
+        )
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    assert_eq!(
+        g.first.data.rows.values().next().unwrap().delivery[&sc],
+        Delivery::Queued
+    );
+    // The writer goes, then the third device comes: the creator tells it what it holds.
+    turn(&mut g.creator, &a, false);
+    assert!(reserve(&mut g.creator, &c, 19).is_none());
+    turn(&mut g.creator, &c, true);
+    let have = send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
+    assert!(matches!(
+        have.packet,
+        Packet::Mutation {
+            change: Op::Have { count: 1, gone: 0 },
+            ..
+        }
+    ));
+    // The third device asks for it, and is given it as the first member's.
+    let want = send_wired(&mut g.third, &mut g.creator, &b, &c, 21, Policy::default());
+    assert!(matches!(
+        want.packet,
+        Packet::Mutation {
+            change: Op::Want { count: 1 },
+            ..
+        }
+    ));
+    let hand = send_wired(&mut g.creator, &mut g.third, &c, &b, 22, Policy::default());
+    assert!(matches!(
+        &hand.packet,
+        Packet::Mutation {
+            change: Op::Message {
+                writer: Some(writer),
+                seal: Some(_),
+                ..
+            },
+            ..
+        } if writer == &sa
+    ));
+    let row = g.third.data.rows.values().next().unwrap();
+    assert_eq!(row.key, id);
+    assert_eq!(row.member.as_ref(), Some(&sa));
+    assert_eq!(
+        row.body.as_ref().and_then(|body| body.text.as_deref()),
+        Some("while you were away")
+    );
+    // Told again what there is, it asks for nothing more, and the creator owes it nothing more.
+    let again = send_wired(&mut g.creator, &mut g.third, &c, &b, 23, Policy::default());
+    assert!(matches!(
+        again.packet,
+        Packet::Mutation {
+            change: Op::Have { .. },
+            ..
+        }
+    ));
+    assert!(reserve(&mut g.third, &b, 24).is_none());
+    assert!(reserve(&mut g.creator, &c, 24).is_none());
+    // The writer comes back with the message still to send: it is there already, and counts as delivered.
+    turn(&mut g.first, &c, true);
+    turn(&mut g.third, &a, true);
+    send_wired(&mut g.first, &mut g.third, &c, &a, 30, Policy::default());
+    assert_eq!(
+        g.first.data.rows.values().next().unwrap().delivery[&sc],
+        Delivery::Sent
+    );
+    assert_eq!(g.third.data.rows.len(), 1);
+}
+
+#[test]
+fn what_a_member_gives_on_is_taken_only_as_its_writer_signed_it() {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, sb, sc] = g.members.clone();
+    turn(&mut g.first, &c, false);
+    turn(&mut g.creator, &c, false);
+    turn(&mut g.third, &a, false);
+    g.first
+        .queue(g.room.clone(), token(101), body("as written"), None)
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    turn(&mut g.creator, &c, true);
+    send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
+    send_wired(&mut g.third, &mut g.creator, &b, &c, 21, Policy::default());
+    let offer = reserve(&mut g.creator, &c, 22).unwrap();
+    let Packet::Mutation {
+        key,
+        change:
+            Op::Message {
+                id,
+                order,
+                body: written,
+                seal: Some(seal),
+                ..
+            },
+        ..
+    } = offer.packet.clone()
+    else {
+        panic!("a signed message is given");
+    };
+    let message = |body: Body, order: u64, seal: Seal, writer: &ScopeId| Op::Message {
+        id: id.clone(),
+        order,
+        body,
+        seal: Some(seal),
+        writer: Some(writer.clone()),
+    };
+    let mut frames = 0;
+    let mut give = |third: &mut Engine, change: Op| {
+        frames += 1;
+        third
+            .receive(
+                &b,
+                following(&key, frames, &g.scope, change),
+                &[],
+                22 + frames,
+                Policy::default(),
+                None,
+            )
+            .unwrap()
+    };
+    // Other words under the writer's name, another place in the conversation, another member named as its writer.
+    assert_eq!(
+        give(
+            &mut g.third,
+            message(body("not as written"), order, seal.clone(), &sa)
+        ),
+        Verdict::Invalid
+    );
+    let moved = Seal {
+        order: order + 1,
+        ..seal.clone()
+    };
+    assert_eq!(
+        give(
+            &mut g.third,
+            message(written.clone(), order + 1, moved, &sa)
+        ),
+        Verdict::Invalid
+    );
+    assert_eq!(
+        give(
+            &mut g.third,
+            message(written.clone(), order, seal.clone(), &sb)
+        ),
+        Verdict::Invalid
+    );
+    // A device is not given its own message.
+    assert_eq!(
+        give(
+            &mut g.third,
+            message(written.clone(), order, seal.clone(), &sc)
+        ),
+        Verdict::Declined
+    );
+    assert!(g.third.data.rows.is_empty());
+    // While the writer's key is not known here, nothing is taken on the word of the member that gives it.
+    let known = g
+        .third
+        .data
+        .rooms
+        .get_mut(&g.room)
+        .unwrap()
+        .keys
+        .remove(&sa)
+        .unwrap();
+    assert_eq!(
+        give(
+            &mut g.third,
+            message(written.clone(), order, seal.clone(), &sa)
+        ),
+        Verdict::Declined
+    );
+    g.third
+        .data
+        .rooms
+        .get_mut(&g.room)
+        .unwrap()
+        .keys
+        .insert(sa.clone(), known);
+    // As the writer signed it, it is taken.
+    assert_eq!(
+        give(
+            &mut g.third,
+            message(written.clone(), order, seal.clone(), &sa)
+        ),
+        Verdict::Applied
+    );
+    assert_eq!(
+        g.third.data.rows.values().next().unwrap().member.as_ref(),
+        Some(&sa)
+    );
+    // Given once more it is the message that is there already, whoever brings it: nothing is refused or doubled.
+    assert_eq!(
+        give(&mut g.third, message(written, order, seal, &sa)),
+        Verdict::Applied
+    );
+    assert_eq!(g.third.data.rows.len(), 1);
+}
+
+#[test]
+fn what_a_device_cleared_is_not_asked_for_or_taken_from_a_member_that_holds_it() {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, ..] = g.members.clone();
+    let id = g
+        .first
+        .queue(g.room.clone(), token(101), body("cleared there"), None)
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    send_wired(&mut g.first, &mut g.third, &c, &a, 10, Policy::default());
+    // Cleared on the third device only.
+    g.third.clear(&g.room, false, false).unwrap();
+    assert!(g.third.data.rows.is_empty());
+    // The writer goes; the creator, which still holds the message, says so. Nothing is asked of it.
+    turn(&mut g.third, &a, false);
+    turn(&mut g.creator, &a, false);
+    let have = send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
+    assert!(matches!(
+        have.packet,
+        Packet::Mutation {
+            change: Op::Have { count: 1, gone: 0 },
+            ..
+        }
+    ));
+    assert!(reserve(&mut g.third, &b, 21).is_none());
+    // And given all the same, it is declined.
+    let held = g.creator.data.rows.values().next().unwrap();
+    let seal = held.seal.clone().unwrap();
+    let given = Op::Message {
+        id,
+        order: seal.order,
+        body: held.body.clone().unwrap(),
+        seal: Some(seal),
+        writer: Some(sa),
+    };
+    let verdict = g
+        .third
+        .receive(
+            &b,
+            following(&have.key, 1, &g.scope, given),
+            &[],
+            22,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Declined);
+    assert!(g.third.data.rows.is_empty());
+}
+
+#[test]
+fn a_member_that_heard_a_message_was_taken_back_tells_one_that_did_not_and_that_one_gives_it_to_no_one()
+ {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, ..] = g.members.clone();
+    let id = g
+        .first
+        .queue(g.room.clone(), token(101), body("taken back"), None)
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    send_wired(&mut g.first, &mut g.third, &c, &a, 10, Policy::default());
+    // The writer takes it back from everyone while the creator is away: only the third device hears. Then the writer goes.
+    turn(&mut g.first, &b, false);
+    g.first.delete(&g.room, &id, Delete::Everyone).unwrap();
+    let allowed = Policy {
+        delete: true,
+        clear: false,
+    };
+    send_wired(&mut g.first, &mut g.third, &c, &a, 11, allowed);
+    assert!(g.third.data.rows.values().next().unwrap().body.is_none());
+    // The creator still holds the message and says so; the third device, which heard it was taken back, asks for nothing.
+    turn(&mut g.creator, &a, false);
+    send_wired(&mut g.creator, &mut g.third, &c, &b, 19, Policy::default());
+    assert!(reserve(&mut g.third, &b, 19).is_none());
+    // The third device tells the creator, which asks for the writer's word and is given it.
+    turn(&mut g.third, &a, false);
+    let have = send_wired(&mut g.third, &mut g.creator, &b, &c, 20, Policy::default());
+    assert!(matches!(
+        have.packet,
+        Packet::Mutation {
+            change: Op::Have { count: 0, gone: 1 },
+            ..
+        }
+    ));
+    let want = send_wired(&mut g.creator, &mut g.third, &c, &b, 21, Policy::default());
+    assert!(matches!(
+        want.packet,
+        Packet::Mutation {
+            change: Op::Want { count: 1 },
+            ..
+        }
+    ));
+    let word = send_wired(&mut g.third, &mut g.creator, &b, &c, 22, Policy::default());
+    assert!(matches!(
+        &word.packet,
+        Packet::Mutation {
+            change: Op::Delete {
+                writer: Some(writer),
+                sig: Some(_),
+                ..
+            },
+            ..
+        } if writer == &sa
+    ));
+    // The creator's own copy stays: only the writer's own device may remove it here. It gives it to no one any more.
+    let kept = g.creator.data.rows.values().next().unwrap();
+    assert!(kept.body.is_some() && kept.seal.is_none() && kept.unsaid.is_some());
+    turn(&mut g.creator, &c, false);
+    turn(&mut g.creator, &c, true);
+    let told = reserve(&mut g.creator, &c, 30).unwrap();
+    assert!(matches!(
+        told.packet,
+        Packet::Mutation {
+            change: Op::Have { count: 0, gone: 1 },
+            ..
+        }
+    ));
+    // A word the writer did not sign changes nothing: no member makes another refuse a message this way.
+    let forged = Op::Delete {
+        id: Id {
+            no: id.no + 1,
+            ..id.clone()
+        },
+        sig: Some(Sig {
+            r: token(5),
+            s: token(6),
+        }),
+        writer: Some(sa.clone()),
+    };
+    let verdict = g
+        .creator
+        .receive(
+            &c,
+            following(&word.key, 1, &g.scope, forged),
+            &[],
+            31,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Invalid);
+    assert!(g.creator.data.rooms[&g.room].known.is_empty());
+}
+
+#[test]
+fn a_file_is_given_on_from_where_it_is_kept_and_one_its_writer_did_not_sign_is_refused_before_any_of_it()
+ {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, ..] = g.members.clone();
+    turn(&mut g.first, &c, false);
+    turn(&mut g.creator, &c, false);
+    turn(&mut g.third, &a, false);
+    let photo = Body {
+        kind: "photo".into(),
+        text: None,
+        attachments: vec![Attachment {
+            name: "photo.png".into(),
+            media_type: "image/png".into(),
+            bytes: 4,
+            sha256: token(14),
+            wave: None,
+        }],
+        reply: None,
+        sent: None,
+    };
+    let id = g
+        .first
+        .queue(
+            g.room.clone(),
+            token(101),
+            photo.clone(),
+            Some("assets/written".into()),
+        )
+        .unwrap();
+    // The creator takes the file from its writer.
+    let begun = send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    let Packet::Mutation {
+        change: Op::Begin { order, seal, .. },
+        ..
+    } = begun.packet.clone()
+    else {
+        panic!("a file is begun");
+    };
+    g.first
+        .answer(&b, begun.key.clone(), Verdict::Offset(4), 11)
+        .unwrap();
+    let held = g
+        .creator
+        .finish_attachment(
+            &a,
+            begun.key.clone(),
+            Scope::Group(g.scope.clone()),
+            crate::core::IncomingMessage {
+                id: id.clone(),
+                order,
+                body: photo.clone(),
+                seal: seal.clone(),
+                writer: None,
+            },
+            11,
+            "assets/held".into(),
+        )
+        .unwrap();
+    assert_eq!(held, Verdict::Applied);
+    g.first.answer(&b, begun.key, held, 11).unwrap();
+    // The writer goes, the third device comes and asks for what the creator holds.
+    turn(&mut g.creator, &a, false);
+    turn(&mut g.creator, &c, true);
+    send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
+    send_wired(&mut g.third, &mut g.creator, &b, &c, 21, Policy::default());
+    // First who wrote it and that it is whole and unchanged, then the file itself from where the creator keeps it.
+    let given = send_wired(&mut g.creator, &mut g.third, &c, &b, 22, Policy::default());
+    let Packet::Mutation {
+        change: Op::Begin {
+            writer,
+            seal: carried,
+            ..
+        },
+        ..
+    } = given.packet.clone()
+    else {
+        panic!("a file is begun");
+    };
+    assert_eq!((writer.as_ref(), &carried), (Some(&sa), &seal));
+    let piece = reserve(&mut g.creator, &c, 23).unwrap();
+    assert!(matches!(
+        piece.packet,
+        Packet::Mutation {
+            change: Op::Chunk { offset: 0, len: 4 },
+            ..
+        }
+    ));
+    assert_eq!(piece.asset, Some(("assets/held".into(), 0, 4)));
+    g.creator
+        .answer(&c, given.key.clone(), Verdict::Offset(4), 23)
+        .unwrap();
+    assert!(matches!(
+        reserve(&mut g.creator, &c, 24).unwrap().packet,
+        Packet::Mutation {
+            change: Op::Finish,
+            ..
+        }
+    ));
+    let kept = g
+        .third
+        .finish_attachment(
+            &b,
+            given.key.clone(),
+            Scope::Group(g.scope.clone()),
+            crate::core::IncomingMessage {
+                id: id.clone(),
+                order,
+                body: photo.clone(),
+                seal: carried.clone(),
+                writer: writer.clone(),
+            },
+            24,
+            "assets/given".into(),
+        )
+        .unwrap();
+    assert_eq!(kept, Verdict::Applied);
+    g.creator.answer(&c, given.key.clone(), kept, 24).unwrap();
+    let row = g.third.data.rows.values().next().unwrap();
+    assert_eq!(
+        (row.member.as_ref(), row.asset.as_deref()),
+        (Some(&sa), Some("assets/given"))
+    );
+    assert!(row.body.as_ref() == Some(&photo));
+    // Another file under the writer's name and signature is refused before any of it is taken.
+    let mut other = photo.clone();
+    other.attachments[0].sha256 = token(15);
+    let begin = Op::Begin {
+        id: Id {
+            no: id.no + 1,
+            ..id
+        },
+        order,
+        body: other,
+        seal: carried,
+        writer,
+    };
+    let refused = g
+        .third
+        .receive(
+            &b,
+            following(&given.key, 1, &g.scope, begin),
+            &[],
+            25,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(refused, Verdict::Invalid);
+}
+
+#[test]
+fn giving_on_is_only_between_two_members_that_reach_each_other_themselves() {
+    let mut g = bridged().keyed();
+    let [_, b, _] = g.devices.clone();
+    let [sa, sb, sc] = g.members.clone();
+    g.first
+        .queue(g.room.clone(), token(101), body("across"), None)
+        .unwrap();
+    let offer = reserve(&mut g.first, &sc, 10).unwrap();
+    let Packet::Mutation {
+        key,
+        change:
+            Op::Message {
+                id,
+                order,
+                body: written,
+                seal,
+                ..
+            },
+        ..
+    } = offer.packet.clone()
+    else {
+        panic!("a message is a change");
+    };
+    assert!(seal.is_some());
+    let list = clear_ids(
+        &[Target {
+            actor: Actor::Member(sb.clone()),
+            id: id.clone(),
+        }],
+        g.first.data.rooms[&g.room].group.as_ref(),
+    )
+    .unwrap();
+    let changes = [
+        (
+            Op::Message {
+                id: id.clone(),
+                order,
+                body: written,
+                seal,
+                writer: Some(sb.clone()),
+            },
+            Vec::new(),
+        ),
+        (
+            Op::Delete {
+                id,
+                sig: Some(Sig {
+                    r: token(5),
+                    s: token(6),
+                }),
+                writer: Some(sb),
+            },
+            Vec::new(),
+        ),
+        (Op::Have { count: 1, gone: 0 }, list.clone()),
+        (Op::Want { count: 1 }, list),
+    ];
+    for (at, (change, payload)) in changes.into_iter().enumerate() {
+        let packet = following(&key, at as u64, &g.scope, change);
+        // Through a member in between it is refused, whoever signed what carries it.
+        let inner = encode(&packet, &payload).unwrap();
+        let sealed = g.first.relay_seal(&g.scope, &sc, &inner).unwrap();
+        let relayed = relay_decode(&sealed).unwrap();
+        g.third.relay_accept(&b, &relayed).unwrap();
+        assert!(relay_inner(&relayed).is_err(), "frame {at}");
+        // And were it applied all the same, the device refuses it from a member it does not reach itself.
+        assert_eq!(
+            g.third
+                .receive(&sa, packet, &payload, 10, Policy::default(), None)
+                .unwrap(),
+            Verdict::Invalid,
+            "frame {at}"
+        );
+    }
+}
+
+#[test]
+fn a_signature_is_a_groups_and_what_is_given_on_always_carries_one() {
+    let key = Key {
+        epoch: token(7),
+        seq: 1,
+        operation: 1,
+    };
+    let id = Id {
+        epoch: token(8),
+        no: 1,
+    };
+    let sig = Sig {
+        r: token(5),
+        s: token(6),
+    };
+    let seal = |order| {
+        Some(Seal {
+            order,
+            sig: sig.clone(),
+        })
+    };
+    let message = |seal, writer| Op::Message {
+        id: id.clone(),
+        order: 3,
+        body: body("hello"),
+        seal,
+        writer,
+    };
+    let fits = |scope: Scope, change: Op, payload: &[u8]| {
+        Packet::Mutation {
+            key: key.clone(),
+            scope,
+            change,
+        }
+        .valid(payload)
+    };
+    let group = || Scope::Group(token(50));
+    assert!(fits(group(), message(seal(3), None), &[]));
+    assert!(fits(group(), message(seal(3), Some(token(11))), &[]));
+    // Not in a conversation of two, not over another order than the one beside it, and never given on without one.
+    assert!(!fits(Scope::Direct, message(seal(3), None), &[]));
+    assert!(!fits(group(), message(seal(4), None), &[]));
+    assert!(!fits(group(), message(None, Some(token(11))), &[]));
+    let delete = |sig, writer| Op::Delete {
+        id: id.clone(),
+        sig,
+        writer,
+    };
+    assert!(fits(Scope::Direct, delete(None, None), &[]));
+    assert!(fits(
+        group(),
+        delete(Some(sig.clone()), Some(token(11))),
+        &[]
+    ));
+    assert!(!fits(Scope::Direct, delete(Some(sig.clone()), None), &[]));
+    assert!(!fits(group(), delete(None, Some(token(11))), &[]));
+    // What is held and what is asked for are lists of whole ids, in a group only; nothing is not asked for.
+    let ids = [0u8; 82];
+    assert!(fits(group(), Op::Have { count: 1, gone: 1 }, &ids));
+    assert!(fits(group(), Op::Have { count: 0, gone: 0 }, &[]));
+    assert!(!fits(group(), Op::Have { count: 1, gone: 0 }, &ids));
+    assert!(!fits(Scope::Direct, Op::Have { count: 1, gone: 1 }, &ids));
+    assert!(fits(group(), Op::Want { count: 2 }, &ids));
+    assert!(!fits(group(), Op::Want { count: 0 }, &[]));
+    assert!(!fits(Scope::Direct, Op::Want { count: 2 }, &ids));
+}
+
+#[test]
+fn a_file_given_on_counts_against_its_writer_not_the_member_that_gives_it() {
+    let mut g = meshed();
+    let [a, b, _] = g.devices.clone();
+    let [sa, ..] = g.members.clone();
+    let file = |n: u64, bytes: u32| Body {
+        kind: "file".into(),
+        text: None,
+        attachments: vec![Attachment {
+            name: format!("file-{n}.bin"),
+            media_type: "application/octet-stream".into(),
+            bytes,
+            sha256: token(200 + n),
+            wave: None,
+        }],
+        reply: None,
+        sent: None,
+    };
+    let scope = Scope::Group(g.scope.clone());
+    // One of the largest files, kept on the third device as sent by the device `from` itself.
+    let kept = |third: &mut Engine, from: &ScopeId, n: u64| {
+        third
+            .finish_attachment(
+                from,
+                Key {
+                    epoch: token(750),
+                    seq: n,
+                    operation: n,
+                },
+                scope.clone(),
+                crate::core::IncomingMessage {
+                    id: Id {
+                        epoch: token(300 + n),
+                        no: 1,
+                    },
+                    order: n,
+                    body: file(n, MAX_ATTACHMENT),
+                    seal: None,
+                    writer: None,
+                },
+                n,
+                format!("assets/kept-{n}"),
+            )
+            .unwrap()
+    };
+    // Two from the creator itself: its own, counted against it.
+    assert_eq!(kept(&mut g.third, &b, 102), Verdict::Applied);
+    assert_eq!(kept(&mut g.third, &b, 103), Verdict::Applied);
+    // A file the first member wrote, given by the creator, is the first member's: there is room for it.
+    let id = g
+        .first
+        .queue(
+            g.room.clone(),
+            token(101),
+            file(1, 1),
+            Some("assets/written".into()),
+        )
+        .unwrap();
+    let written = g.first.data.rows.values().next().unwrap();
+    let seal = written.seal.clone().unwrap();
+    let given = |by: u64| {
+        following(
+            &Key {
+                epoch: token(750),
+                seq: 110,
+                operation: 110,
+            },
+            by,
+            &g.scope,
+            Op::Begin {
+                id: id.clone(),
+                order: seal.order,
+                body: written.body.clone().unwrap(),
+                seal: Some(seal.clone()),
+                writer: Some(sa.clone()),
+            },
+        )
+    };
+    assert_eq!(
+        g.third
+            .receive(&b, given(0), &[], 200, Policy::default(), None)
+            .unwrap(),
+        Verdict::Offset(0)
+    );
+    // Once the first member's own files fill what one member may fill here, it is refused, whoever gives it.
+    assert_eq!(kept(&mut g.third, &a, 100), Verdict::Applied);
+    assert_eq!(kept(&mut g.third, &a, 101), Verdict::Applied);
+    assert_eq!(
+        g.third
+            .receive(&b, given(1), &[], 201, Policy::default(), None)
+            .unwrap(),
+        Verdict::Quota
+    );
+}
+
+/// What a rendered page shows, for the tests of the list and of pins: the conversations' rows in the order they are drawn,
+/// every text with the id of the box it is in, every button by its label, the pictures drawn, and whether the list rests on
+/// the page's lower edge.
+#[derive(Default)]
+struct Drawn {
+    rows: Vec<String>,
+    texts: Vec<(String, String)>,
+    buttons: std::collections::BTreeMap<String, String>,
+    icons: Vec<(String, String)>,
+    rests_low: bool,
+    /// The boxes dragged into another order.
+    reordered: std::collections::BTreeSet<String>,
+}
+impl Drawn {
+    fn of(page: &mut crate::ui::Page, context: crate::ui::Context<'_>) -> Self {
+        use peersus_api::elements::Node;
+        fn walk(node: &Node, owner: &str, drawn: &mut Drawn) {
+            match node {
+                Node::Box {
+                    id,
+                    style,
+                    children,
+                    observe,
+                    ..
+                } => {
+                    let owner = id.as_deref().unwrap_or(owner);
+                    if observe.contains(&peersus_api::elements::Observe::Reorder) {
+                        drawn.reordered.extend(id.clone());
+                    }
+                    if owner.starts_with("row-") && id.is_some() {
+                        drawn.rows.push(owner.to_owned());
+                    }
+                    if style.scroll && children.iter().any(
+                        |child| matches!(child, Node::Box { id: Some(id), .. } if id.starts_with("row-")),
+                    ) {
+                        drawn.rests_low = style.bottom;
+                    }
+                    for child in children {
+                        walk(child, owner, drawn);
+                    }
+                }
+                Node::Column { children } | Node::Row { children } => {
+                    for child in children {
+                        walk(child, owner, drawn);
+                    }
+                }
+                Node::Interval { child, .. } => walk(child, owner, drawn),
+                Node::Text { text, .. } => drawn.texts.push((owner.to_owned(), text.clone())),
+                Node::Icon { name, .. } => drawn.icons.push((owner.to_owned(), name.clone())),
+                Node::Button { id, label, .. } => {
+                    drawn.buttons.insert(label.clone(), id.clone());
+                }
+                _ => {}
+            }
+        }
+        let tree = Node::parse(&page.render(context, true)).unwrap();
+        tree.validate().unwrap();
+        let mut drawn = Self::default();
+        walk(&tree, "", &mut drawn);
+        drawn
+    }
+    /// The box a text is in, by the text.
+    fn owner(&self, text: &str) -> String {
+        self.texts
+            .iter()
+            .find(|(_, shown)| shown == text)
+            .unwrap_or_else(|| panic!("{text:?} is not shown"))
+            .0
+            .clone()
+    }
+    /// The messages shown in the conversation, by their text, in the order they are drawn.
+    fn messages(&self) -> Vec<&str> {
+        self.texts
+            .iter()
+            .filter(|(owner, _)| owner.starts_with("md") || owner.starts_with("mg"))
+            .map(|(_, text)| text.as_str())
+            .collect()
+    }
+    fn press(&self, label: &str) -> peersus_api::elements::Event {
+        peersus_api::elements::Event::Press {
+            id: self
+                .buttons
+                .get(label)
+                .unwrap_or_else(|| panic!("no button {label:?} among {:?}", self.buttons.keys()))
+                .clone(),
+        }
+    }
+}
+/// The page's context over `engine`, where the application tells taps and long presses.
+fn pressing<'a>(
+    engine: &'a Engine,
+    directory: &'a std::collections::BTreeMap<ScopeId, crate::ui::Peer>,
+    thumbs: &'a crate::ui::Thumbs,
+    bottom: bool,
+) -> crate::ui::Context<'a> {
+    crate::ui::Context {
+        engine,
+        directory,
+        locale: Default::default(),
+        features: crate::ui::Features {
+            press: true,
+            reorder: true,
+            bottom,
+            ..Default::default()
+        },
+        thumbs,
+        waves: &crate::ui::NO_WAVES,
+        listening: None,
+    }
+}
+/// What the runner does with a pin the page asked for.
+fn pin(engine: &mut Engine, effect: Option<crate::ui::Effect>) {
+    use crate::ui::Effect;
+    match effect {
+        Some(Effect::PinChat(room, pin)) => engine.pin_room(&room, pin).unwrap(),
+        Some(Effect::PlaceChat(room, before)) => engine.place_pin(&room, before.as_ref()).unwrap(),
+        Some(Effect::Pin(room, row, pin)) => engine.pin_row(&room, &row, pin).unwrap(),
+        other => panic!("not a pin: {other:?}"),
+    }
+}
+
+#[test]
+fn pinned_conversations_stay_first_in_their_order_and_a_new_chat_comes_before_the_older_ones() {
+    use crate::ui::Page;
+    let me = token(1);
+    let [a, b, c] = [2, 3, 4].map(|n| RoomKey::Direct(token(n)));
+    let (directory, thumbs) = (Default::default(), crate::ui::Thumbs::default());
+    let mut engine = Engine::default();
+    let order = |engine: &Engine, bottom: bool| {
+        let drawn = Drawn::of(
+            &mut Page::default(),
+            pressing(engine, &directory, &thumbs, bottom),
+        );
+        assert_eq!(drawn.rests_low, bottom);
+        drawn.rows
+    };
+    let rows = |rooms: &[&RoomKey]| -> Vec<String> {
+        rooms
+            .iter()
+            .map(|room| format!("row-{}", room.namespace()))
+            .collect()
+    };
+    engine.open_room(a.clone()).unwrap();
+    engine
+        .queue(a.clone(), token(9), body("one"), None)
+        .unwrap();
+    engine.open_room(b.clone()).unwrap();
+    // The most said is in this one, which no longer decides where a conversation stands.
+    for n in 0..5 {
+        engine
+            .queue(b.clone(), token(9), body(&format!("b{n}")), None)
+            .unwrap();
+    }
+    // A chat just made, with nothing said in it yet, is first.
+    engine.open_room(c.clone()).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&c, &b, &a]));
+    // The one written in last comes first.
+    engine
+        .queue(a.clone(), token(9), body("two"), None)
+        .unwrap();
+    assert_eq!(order(&engine, false), rows(&[&a, &c, &b]));
+    // A pinned one is first, and a message arriving in another does not come before it.
+    engine.pin_room(&b, true).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&b, &a, &c]));
+    let mut far = Engine::default();
+    far.set_route(me.clone(), Route::Ready);
+    far.queue(RoomKey::Direct(me.clone()), token(8), body("hello"), None)
+        .unwrap();
+    send(&mut far, &mut engine, &me, &token(4), 1, Policy::default());
+    assert_eq!(order(&engine, false), rows(&[&b, &c, &a]));
+    // The next one pinned comes after those pinned before it, and is put anywhere among them.
+    engine.pin_room(&a, true).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&b, &a, &c]));
+    engine.place_pin(&a, Some(&b)).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&a, &b, &c]));
+    engine.place_pin(&a, Some(&b)).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&a, &b, &c]));
+    engine.place_pin(&a, None).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&b, &a, &c]));
+    // Only a pinned conversation is put anywhere, and only among the pinned ones; pinning one twice keeps its place.
+    assert_eq!(engine.place_pin(&c, Some(&b)), Err(Fault::Missing));
+    assert_eq!(engine.place_pin(&a, Some(&c)), Err(Fault::Missing));
+    engine.pin_room(&b, true).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&b, &a, &c]));
+    // Kept at the lower edge, the same list is turned over and rests there.
+    assert_eq!(order(&engine, true), rows(&[&c, &a, &b]));
+    // All of it is kept: the same after the extension starts again.
+    let kept = serde_json::to_vec(&engine.data).unwrap();
+    let mut engine = Engine::new(serde_json::from_slice(&kept).unwrap());
+    assert_eq!(order(&engine, false), rows(&[&b, &a, &c]));
+    // Unpinned, a conversation stands where its last message puts it.
+    engine.pin_room(&b, false).unwrap();
+    assert_eq!(order(&engine, false), rows(&[&a, &c, &b]));
+}
+
+#[test]
+fn a_long_press_on_a_conversation_pins_it_and_a_drag_puts_it_in_place_the_way_the_list_is_drawn() {
+    use crate::ui::{Effect, Page};
+    use peersus_api::elements::Event;
+    let [a, b, c] = [2, 3, 4].map(|n| RoomKey::Direct(token(n)));
+    let (directory, thumbs) = (Default::default(), crate::ui::Thumbs::default());
+    let mut engine = Engine::default();
+    for room in [&a, &b, &c] {
+        engine.open_room(room.clone()).unwrap();
+    }
+    let row = |room: &RoomKey| format!("row-{}", room.namespace());
+    let hold = |room: &RoomKey| Event::Hold { id: row(room) };
+    let dragged = |room: &RoomKey, above: Option<&RoomKey>| Event::Reorder {
+        id: row(room),
+        before: above.map(row),
+    };
+    let mut page = Page::default();
+    for bottom in [false, true] {
+        let context = pressing(&engine, &directory, &thumbs, bottom);
+        let drawn = Drawn::of(&mut page, context);
+        assert!(!drawn.icons.iter().any(|(_, name)| name == "pin"));
+        // A long press opens what can be done with the conversation; pinning it closes that.
+        assert!(page.event(context, hold(&a)).is_none());
+        let menu = Drawn::of(&mut page, context);
+        assert!(!menu.buttons.contains_key("Unpin conversation"));
+        let effect = page.event(context, menu.press("Pin conversation"));
+        assert!(matches!(&effect, Some(Effect::PinChat(room, true)) if room == &a));
+        pin(&mut engine, effect);
+        engine.pin_room(&b, true).unwrap();
+        let context = pressing(&engine, &directory, &thumbs, bottom);
+        let drawn = Drawn::of(&mut page, context);
+        assert!(!drawn.buttons.contains_key("Close"));
+        assert!(drawn.icons.contains(&(row(&a), "pin".into())));
+        // The pinned ones are dragged into their order, and only they: the menu moves nothing.
+        assert_eq!(
+            drawn.reordered,
+            vec![row(&a), row(&b)].into_iter().collect()
+        );
+        assert!(page.event(context, hold(&a)).is_none());
+        let menu = Drawn::of(&mut page, context);
+        assert!(!menu.buttons.contains_key("Move up") && !menu.buttons.contains_key("Move down"));
+        assert!(page.event(context, menu.press("Close")).is_none());
+        // Kept as a, b: drawn a above b, or turned over b above a. Let go above the other one, each time it is put the
+        // other side of it, where the person let it go.
+        let (lower, upper) = if bottom { (&a, &b) } else { (&b, &a) };
+        let effect = page.event(context, dragged(lower, Some(upper)));
+        pin(&mut engine, effect);
+        assert_eq!(engine.pinned_rooms(), vec![&b, &a]);
+        let context = pressing(&engine, &directory, &thumbs, bottom);
+        Drawn::of(&mut page, context);
+        // Let go below all of them, the one drawn highest now is drawn lowest again.
+        let effect = page.event(context, dragged(lower, None));
+        pin(&mut engine, effect);
+        assert_eq!(engine.pinned_rooms(), vec![&a, &b]);
+        let context = pressing(&engine, &directory, &thumbs, bottom);
+        Drawn::of(&mut page, context);
+        // A conversation that is not pinned is put nowhere, and is let go above nothing it can be put before.
+        assert!(page.event(context, dragged(&c, Some(&a))).is_none());
+        assert!(page.event(context, dragged(&a, Some(&c))).is_none());
+        for room in [&a, &b] {
+            engine.pin_room(room, false).unwrap();
+        }
+        assert!(engine.pinned_rooms().is_empty());
+    }
+    // The conversation's own options pin it too, for where a long press is not told.
+    page.open(a.clone());
+    let context = pressing(&engine, &directory, &thumbs, false);
+    let drawn = Drawn::of(&mut page, context);
+    assert!(page.event(context, drawn.press("Options")).is_none());
+    let options = Drawn::of(&mut page, context);
+    let effect = page.event(context, options.press("Pin conversation"));
+    pin(&mut engine, effect);
+    assert_eq!(engine.pinned_rooms(), vec![&a]);
+    let context = pressing(&engine, &directory, &thumbs, false);
+    let drawn = Drawn::of(&mut page, context);
+    assert!(page.event(context, drawn.press("Options")).is_none());
+    assert!(
+        Drawn::of(&mut page, context)
+            .buttons
+            .contains_key("Unpin conversation")
+    );
+}
+
+#[test]
+fn the_message_pinned_last_is_shown_over_the_conversation_and_all_of_them_open_from_it() {
+    use crate::ui::{Effect, Page};
+    use peersus_api::elements::Event;
+    let room = RoomKey::Direct(token(2));
+    let (directory, thumbs) = (Default::default(), crate::ui::Thumbs::default());
+    let mut engine = Engine::default();
+    for text in ["first", "second", "third"] {
+        engine
+            .queue(room.clone(), token(9), body(text), None)
+            .unwrap();
+    }
+    let mut page = Page::default();
+    page.open(room.clone());
+    let hold = |drawn: &Drawn, text: &str| Event::Hold {
+        id: drawn.owner(text),
+    };
+    let context = pressing(&engine, &directory, &thumbs, false);
+    let drawn = Drawn::of(&mut page, context);
+    assert!(!drawn.texts.iter().any(|(owner, _)| owner == "pins"));
+    // A message is pinned from its menu.
+    assert!(page.event(context, hold(&drawn, "first")).is_none());
+    let menu = Drawn::of(&mut page, context);
+    let effect = page.event(context, menu.press("Pin"));
+    assert!(matches!(&effect, Some(Effect::Pin(at, _, true)) if at == &room));
+    pin(&mut engine, effect);
+    let context = pressing(&engine, &directory, &thumbs, false);
+    let drawn = Drawn::of(&mut page, context);
+    let bar = |drawn: &Drawn| -> Vec<String> {
+        drawn
+            .texts
+            .iter()
+            .filter(|(owner, _)| owner == "pins")
+            .map(|(_, text)| text.clone())
+            .collect()
+    };
+    assert_eq!(bar(&drawn), ["Pinned message", "You: first"]);
+    // The bar shows the one pinned last, and how many there are.
+    assert!(page.event(context, hold(&drawn, "third")).is_none());
+    let menu = Drawn::of(&mut page, context);
+    let effect = page.event(context, menu.press("Pin"));
+    pin(&mut engine, effect);
+    let context = pressing(&engine, &directory, &thumbs, false);
+    let drawn = Drawn::of(&mut page, context);
+    assert_eq!(bar(&drawn), ["Pinned messages · 2", "You: third"]);
+    // Pressed, it opens all of them, the one pinned last first.
+    assert!(
+        page.event(context, Event::Press { id: "pins".into() })
+            .is_none()
+    );
+    let all = Drawn::of(&mut page, context);
+    let listed: Vec<&str> = all
+        .texts
+        .iter()
+        .filter(|(owner, text)| owner.starts_with("item-") && text != "You")
+        .map(|(_, text)| text.as_str())
+        .collect();
+    assert_eq!(listed, ["third", "first"]);
+    // One of them, pressed, is shown in its place in the conversation: the page ends with it until newer ones are asked for.
+    assert!(
+        page.event(
+            context,
+            Event::Press {
+                id: all
+                    .texts
+                    .iter()
+                    .find(|(owner, text)| owner.starts_with("item-") && text == "first")
+                    .unwrap()
+                    .0
+                    .clone()
+            }
+        )
+        .is_none()
+    );
+    let found = Drawn::of(&mut page, context);
+    assert_eq!(found.messages(), ["first"]);
+    assert!(!found.buttons.contains_key("Close"));
+    assert!(
+        page.event(context, found.press("Show newer messages"))
+            .is_none()
+    );
+    let drawn = Drawn::of(&mut page, context);
+    assert_eq!(drawn.messages(), ["first", "second", "third"]);
+    // A pinned message offers to be unpinned, and the bar goes back to the one pinned before it.
+    assert!(page.event(context, hold(&drawn, "third")).is_none());
+    let menu = Drawn::of(&mut page, context);
+    assert!(!menu.buttons.contains_key("Pin"));
+    let effect = page.event(context, menu.press("Unpin"));
+    assert!(matches!(&effect, Some(Effect::Pin(_, _, false))));
+    pin(&mut engine, effect);
+    let context = pressing(&engine, &directory, &thumbs, false);
+    assert_eq!(
+        bar(&Drawn::of(&mut page, context)),
+        ["Pinned message", "You: first"]
+    );
+    // Pins are kept, and a message that is deleted is no longer pinned.
+    let kept = serde_json::to_vec(&engine.data).unwrap();
+    let mut engine = Engine::new(serde_json::from_slice(&kept).unwrap());
+    let first = engine
+        .data
+        .rows
+        .values()
+        .find(|row| row.pinned.is_some())
+        .unwrap()
+        .key
+        .clone();
+    let choice = engine.options(&room, &first)[0];
+    engine.delete(&room, &first, choice).unwrap();
+    let context = pressing(&engine, &directory, &thumbs, false);
+    assert!(bar(&Drawn::of(&mut page, context)).is_empty());
+}
+
+#[test]
+fn a_conversation_keeps_a_bounded_number_of_pinned_messages_and_says_so() {
+    use crate::ui::Page;
+    use peersus_api::elements::Event;
+    let room = RoomKey::Direct(token(2));
+    let (directory, thumbs) = (Default::default(), crate::ui::Thumbs::default());
+    let mut engine = Engine::default();
+    for n in 0..=MAX_PINNED {
+        engine
+            .queue(room.clone(), token(9), body(&format!("message {n}")), None)
+            .unwrap();
+    }
+    let keys: Vec<String> = engine.data.rows.keys().cloned().collect();
+    for key in &keys[..MAX_PINNED] {
+        engine.pin_row(&room, key, true).unwrap();
+    }
+    assert_eq!(
+        engine.pin_row(&room, &keys[MAX_PINNED], true),
+        Err(Fault::Quota)
+    );
+    // Pinning one again changes nothing, and a message of another conversation is not found in this one.
+    engine.pin_row(&room, &keys[0], true).unwrap();
+    assert_eq!(
+        engine.pin_row(&RoomKey::Direct(token(3)), &keys[0], true),
+        Err(Fault::Missing)
+    );
+    // The page does not offer what would be refused, and the sheet of all of them is within what the application draws.
+    let unpinned = engine.data.rows[&keys[MAX_PINNED]]
+        .body
+        .as_ref()
+        .unwrap()
+        .text
+        .clone()
+        .unwrap();
+    let context = pressing(&engine, &directory, &thumbs, false);
+    let mut page = Page::default();
+    page.open(room.clone());
+    let drawn = Drawn::of(&mut page, context);
+    assert!(
+        page.event(
+            context,
+            Event::Hold {
+                id: drawn.owner(&unpinned)
+            }
+        )
+        .is_none()
+    );
+    let menu = Drawn::of(&mut page, context);
+    assert!(!menu.buttons.contains_key("Pin") && !menu.buttons.contains_key("Unpin"));
+    assert!(
+        page.event(context, Event::Press { id: "pins".into() })
+            .is_none()
+    );
+    let all = Drawn::of(&mut page, context);
+    assert_eq!(
+        all.texts
+            .iter()
+            .filter(|(owner, text)| owner.starts_with("item-") && text.starts_with("message "))
+            .count(),
+        MAX_PINNED
+    );
+    // With room again, the next one is pinned.
+    engine.pin_row(&room, &keys[0], false).unwrap();
+    engine.pin_row(&room, &keys[MAX_PINNED], true).unwrap();
 }

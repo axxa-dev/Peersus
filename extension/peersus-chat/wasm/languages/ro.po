@@ -27,3 +27,9 @@ msgstr "Adaugă Conversații la navigare"
 
 msgid "Show Chat as a separate page. You can always open it from this extension’s settings."
 msgstr "Afișează Conversații ca pagină separată. Poți deschide întotdeauna pagina din setările extensiei."
+
+msgid "Keep conversations at the bottom"
+msgstr "Ține conversațiile în partea de jos"
+
+msgid "The list of conversations starts from the lower edge of the page, with pinned and newest ones closest to it. Messages inside a conversation stay as they are."
+msgstr "Lista de conversații pornește de la marginea de jos a paginii, cu cele fixate și cele mai noi cel mai aproape de ea. Mesajele dintr-o conversație rămân la fel."

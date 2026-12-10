@@ -58,6 +58,9 @@ struct Upload {
     offset: u32,
     began: u64,
     idle: u64,
+    seal: Option<Seal>,
+    /// The member that wrote it, when another member that holds it gives it.
+    writer: Option<ScopeId>,
 }
 struct Reply {
     peer: ScopeId,
@@ -530,6 +533,14 @@ impl Runner {
             }
         }
         self.mesh(link);
+        // Devices came or went: the members still here are told what this device holds and can give them.
+        if self.engine.turned() && !self.fault {
+            let previous = self.engine.data.clone();
+            self.engine.offer_turns();
+            if self.commit(link, previous, None, None).is_err() {
+                return false;
+            }
+        }
         !self.fault
     }
     /// Give this device a signing key in every group it has none in, then say which members it reaches only through
@@ -889,7 +900,14 @@ impl Runner {
         let result = match &packet {
             Packet::Mutation {
                 scope,
-                change: Op::Begin { id, order, body },
+                change:
+                    Op::Begin {
+                        id,
+                        order,
+                        body,
+                        seal,
+                        writer,
+                    },
                 ..
             } => {
                 let r = self
@@ -904,6 +922,8 @@ impl Runner {
                         && &held.id == id
                         && held.order == *order
                         && &held.body == body
+                        && &held.seal == seal
+                        && &held.writer == writer
                     {
                         Verdict::Offset(held.offset)
                     } else {
@@ -926,6 +946,8 @@ impl Runner {
                             id: id.clone(),
                             order: *order,
                             body: body.clone(),
+                            seal: seal.clone(),
+                            writer: writer.clone(),
                             stage,
                             offset: 0,
                             began: now,
@@ -1012,6 +1034,8 @@ impl Runner {
                                 id: held.id,
                                 order: held.order,
                                 body: held.body,
+                                seal: held.seal,
+                                writer: held.writer,
                             },
                             now,
                             reference.clone(),
@@ -1022,7 +1046,16 @@ impl Runner {
                                 return Err(fault);
                             }
                         };
-                        if answer == Verdict::Applied {
+                        // Kept only when the message now names this file: one that was here already, from its writer
+                        // or from another member, keeps the file it has, and this copy is let go of.
+                        if answer == Verdict::Applied
+                            && self
+                                .engine
+                                .data
+                                .rows
+                                .values()
+                                .any(|row| row.asset.as_deref() == Some(reference.as_str()))
+                        {
                             promotion = Some((reference, stage));
                         }
                         answer
@@ -1399,6 +1432,22 @@ enum Local<'a> {
         visible: bool,
         foreground: bool,
     },
+    /// Keep a conversation first in this device's list, or stop.
+    PinRoom {
+        room: RoomKey,
+        pin: bool,
+    },
+    /// Put a pinned conversation before another pinned one, or after the last of them.
+    PlacePin {
+        room: RoomKey,
+        before: Option<RoomKey>,
+    },
+    /// Pin a message in its conversation on this device, or unpin it.
+    PinRow {
+        room: RoomKey,
+        row: String,
+        pin: bool,
+    },
 }
 impl Runner {
     fn local<H: Wire + host::Data>(
@@ -1530,6 +1579,18 @@ impl Runner {
             }
             Local::Retry { peer } => {
                 self.engine.retry(&peer);
+                json!({})
+            }
+            Local::PinRoom { room, pin } => {
+                self.engine.pin_room(&room, pin)?;
+                json!({})
+            }
+            Local::PlacePin { room, before } => {
+                self.engine.place_pin(&room, before.as_ref())?;
+                json!({})
+            }
+            Local::PinRow { room, row, pin } => {
+                self.engine.pin_row(&room, &row, pin)?;
                 json!({})
             }
         };
@@ -2128,6 +2189,8 @@ mod attachment_tests {
                 reply: None,
                 sent: None,
             },
+            seal: None,
+            writer: None,
         };
         for (change, data) in [
             (begin, &[][..]),
@@ -2210,6 +2273,8 @@ mod attachment_tests {
                 epoch: key.epoch.clone(),
                 no: key.seq,
             },
+            sig: None,
+            writer: None,
         };
         let packet = Packet::Mutation {
             key: Key {

@@ -8,6 +8,7 @@
 use crate::{
     core::{Delete, Delivery, Engine, Removal, RoomKey, Route, Row},
     sdk::{
+        contributions::MediaClass,
         elements::{self, Colour, Event, Length, Node, Observe, Pick, Presence, Show, Style, Tone},
         extension_data::{ScopeId, Sealed, WallTime},
     },
@@ -21,6 +22,8 @@ use std::{
 
 pub const PAGE: &str = "conversations";
 pub const PRIMARY: &str = "show-chat";
+/// The setting that keeps the list of conversations at the page's lower edge.
+pub const BOTTOM: &str = "list-bottom";
 const TICK: &str = "refresh";
 /// The zero-height box that reports the page's width.
 const PROBE: &str = "width";
@@ -45,6 +48,9 @@ const ROOMS: usize = 40;
 const SHORT: usize = 40;
 /// A thread shows its newest replies, this many, until the person asks for all of them.
 const THREAD: usize = 6;
+/// The most pinned messages their sheet shows at once, and how tall the sheet's list is when there are more.
+const PINS_SHOWN: usize = 4;
+const PINS_HEIGHT: u16 = 260;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Locale {
@@ -95,6 +101,15 @@ impl Media {
             _ => Self::File,
         }
     }
+    /// What a file the application handed over is offered as, by what the application says it is; a photo or a sound in a
+    /// format Chat does not show is then sent as a file.
+    fn given(class: MediaClass) -> Self {
+        match class {
+            MediaClass::Image => Self::Photo,
+            MediaClass::Audio => Self::Audio,
+            _ => Self::File,
+        }
+    }
 }
 
 pub struct Peer {
@@ -120,6 +135,12 @@ pub struct Features {
     pub listen: bool,
     /// The person let Chat record from the microphone: a voice message can be recorded in a conversation.
     pub record: bool,
+    /// The person keeps the list of conversations at the page's lower edge: turned over, the first at the bottom.
+    pub bottom: bool,
+    /// The application hands the open conversation a file dropped on the page or pasted.
+    pub file: bool,
+    /// The application lets a box of a list be dragged to another place in it: pinned conversations are put in order so.
+    pub reorder: bool,
 }
 
 /// The audio message this extension plays: which, whether it plays now, how far it is and how long it is.
@@ -523,6 +544,10 @@ enum Overlay {
     /// A photo opened over the page, by its message.
     Photo(String),
     Confirm(Confirmation),
+    /// What can be done with a conversation in the list: pinning it, and moving it among the pinned ones.
+    Chat(RoomKey),
+    /// Every message pinned in the open conversation.
+    Pins,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Confirmation {
@@ -570,6 +595,14 @@ enum Action {
     StopRecord,
     /// Stop recording and keep nothing.
     CancelRecord,
+    /// Keep a conversation first in the list, or stop.
+    PinChat(RoomKey, bool),
+    /// Pin a message in its conversation, or unpin it.
+    Pin(String, bool),
+    /// Show a message in its place in the conversation.
+    Find(String),
+    /// A file the application handed the open conversation, dropped on the page or pasted.
+    Given,
 }
 /// What a box this page presses observes: the application's taps and long presses, when it offers them.
 fn pressing(c: Context<'_>) -> Vec<Observe> {
@@ -585,6 +618,8 @@ pub enum Effect {
     Text(RoomKey, String),
     Group(Vec<String>, String),
     Choose(RoomKey, Media),
+    /// Attach the file the application handed over, redeemed once by its context.
+    Given(RoomKey, u64, Media),
     SendDraft(RoomKey),
     RemoveDraft,
     Save(RoomKey, String),
@@ -599,6 +634,10 @@ pub enum Effect {
     /// Stop recording: send it (`true`), or keep it above the composer to send or delete.
     FinishRecord(RoomKey, bool),
     CancelRecord,
+    PinChat(RoomKey, bool),
+    /// Put a pinned conversation before another pinned one, in the order they are kept in, or after the last of them.
+    PlaceChat(RoomKey, Option<RoomKey>),
+    Pin(RoomKey, String, bool),
 }
 /// Where a bubble sits: first or last of one writer's run, and whether in a thread, under the message it answers (it then
 /// quotes nothing).
@@ -763,8 +802,8 @@ impl Page {
     fn wide(&self) -> bool {
         self.width.is_some_and(|width| width >= WIDE)
     }
-    /// The most letters a message may have to sit on one line with its time: [`SHORT`], fewer on a page so narrow that the
-    /// line would run out of it (about one letter in every eleven logical pixels of the page).
+    /// The most letters a message may have for its bubble to be only as wide as its words: [`SHORT`], fewer on a page so
+    /// narrow that the line would run out of it (about one letter in every eleven logical pixels of the page).
     fn short(&self) -> usize {
         self.width
             .map_or(SHORT, |width| (width / 11_000) as usize)
@@ -833,6 +872,8 @@ impl Page {
             | Event::Back { id }
             | Event::Choose { id, .. }
             | Event::Submit { id, .. }
+            | Event::File { id, .. }
+            | Event::Reorder { id, .. }
             | Event::Visibility { id, .. } => id.clone(),
             _ => return None,
         };
@@ -850,6 +891,40 @@ impl Page {
                 },
                 Action::Message(row),
             ) if context.features.visibility => Some(Effect::Seen(room?, row)),
+            (Event::File { context, class, .. }, Action::Given) => {
+                self.feedback = None;
+                Some(Effect::Given(room?, context, Media::given(class)))
+            }
+            // A pinned conversation was dragged to another place among the pinned ones: before the one it was let go above,
+            // as they are drawn. A list turned over draws them the other way round from the order they are kept in.
+            (Event::Reorder { before, .. }, Action::Open(moved)) => {
+                let target = match before {
+                    Some(id) => match self.bindings.action(&id)? {
+                        Action::Open(other) => Some(other),
+                        _ => return None,
+                    },
+                    None => None,
+                };
+                let pinned = context.engine.pinned_rooms();
+                if !pinned.contains(&&moved)
+                    || target.as_ref().is_some_and(|room| !pinned.contains(&room))
+                {
+                    return None;
+                }
+                let mut others = pinned.iter().filter(|room| ***room != moved);
+                let before = if !context.features.bottom {
+                    target
+                } else {
+                    match target {
+                        Some(above) => others
+                            .skip_while(|room| ***room != above)
+                            .nth(1)
+                            .map(|room| (*room).clone()),
+                        None => others.next().map(|room| (*room).clone()),
+                    }
+                };
+                Some(Effect::PlaceChat(moved, before))
+            }
             (
                 Event::Choose {
                     device: Some(alias),
@@ -1030,6 +1105,38 @@ impl Page {
                         }
                         None
                     }
+                    Action::PinChat(key, pin) => {
+                        self.overlay = Overlay::None;
+                        Some(Effect::PinChat(key, pin))
+                    }
+                    Action::Pin(row, pin) => {
+                        // Unpinned in the list of the pinned ones, the list stays open while it still has one.
+                        if self.overlay != Overlay::Pins {
+                            self.overlay = Overlay::None;
+                        }
+                        Some(Effect::Pin(room?, row, pin))
+                    }
+                    Action::Find(key) => {
+                        // The message is shown as the page's last, with the thread it is in open: the conversation's
+                        // line ends with it, or with the message its thread hangs under.
+                        self.overlay = Overlay::None;
+                        let (line, threads) = threaded(context, room.as_ref()?);
+                        let root = threads
+                            .iter()
+                            .find(|(_, replies)| {
+                                replies.iter().any(|reply| reply.storage_key() == key)
+                            })
+                            .map(|(root, _)| root.clone());
+                        let start = root.as_ref().unwrap_or(&key);
+                        let at = line.iter().position(|(_, shown, _)| shown == start)?;
+                        self.newest();
+                        self.before = line.get(at + 1).map(|(_, next, _)| next.clone());
+                        if let Some(root) = root {
+                            self.folded.remove(&root);
+                            self.threads.insert(root);
+                        }
+                        None
+                    }
                     _ => None,
                 }
             }
@@ -1037,6 +1144,12 @@ impl Page {
             (Event::Hold { .. }, Action::Message(key)) => {
                 self.feedback = None;
                 self.overlay = Overlay::Menu(key);
+                None
+            }
+            // The same on a conversation in the list: pinning it, and its place among the pinned ones.
+            (Event::Hold { .. }, Action::Open(key)) => {
+                self.feedback = None;
+                self.overlay = Overlay::Chat(key);
                 None
             }
             (Event::Hold { .. }, Action::Close) => {
@@ -1181,6 +1294,23 @@ impl Page {
                 children: Vec::new(),
             });
         }
+        // A file dropped on the page or pasted goes to the open conversation, as one chosen from Attach does. Not while a
+        // voice message is recorded there: its controls stand in the composer's place.
+        if context.features.file
+            && let Screen::Room(room) = &self.screen
+            && self.recording.as_ref().is_none_or(|(at, _)| at != room)
+        {
+            children.push(Node::Box {
+                id: Some(bindings.bind("page-files".into(), Action::Given)),
+                style: Style {
+                    width: Length::Px(0),
+                    height: Length::Px(0),
+                    ..Style::default()
+                },
+                observe: vec![Observe::File],
+                children: Vec::new(),
+            });
+        }
         let tree = Node::Interval {
             id: TICK.into(),
             // Faster while recording, so its waveform moves as the voice does.
@@ -1197,7 +1327,8 @@ impl Page {
         (tree, bindings)
     }
 
-    /// The conversations, newest activity first.
+    /// The conversations: the pinned ones first, in the order the person keeps them in, then the one made or written in
+    /// last. Kept at the page's lower edge, the same list turned over.
     fn list(&self, c: Context<'_>, b: &mut Bindings, width: Length) -> Node {
         let l = c.locale;
         let header = boxed(
@@ -1236,13 +1367,27 @@ impl Page {
                 })
                 .or_insert((row, unread));
         }
-        let mut rooms: Vec<_> = c.engine.data.rooms.keys().collect();
-        rooms.sort_by_key(|room| {
+        // Those from before this device counted which was written in last follow, the one with the most said in it first.
+        let mut others: Vec<_> = c
+            .engine
+            .data
+            .rooms
+            .iter()
+            .filter(|(_, info)| info.pinned.is_none())
+            .collect();
+        others.sort_by_key(|(room, info)| {
             (
+                std::cmp::Reverse(info.recent),
                 std::cmp::Reverse(activity.get(room).map_or(0, |(row, _)| row.order)),
                 *room,
             )
         });
+        let rooms: Vec<&RoomKey> = c
+            .engine
+            .pinned_rooms()
+            .into_iter()
+            .chain(others.into_iter().map(|(room, _)| room))
+            .collect();
         if rooms.is_empty() {
             let mut empty = vec![
                 text(l.t("No chats yet", "Nicio conversație încă"), Tone::Title),
@@ -1274,7 +1419,7 @@ impl Page {
             ));
         } else {
             let selected = self.room();
-            let items = rooms
+            let mut items: Vec<Node> = rooms
                 .iter()
                 .take(ROOMS)
                 .map(|room| {
@@ -1284,11 +1429,15 @@ impl Page {
                     self.room_row(c, b, room, last, unread, selected == Some(*room))
                 })
                 .collect();
+            if c.features.bottom {
+                items.reverse();
+            }
             children.push(boxed(
                 Style {
                     width: FULL,
                     height: Length::Flex(1),
                     scroll: true,
+                    bottom: c.features.bottom,
                     clip: true,
                     gap: 2,
                     ..Style::default()
@@ -1339,6 +1488,17 @@ impl Page {
             }
         };
         let mut side = Vec::new();
+        if c.engine
+            .data
+            .rooms
+            .get(room)
+            .is_some_and(|info| info.pinned.is_some())
+        {
+            side.push(Node::Icon {
+                name: "pin".into(),
+                size: 14,
+            });
+        }
         if unread != 0 {
             side.push(badge(unread));
         }
@@ -1360,7 +1520,20 @@ impl Page {
                 },
                 ..Style::default()
             },
-            observe: pressing(c),
+            observe: {
+                // A pinned conversation is put in another place among the pinned ones by dragging it.
+                let mut observe = pressing(c);
+                if c.features.reorder
+                    && c.engine
+                        .data
+                        .rooms
+                        .get(room)
+                        .is_some_and(|info| info.pinned.is_some())
+                {
+                    observe.push(Observe::Reorder);
+                }
+                observe
+            },
             children: vec![
                 portrait(c, direct(room), &name, 44),
                 grow(vec![
@@ -1474,62 +1647,7 @@ impl Page {
             header,
         );
 
-        let mut rows: Vec<_> = c
-            .engine
-            .data
-            .rows
-            .values()
-            .filter(|row| &row.room == room)
-            .collect();
-        rows.sort_by(|a, b| (&a.order, &a.key, &a.member).cmp(&(&b.order, &b.key, &b.member)));
-        // A reply hangs under the message it answers, never alone in the conversation's own line. One whose message is not in
-        // that line (replies that name each other) stays in the line, quoting what it answers.
-        let mut threads: BTreeMap<String, Vec<&Row>> = BTreeMap::new();
-        let mut line = Vec::new();
-        // Oldest first, the message a reply answers is usually placed already: the reply is in that message's thread, found
-        // without walking the chain again.
-        let mut thread_of: BTreeMap<String, String> = BTreeMap::new();
-        for row in rows {
-            let key = row.storage_key();
-            let root = c
-                .engine
-                .replied(row)
-                .and_then(|up| {
-                    thread_of
-                        .get(&up.storage_key())
-                        .cloned()
-                        .or_else(|| c.engine.root(row).map(Row::storage_key))
-                })
-                .filter(|root| root != &key);
-            thread_of.insert(key.clone(), root.clone().unwrap_or(key));
-            match root {
-                Some(root) => threads.entry(root).or_default().push(row),
-                None => line.push(row),
-            }
-        }
-        let starts: BTreeSet<String> = line.iter().map(|row| row.storage_key()).collect();
-        threads.retain(|root, replies| {
-            starts.contains(root) || {
-                line.append(replies);
-                false
-            }
-        });
-        // A message with replies is as recent as its newest reply: a new answer to an old message comes down to where it is
-        // seen, with the message it answers above it.
-        let mut line: Vec<_> = line
-            .into_iter()
-            .map(|row| {
-                let key = row.storage_key();
-                let latest = threads
-                    .get(&key)
-                    .and_then(|replies| replies.last())
-                    .map_or(row.order, |reply| reply.order.max(row.order));
-                (latest, key, row)
-            })
-            .collect();
-        line.sort_by(|(x, _, a), (y, _, b)| {
-            (x, &a.order, &a.key, &a.member).cmp(&(y, &b.order, &b.key, &b.member))
-        });
+        let (line, threads) = threaded(c, room);
         let weight = |row: &Row| {
             row.body
                 .as_ref()
@@ -1668,7 +1786,12 @@ impl Page {
             )],
         );
 
-        let mut children = vec![header, Node::Divider, messages];
+        let mut children = vec![header, Node::Divider];
+        if let Some(bar) = pin_bar(c, b, room, &pins(c, room)) {
+            children.push(bar);
+            children.push(Node::Divider);
+        }
+        children.push(messages);
         if let Some(note) = self.feedback {
             children.push(note_box(note.words(l)));
         }
@@ -2000,6 +2123,12 @@ impl Page {
         // The time, and for my own message how far it got, as the application's picture of it.
         let marked = |size: u8| {
             let mut parts = Vec::new();
+            if row.pinned.is_some() {
+                parts.push(Node::Icon {
+                    name: "pin".into(),
+                    size: u16::from(size) + 1,
+                });
+            }
             if let Some(time) = &time {
                 parts.push(Node::Text {
                     text: time.clone(),
@@ -2038,31 +2167,24 @@ impl Page {
                     vec![length, marked(11)],
                 ));
             }
-        } else if row.body.is_some() && (row.mine || time.is_some()) {
-            let mark = marked(12);
-            if narrow {
-                // A short message and its mark share one line.
-                content = vec![boxed(
-                    Style {
-                        horizontal: true,
-                        gap: 8,
-                        ..Style::default()
+        } else if row.body.is_some() && (row.mine || time.is_some() || row.pinned.is_some()) {
+            // The time is never beside the words, where it would read as part of them: it has the last line to itself, at
+            // the right and smaller. Under a short message that line is as wide as the words, or the bubble as wide as it.
+            // The line holds nothing that takes the room left over, which would make a short bubble as wide as the page:
+            // it rests its one child on the end of its own direction instead.
+            content.push(boxed(
+                Style {
+                    width: match picture {
+                        Some(width) => Length::Px(width),
+                        None if narrow => Length::FillMinimum,
+                        None => FULL,
                     },
-                    std::mem::take(&mut content)
-                        .into_iter()
-                        .chain([mark])
-                        .collect(),
-                )];
-            } else {
-                content.push(boxed(
-                    Style {
-                        width: picture.map_or(FULL, Length::Px),
-                        horizontal: true,
-                        ..Style::default()
-                    },
-                    vec![grow(Vec::new()), mark],
-                ));
-            }
+                    horizontal: true,
+                    bottom: true,
+                    ..Style::default()
+                },
+                vec![marked(11)],
+            ));
         }
         let observed = c.features.visibility && !row.mine && !row.seen && row.body.is_some();
         // Round everywhere but the corner pointing at its author, on the last of a run.
@@ -2535,6 +2657,22 @@ impl Page {
                 let room = room?;
                 items.push(text(c.room_name(room), Tone::Title));
                 items.push(column(vec![
+                    if c.engine
+                        .data
+                        .rooms
+                        .get(room)
+                        .is_some_and(|info| info.pinned.is_some())
+                    {
+                        b.button(
+                            Action::PinChat(room.clone(), false),
+                            l.t("Unpin conversation", "Anulează fixarea conversației"),
+                        )
+                    } else {
+                        b.button(
+                            Action::PinChat(room.clone(), true),
+                            l.t("Pin conversation", "Fixează conversația"),
+                        )
+                    },
                     b.button(
                         Action::Show(Overlay::Members),
                         l.t("Devices and delivery", "Dispozitive și livrare"),
@@ -2671,6 +2809,22 @@ impl Page {
                 let mut menu = Vec::new();
                 if row.body.is_some() {
                     menu.push(b.button(Action::Reply(key.clone()), l.t("Reply", "Răspunde")));
+                    menu.push(if row.pinned.is_some() {
+                        b.button(
+                            Action::Pin(key.clone(), false),
+                            l.t("Unpin", "Anulează fixarea"),
+                        )
+                    } else if pins(c, room?).len() < crate::core::MAX_PINNED {
+                        b.button(Action::Pin(key.clone(), true), l.t("Pin", "Fixează"))
+                    } else {
+                        text(
+                            l.t(
+                                "This conversation has as many pinned messages as it keeps. Unpin one to pin another.",
+                                "Conversația are deja câte mesaje fixate poate păstra. Anulează fixarea unuia ca să fixezi altul.",
+                            ),
+                            Tone::Muted,
+                        )
+                    });
                 }
                 menu.push(b.button(
                     Action::Show(Overlay::Detail(key.clone())),
@@ -2803,6 +2957,106 @@ impl Page {
                     buttons.push(close(b, l.t("Cancel", "Anulează")));
                     items.push(actions(buttons));
                 }
+            }
+            Overlay::Chat(key) => {
+                let info = c.engine.data.rooms.get(key)?;
+                items.push(text(c.room_name(key), Tone::Title));
+                let mut menu = Vec::new();
+                if info.pinned.is_some() {
+                    menu.push(b.button(
+                        Action::PinChat(key.clone(), false),
+                        l.t("Unpin conversation", "Anulează fixarea conversației"),
+                    ));
+                } else {
+                    menu.push(b.button(
+                        Action::PinChat(key.clone(), true),
+                        l.t("Pin conversation", "Fixează conversația"),
+                    ));
+                }
+                items.push(column(menu));
+                items.push(actions(vec![close(b, l.t("Close", "Închide"))]));
+            }
+            Overlay::Pins => {
+                let room = room?;
+                let pinned = pins(c, room);
+                if pinned.is_empty() {
+                    return None;
+                }
+                items.push(text(l.t("Pinned messages", "Mesaje fixate"), Tone::Title));
+                let entries: Vec<Node> = pinned
+                    .iter()
+                    .map(|row| {
+                        let key = row.storage_key();
+                        let mut who = short(&writer(c, room, row).1, 40);
+                        if let Some(at) = row.at {
+                            let _ = write!(&mut who, " · {}", when(at, c.engine.wall));
+                        }
+                        boxed(
+                            Style {
+                                width: FULL,
+                                horizontal: true,
+                                gap: 6,
+                                ..Style::default()
+                            },
+                            vec![
+                                // Pressed, the message is shown in its place in the conversation.
+                                Node::Box {
+                                    id: Some(b.id(Action::Find(key.clone()))),
+                                    style: Style {
+                                        width: Length::Flex(1),
+                                        gap: 2,
+                                        padding: 8,
+                                        radius: [10; 4],
+                                        background: Colour::Surface,
+                                        ..Style::default()
+                                    },
+                                    observe: pressing(c),
+                                    children: vec![
+                                        Node::Text {
+                                            text: who,
+                                            tone: Tone::Muted,
+                                            lines: Some(1),
+                                            size: Some(12),
+                                            overflow: Default::default(),
+                                        },
+                                        Node::Text {
+                                            text: summary(l, row),
+                                            tone: Tone::Body,
+                                            lines: Some(2),
+                                            size: None,
+                                            overflow: Default::default(),
+                                        },
+                                    ],
+                                },
+                                icon_button(
+                                    c,
+                                    b,
+                                    Action::Pin(key, false),
+                                    "close",
+                                    l.t("Unpin", "Anulează fixarea"),
+                                    false,
+                                ),
+                            ],
+                        )
+                    })
+                    .collect();
+                // More than fit a sheet comfortably scroll inside it, so the sheet never grows past the page.
+                items.push(if entries.len() > PINS_SHOWN {
+                    boxed(
+                        Style {
+                            width: FULL,
+                            height: Length::Px(PINS_HEIGHT),
+                            scroll: true,
+                            clip: true,
+                            gap: 6,
+                            ..Style::default()
+                        },
+                        entries,
+                    )
+                } else {
+                    column(entries)
+                });
+                items.push(actions(vec![close(b, l.t("Close", "Închide"))]));
             }
             Overlay::Confirm(choice) => {
                 let room = room?;
@@ -2952,6 +3206,146 @@ fn over(b: &mut Bindings, observe: Vec<Observe>, wide: bool, sheet: Vec<Node>) -
             ],
         )
     }
+}
+
+/// A conversation's own line of messages, oldest first, each with the place it holds there (its newest reply's, when it has
+/// replies) and its key.
+type Line<'a> = Vec<(u64, String, &'a Row)>;
+
+/// A conversation as it is read: its own line, and the threads of replies under their first message.
+fn threaded<'a>(c: Context<'a>, room: &RoomKey) -> (Line<'a>, BTreeMap<String, Vec<&'a Row>>) {
+    let mut rows: Vec<_> = c
+        .engine
+        .data
+        .rows
+        .values()
+        .filter(|row| &row.room == room)
+        .collect();
+    rows.sort_by(|a, b| (&a.order, &a.key, &a.member).cmp(&(&b.order, &b.key, &b.member)));
+    // A reply hangs under the message it answers, never alone in the conversation's own line. One whose message is not in
+    // that line (replies that name each other) stays in the line, quoting what it answers.
+    let mut threads: BTreeMap<String, Vec<&Row>> = BTreeMap::new();
+    let mut line = Vec::new();
+    // Oldest first, the message a reply answers is usually placed already: the reply is in that message's thread, found
+    // without walking the chain again.
+    let mut thread_of: BTreeMap<String, String> = BTreeMap::new();
+    for row in rows {
+        let key = row.storage_key();
+        let root = c
+            .engine
+            .replied(row)
+            .and_then(|up| {
+                thread_of
+                    .get(&up.storage_key())
+                    .cloned()
+                    .or_else(|| c.engine.root(row).map(Row::storage_key))
+            })
+            .filter(|root| root != &key);
+        thread_of.insert(key.clone(), root.clone().unwrap_or(key));
+        match root {
+            Some(root) => threads.entry(root).or_default().push(row),
+            None => line.push(row),
+        }
+    }
+    let starts: BTreeSet<String> = line.iter().map(|row| row.storage_key()).collect();
+    threads.retain(|root, replies| {
+        starts.contains(root) || {
+            line.append(replies);
+            false
+        }
+    });
+    // A message with replies is as recent as its newest reply: a new answer to an old message comes down to where it is
+    // seen, with the message it answers above it.
+    let mut line: Line<'a> = line
+        .into_iter()
+        .map(|row| {
+            let key = row.storage_key();
+            let latest = threads
+                .get(&key)
+                .and_then(|replies| replies.last())
+                .map_or(row.order, |reply| reply.order.max(row.order));
+            (latest, key, row)
+        })
+        .collect();
+    line.sort_by(|(x, _, a), (y, _, b)| {
+        (x, &a.order, &a.key, &a.member).cmp(&(y, &b.order, &b.key, &b.member))
+    });
+    (line, threads)
+}
+
+/// The messages pinned in `room` that still say something, the one pinned last first.
+fn pins<'a>(c: Context<'a>, room: &RoomKey) -> Vec<&'a Row> {
+    let mut pinned: Vec<_> = c
+        .engine
+        .data
+        .rows
+        .values()
+        .filter(|row| &row.room == room && row.body.is_some())
+        .filter_map(|row| Some((std::cmp::Reverse(row.pinned?), row)))
+        .collect();
+    pinned.sort_by(|(a, x), (b, y)| (a, &x.key, &x.member).cmp(&(b, &y.key, &y.member)));
+    pinned.into_iter().map(|(_, row)| row).collect()
+}
+
+/// The bar over a conversation's messages while some are pinned: the one pinned last, and how many there are. Pressed, it
+/// opens all of them.
+fn pin_bar(c: Context<'_>, b: &mut Bindings, room: &RoomKey, pinned: &[&Row]) -> Option<Node> {
+    let l = c.locale;
+    let latest = pinned.first()?;
+    let title = if pinned.len() == 1 {
+        l.t("Pinned message", "Mesaj fixat").to_owned()
+    } else {
+        format!(
+            "{} · {}",
+            l.t("Pinned messages", "Mesaje fixate"),
+            pinned.len()
+        )
+    };
+    Some(Node::Box {
+        id: Some(b.bind("pins".into(), Action::Show(Overlay::Pins))),
+        style: Style {
+            width: FULL,
+            horizontal: true,
+            gap: 10,
+            padding: 10,
+            ..Style::default()
+        },
+        observe: pressing(c),
+        children: vec![
+            boxed(
+                Style {
+                    width: Length::Px(36),
+                    height: Length::Px(34),
+                    center: true,
+                    ..Style::default()
+                },
+                vec![Node::Icon {
+                    name: "pin".into(),
+                    size: 18,
+                }],
+            ),
+            grow(vec![
+                Node::Text {
+                    text: title,
+                    tone: Tone::Muted,
+                    lines: Some(1),
+                    size: Some(12),
+                    overflow: Default::default(),
+                },
+                Node::Text {
+                    text: format!(
+                        "{}: {}",
+                        short(&writer(c, room, latest).1, 40),
+                        summary(l, latest)
+                    ),
+                    tone: Tone::Body,
+                    lines: Some(1),
+                    size: Some(13),
+                    overflow: Default::default(),
+                },
+            ]),
+        ],
+    })
 }
 
 /// The paired device a conversation is with, when it is with one.
