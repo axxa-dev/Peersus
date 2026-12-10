@@ -12,7 +12,7 @@
 | `crates/peersus-ui` | Freya UI library. Renders `Snapshot` and contributions; display rules live in `src/view.rs`, which is toolkit-independent. |
 | `crates/peersus-ui-android`, `crates/peersus-plugin-android` | Narrow, audited JNI adapters; the only crates allowed `unsafe`. |
 | `android/` | Android app shell and platform adapters. |
-| `extension/<name>/` (on `extension`) | One extension's source submission. |
+| `extension/<name>/` (on `extensions`) | One extension's source submission. |
 
 ## What to check
 

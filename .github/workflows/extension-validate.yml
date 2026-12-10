@@ -1,16 +1,22 @@
 name: Extension source submission
 # Build untrusted source without secrets. Validate its output on a DIFFERENT runner.
-# Started when a maintainer adds the `run:ci` label to the PR (remove and add it again to rerun after a push).
+# Started when a maintainer adds the `run:ci` label to the PR. New commits take the label back (triage.yml), so a check
+# runs only on code a maintainer looked at, and merging needs it to pass on the current head (branch ruleset).
 # Still a pull_request run bound to the PR head, as admission requires; contributors cannot add labels.
 on:
   pull_request:
-    branches: [extension]
+    branches: [extensions]
     types: [labeled]
     paths:
       - 'extension/**'
 permissions:
   contents: read
   pull-requests: read
+  # The readiness gate reads what the reviewer bots report on the head.
+  checks: read
+  statuses: read
+  # The runner choice reads the Blacksmith ledger artifact.
+  actions: read
 concurrency:
   # Per label, so adding some other label to the PR never cancels a running check.
   group: extension-check-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
@@ -19,12 +25,13 @@ jobs:
   plan:
     if: github.event.label.name == 'run:ci'
     name: One plugin source submission
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 5
     outputs:
       directory: ${{ steps.plan.outputs.directory }}
       plugin: ${{ steps.plan.outputs.id }}
       sdk: ${{ steps.sdk.outputs.sha }}
+      runner: ${{ steps.runner.outputs.vcpu4 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,16 +41,23 @@ jobs:
       - id: sdk
         working-directory: trusted
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      # Before any build: the reviewers read this exact commit and every current thread is resolved.
-      # Reviewer logins: repository variable REQUIRED_REVIEWERS, comma-separated, or the script's default.
+      # The build's runner: Blacksmith while its free minutes and health allow, else the fallback.
+      - id: runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUNNER_MODE: ${{ vars.CI_RUNNER_MODE }}
+          CI_BLACKSMITH_BUDGET: ${{ vars.CI_BLACKSMITH_BUDGET }}
+          CI_FALLBACK_RUNNER: ${{ vars.CI_FALLBACK_RUNNER }}
+        run: python3 trusted/scripts/ci-runner.py pick --size 4
+      # Before any build: every reviewer bot that started on this exact commit finished, at least one did, and every
+      # current thread is resolved.
       - name: Reviewers finished and their threads addressed
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          REVIEWERS: ${{ vars.REQUIRED_REVIEWERS }}
-        run: python3 trusted/scripts/verify-review-readiness.py --repository "$REPOSITORY" --pr "$PR" --commit "$HEAD" --reviewers "$REVIEWERS"
+        run: python3 trusted/scripts/verify-review-readiness.py --repository "$REPOSITORY" --pr "$PR" --commit "$HEAD"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/pull/${{ github.event.pull_request.number }}/head
@@ -66,7 +80,7 @@ jobs:
   build:
     name: Build and test untrusted plugin source
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ needs.plan.outputs.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,7 +124,7 @@ jobs:
   validate:
     name: Validate built packages on a fresh runner
     needs: [plan, build]
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -139,7 +153,7 @@ jobs:
     # Linux WASM program through trusted interpreters, never submitted source or native code.
     name: Resource impact against the published version
     needs: [plan, validate]
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 150
     env:
       FORCE_SKIA_BUILD: '1'
@@ -250,7 +264,7 @@ jobs:
     needs: impact
     if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && (needs.impact.result == 'success' || needs.impact.result == 'failure') }}
     name: Resource impact in the PR description
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 5
     concurrency:
       group: resource-impact-description-${{ github.event.pull_request.number }}

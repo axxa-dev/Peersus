@@ -1,32 +1,26 @@
 # Peersus extensions
 
-This branch is the source-submission and review home for Peersus plugins. It is **not the application branch**. Application code, the SDK and trusted CI tools belong on `main`; this branch contains plugin sources, this guide and the small workflow definitions needed to review submissions.
+This branch holds the sources of the Peersus extensions **admitted to the Store**, this guide and the workflows that check submissions. It is **not the application branch**: application code, the SDK and the trusted CI tools are on `main`. A submission is a pull request into this branch; its source reaches this branch only when the maintainer merges it after admission.
 
-## The plugins
+## Identity
 
-| Plugin | Stable installation ID | Submitted packages | Purpose |
-| --- | --- | --- | --- |
-| `peersus-clipboard` | `clipboard` | WASM for Linux, Android, macOS; Linux `.so` and an optional standalone executable | Explicit text sharing and opt-in clipboard synchronization between permitted paired devices |
-| `peersus-upload` | `upload` | WASM for Linux, Android, macOS; Linux `.so` (not recommended) | Upload one selected file to an approved destination and obtain a shareable link |
-| `peersus-control` | `control` | WASM for Linux, Android, macOS; Linux `.so` (not recommended) | A phone as touchpad and keyboard for a paired computer |
+Each extension has one stable ID and one source directory, `extension/<id>/` (or `extension/peersus-<id>/`). A platform archive may be named `upload-android.tar.gz`, but its internal root must remain `upload/`; changing that root creates a different extension identity and is refused.
 
-Each plugin has one stable ID, one submission and one catalog listing. A platform artifact may be named `upload-android.tar.gz`, but its internal root must remain `upload/`; changing that root creates a different plugin identity and is refused.
+**WASM is mandatory.** Every submission must build, test and package its WebAssembly guest for Linux, Android and macOS; Windows WASM may also be included. A native library (`.so`) is an optional, not recommended second choice. A standalone executable (`process`) is optional, not recommended and unsupported. An author may add either native archive, both or neither, as `<id>-<platform>-<kind>.tar.gz`. Only WASM is installed by the Store. See [support tiers](https://github.com/axxa-dev/Peersus/blob/main/docs/api/manifests.md#support-tiers).
 
-**WASM is mandatory.** Every submission must build, test and package its WebAssembly guest for Linux, Android and macOS; Windows WASM may also be included. A native library (`.so`) is an optional, not recommended second choice. A standalone executable (`process`) is optional, not recommended and unsupported. An author may add either native archive, both or neither, as `<id>-<platform>-<kind>.tar.gz`. Only WASM is installed by the Store. See [support tiers](https://github.com/DarkPhilosophy/Peersus/blob/main/docs/api/manifests.md#support-tiers).
-
-Presence in this branch is not by itself an installation, a security certification or permission to read a person's files or clipboard. The signed catalog identifies the versions the maintainer has admitted. Installation and device permissions remain explicit user choices.
+Presence in this branch is not by itself an installation, a security certification or permission to read a person's files or clipboard. The Store lists a version when its source is on this branch and its signed approval is published under the release tag `extension/<id>/v<version>`. Installation and device permissions remain explicit user choices.
 
 ## Submit a new plugin
 
 For example, to propose `fly-me`:
 
-1. Fork this repository and create a feature branch **from `extension`**, not from `main`.
+1. Fork this repository and create a feature branch **from `extensions`**, not from `main`.
 2. Add the complete source under `extension/fly-me/`. Include a README, a license, the plugin manifest, dependency lockfiles, tests, `ownership.json` and `submission.toml`.
-3. Make one PR **targeting `extension`**, changing only `extension/fly-me/**`. Do not change the workflows, another plugin or the application as part of that PR.
+3. Make one PR **targeting `extensions`**, changing only `extension/fly-me/**`. Do not change the workflows, another plugin or the application as part of that PR.
 4. Complete the [extension PR template](.github/PULL_REQUEST_TEMPLATE.md): lead with what the plugin does and a concrete usage example, then explain platforms, permissions, data disclosure, configuration and actual test results. Include a plugin-local README. Do not include credentials, personal files or private service configuration.
-5. Inspect the source-build and package-validation checks. Fix failures on the same feature branch. A new revision invalidates approval of the previous revision.
-6. Respond to maintainer triage and review. A passing build is necessary, **not approval**. The maintainer decides whether the behavior, permissions, dependencies and maintenance plan are acceptable.
-7. After the exact revision and its built package digests have passed review, the maintainer admits that revision to the official signed catalog. Merely opening a PR, obtaining a label or passing CI does not publish a plugin.
+5. Checks start when a maintainer adds the `run:ci` label (contributors cannot add labels; after each push the maintainer removes and adds it again). Before anything is built, at least one reviewer bot must have finished on that exact commit and every current review thread must be resolved; a maintainer may add `review:waived` when no reviewer bot works on the branch (it never skips an unresolved thread). Fix failures on the same feature branch; a new revision invalidates approval of the previous one.
+6. When CI passed on the current head and the reviewers are satisfied, triage adds `review:maintainer`, assigns the maintainers and asks them for a review. A passing build is necessary, **not approval**: the maintainer decides whether the behavior, permissions, dependencies and maintenance plan are acceptable.
+7. Admission is a separate maintainer step: the **Admit reviewed extension** workflow, approved in the protected `extension-approval` environment, signs and stages that exact revision and its built packages. It does not merge, publish or install. Publishing the signed release `extension/<id>/v<version>` and merging the PR are further maintainer actions; only then does the Store offer the version. Opening a PR, obtaining a label or passing CI publishes nothing.
 
 For an update, change the existing plugin directory. Keep the same stable ID, increase its version, describe changes and migrations, and use the same build → test → validation → review → admission route. Do not register platform builds as new plugins.
 
@@ -47,12 +41,12 @@ Each plugin contains an `ownership.json` file. It is an authorization registry, 
 The account values above are examples, not accounts to copy. Use each person's real public GitHub login and numeric account ID. CI checks that the login resolves to that immutable ID and a human account; names alone cannot grant ownership. The owner must not also appear in the contributors list, and duplicate contributors are rejected.
 
 - **First submission:** the authenticated PR author becomes the proposed owner by declaring their own verified account. A PR submitted on their behalf instead needs that declared owner's approval of the exact head commit. A maintainer still gives final admission approval.
-- **Updates:** the existing owner or an existing contributor can submit changes. Anyone else can propose a change, but an existing owner/contributor must approve that exact revision before it is authorized. The authorization check uses the current accepted registry on `extension`, never the roles newly claimed by the PR.
+- **Updates:** the existing owner or an existing contributor can submit changes. Anyone else can propose a change, but an existing owner/contributor must approve that exact revision before it is authorized. The authorization check uses the current accepted registry on `extensions`, never the roles newly claimed by the PR.
 - **Add/remove contributors:** the owner edits `ownership.json` in a normal plugin PR. A contributor can prepare the edit, but the current owner must approve its exact head commit. Contributors cannot promote themselves, add another contributor or remove the owner; a store maintainer's approval alone does not substitute for owner consent.
 - **Transfer ownership:** change the owner record through the same PR route. Both the current and receiving owner must consent, either as authenticated author or through approval of the exact revision. A new owner cannot claim an existing plugin unilaterally.
 - **Final decision:** every update, contributor change and transfer still requires the same build, independent package validation and final human maintainer approval as the first submission. Plugin ownership does not grant repository write access, store signing permission or a review bypass.
 
-An updated commit invalidates earlier consent. Dismissed, stale and bot reviews do not count. If owner consent arrives after the ownership check failed, rerun the source checks for that same head commit. Ownership is checked again against the current accepted registry immediately before catalog admission, so a revoked contributor cannot rely on an old green run.
+An updated commit invalidates earlier consent. Dismissed, stale and bot reviews do not count. If owner consent arrives after the ownership check failed, rerun the source checks for that same head commit. Ownership is checked again against the current accepted registry immediately before admission, so a revoked contributor cannot rely on an old green run.
 
 ## Build your plugin
 
@@ -60,7 +54,7 @@ Start with the behavior and trust boundary, not with an archive:
 
 1. Choose one stable ID and the operating systems you actually implement. Keep all platform implementations under the same source directory. A source directory can be named `fly-me` or `peersus-fly-me`; both map to installation ID `fly-me`, which must also be the recipe ID and archive root.
 2. Implement the required ABI-1 WASM guest first. If you also choose a native library or standalone executable, use the pinned SDK header and examples for the wire contract; renaming an ordinary executable does not implement the broker protocol.
-3. Define your services, methods and events in `plugin.json`. Declare imports and capabilities truthfully. UI actions must target a service and method your implementation actually handles. Start from the first-party manifests, but remove services, permissions, companions and UI contributions your plugin does not implement.
+3. Define your services, methods and events in `plugin.json`. Declare imports and capabilities truthfully. UI actions must target a service and method your implementation actually handles. Declare no service, permission, companion or UI contribution your plugin does not implement.
 4. Implement startup, request handling, bounded data transfer, cancellation and shutdown. Separate normal cancellation, denied permission and a real failure; do not return success merely because a dialog closed.
 5. Test the real behavior without personal files or production credentials. Document required external programs, platform limitations and any third-party destination in your own README.
 6. Write your build/test/package recipe below. Package the actual compiled program, matching embedded metadata, declared support files and licenses. Do not ship caches, a full application checkout, build credentials or dependency source trees instead of the required runtime files.
@@ -100,7 +94,7 @@ package = [["python3", "{source}/package.py", "--out", "{out}"]]
 artifacts = ["fly-me-linux.tar.gz", "fly-me-android.tar.gz", "fly-me-macos.tar.gz"]
 ```
 
-`package.py` is your real packaging implementation, not an installer. It must write the WASM archives listed in `artifacts`; the portable module can be reused for each platform. Add build, test and packaging commands and list the matching archives only for the optional variants you choose to submit. Declare all outputs in the same recipe. Existing bundled Rust plugins can use the explicitly declared `workspace_member` integration with the pinned SDK workspace; do not assume a workspace-inheriting Cargo manifest builds standalone.
+`package.py` is your real packaging implementation, not an installer. It must write the WASM archives listed in `artifacts`; the portable module can be reused for each platform. Add build, test and packaging commands and list the matching archives only for the optional variants you choose to submit. Declare all outputs in the same recipe.
 
 CI runs build, test and packaging in order. A failed command fails the submission. A **different fresh job** validates the resulting archives as data; it never loads a native library, executes a package or trusts a validation report written by the build job.
 
@@ -121,7 +115,7 @@ python3 scripts/validate-extension-build.py \
   --out /path/to/new-review
 ```
 
-The build helper exports the committed SDK into a disposable workspace; it does not build against uncommitted SDK changes or replace files in the application checkout. Independent submissions are staged under `plugin/<source-name>/` in that disposable SDK, so their own workspace can reference the pinned host SDK without becoming an application workspace member. Application `main` contains no extension source. The legacy `workspace_member` form is accepted only when that exact member exists in the pinned SDK; new independent submissions do not need it.
+The build helper exports the committed SDK into a disposable workspace; it does not build against uncommitted SDK changes or replace files in the application checkout. Independent submissions are staged under `plugin/<source-name>/` in that disposable SDK, so their own workspace can reference the pinned host SDK without becoming an application workspace member. Application `main` contains no extension source.
 
 These commands execute your plugin's build recipe as your local account. Only run them for source you trust. CI uses an expendable build runner and then a separate validation runner; a local shell is not a security sandbox.
 
@@ -140,7 +134,7 @@ fly-me/
 
 The manifest describes exported/imported services, execution ABI, supported platforms, contributions and package metadata. `package.name` is a display name, **not another installation ID**. Metadata embedded in the actual program must agree with the manifest. Include upstream license notices and respect all declared bounds.
 
-Each archive explicitly declares its execution kind: `{"kind":"wasm","abi":1}` for the required WASM, `{"kind":"native_library","abi":1}` for an optional library, or `{"kind":"process"}` for an optional standalone executable. Native code runs with the application's operating-system user privileges; a separate process provides crash isolation, **not a security sandbox**. A catalog signature authenticates reviewed package bytes, not confinement.
+Each archive explicitly declares its execution kind: `{"kind":"wasm","abi":1}` for the required WASM, `{"kind":"native_library","abi":1}` for an optional library, or `{"kind":"process"}` for an optional standalone executable. Native code runs with the application's operating-system user privileges; a separate process provides crash isolation, **not a security sandbox**. A signed approval authenticates reviewed package bytes, not confinement.
 
 The source-platform table above does not promise that every platform build is already admitted. The current independent native-package validator handles ELF builds for Linux and Android; WASM modules are architecture-independent and explicitly declare their supported operating systems. Native macOS/Windows packages require their corresponding binary-format validation before admission. Do not label a Linux shared library as a macOS artifact, or use `architecture = "any"` for a native binary.
 
@@ -176,17 +170,17 @@ PR labels make review queues searchable:
 | `artifact:binary`, `artifact:shared-library`, `artifact:wasm`, `artifact:apk` | Implementation or package category |
 | `format:elf`, `format:exe`, `format:so`, `format:dll`, `format:dylib` | Native formats implied by the declared execution form and platforms |
 | `ci:pending`, `ci:failed`, `ci:passed` | Checks and commit statuses for the **current PR head**, refreshed on source changes and CI completion |
-| `scope:extension`, `scope:application`, `kind:dependency`, `review:maintainer` | Review queue and required human gate |
+| `scope:extension`, `scope:application`, `kind:dependency`, `review:maintainer` | Review queue and required human gate; with `review:maintainer` the people with maintain or admin access are assigned and, except the PR's author, asked for a review |
 | `priority:critical`, `priority:high`, `priority:normal`, `priority:low` | Maintainer-assigned urgency; automation creates the available labels but does not invent priority from a title or description |
 
 For example, search `is:pr is:open label:platform:android label:artifact:wasm label:ci:passed`. A new revision removes stale CI-success labels; an absent check or all-skipped checks do not mean a passed build. Priority and other human labels are preserved. No label grants admission or replaces maintainer review.
 
 The same separation applies to PRs targeting `main`: automated checks and triage support human review, but application changes are not plugin submissions.
 
-The maintainer reviews the **exact source revision and exact validated build artifacts**, not a later rebuild. Signing and publication are separate privileged jobs. They must not check out or execute contributor code with signing or publication credentials. The official catalog must preserve one entry per stable plugin ID and select the appropriate platform artifact within that entry.
+The maintainer reviews the **exact source revision and exact validated build artifacts**, not a later rebuild. Signing and publication are separate privileged jobs. They must not check out or execute contributor code with signing or publication credentials. One signed approval covers one version of one stable extension ID and all its platform builds.
 
-The admission workflow takes four explicit values: the submission PR number, successful source-check run ID, exact source head commit, and the SHA-256 of `review.json`. It downloads `extension-reviewed-<PR>-<commit>`, never a contributor-provided release or a fresh privileged rebuild. The trusted gate checks that the PR changes only its own plugin directory, still has that head commit, and has an independent human maintainer approval for it (a repository admin's own submission: an admin's approval of the admission run's protected environment instead, since GitHub lets no author approve their own PR). A bot approval, author self-approval, dismissed review, stale approval or green run from a PR that modified workflow files is insufficient.
+The admission workflow takes five explicit values: the candidate `id@version`, the submission PR number, successful source-check run ID, exact source head commit, and the SHA-256 of `review.json`. It downloads `extension-reviewed-<PR>-<commit>`, never a contributor-provided release or a fresh privileged rebuild. The trusted gate checks that the PR changes only its own plugin directory, still has that head commit, and has an independent human maintainer approval for it (a repository admin's own submission: an admin's approval of the admission run's protected environment instead, since GitHub lets no author approve their own PR). A bot approval, author self-approval, dismissed review, stale approval or green run from a PR that modified workflow files is insufficient.
 
-Every archive is independently revalidated before signing. `catalog-sign --review ...` then emits a schema-2 catalog with **one entry per plugin** and platform/architecture variants inside that entry. Clients still read legacy schema-1 catalogs; unsupported variants do not become duplicate listings. Signing a catalog and staging a website are not the same as deploying that website or configuring production trust.
+Every archive is independently revalidated before signing. The workflow then signs one approval record (`approval.json`, `approval.sig`) listing the version's WebAssembly builds and stages it with the archives and `review.json` as `approved-release-<PR>-<commit>`. Publishing that release under `extension/<id>/v<version>`, merging the PR into this branch and refreshing the website are separate maintainer actions.
 
 If required CI, reviewer protection, signing or publication is unavailable, the submission remains unadmitted. Documentation and workflow definitions alone are not evidence that the live store is configured or that a plugin has been published.
