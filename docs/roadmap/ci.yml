@@ -1,0 +1,40 @@
+# ADAPT BEFORE MERGING. Missing scripts/ci/verify.sh fails deliberately.
+# Verify actual default branch, required checks and private billing first.
+name: CI portable starter
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 'Use Avrea only after verifying free eligibility'
+        type: choice
+        options: [github, avrea]
+        default: github
+permissions:
+  contents: read
+concurrency:
+  group: ci-portable-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    name: CI / verify
+    # GitHub is the default. Only trusted same-repository events may select Avrea.
+    # Private repos: review allowance before enabling any workflow.
+    runs-on: ${{ github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && ((github.event_name == 'workflow_dispatch' && inputs.provider == 'avrea') || (github.event_name != 'workflow_dispatch' && vars.CI_PROVIDER == 'avrea')) && vars.CI_AVREA_ENABLED == 'true' && 'avrea-ubuntu-24.04-2-vcpu' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Agent: insert verified runtime setup and dependency caching here.
+      - name: Execute actual project verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f scripts/ci/verify.sh ]]; then
+            echo '::error::Agent must implement scripts/ci/verify.sh using actual project build/test commands.'
+            exit 1
+          fi
+          bash scripts/ci/verify.sh

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Drawn for Peersus. -->
+  <path d="M16 6H32" stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none" />
+  <path d="M19 6V19L12 28H36L29 19V6" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <path d="M24 28V43" stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none" />
+</svg>
