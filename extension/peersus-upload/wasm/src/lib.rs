@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 const PART: u64 = 3 * 1024 * 1024;
 const MAX_FILE: u64 = 250 * 1024 * 1024;
 const KEYLESS_MAX_FILE: u64 = 25 * 1024 * 1024;
-/// The destination that uses an API key when saved, otherwise its native anonymous upload.
+/// The destination that takes an API key when one is saved and, with or without one, its native anonymous upload.
 const ORIGIN: &str = "https://poo.wang";
 /// The request header the provider's upload sessions are told by. Named to the application when asking to send.
 const SESSION_HEADER: &str = "x-upload-session";
@@ -36,7 +36,8 @@ const CATBOX_FILE_LIMIT: &str = "Choose a nonempty regular file of up to 6 MiB f
 const CATBOX_WORDS: &str = "Catbox needs no key and no account: 'Upload selected file (Catbox, anonymous)' sends one file of up to 6 MiB to catbox.moe and shows the public link it returns on files.catbox.moe.";
 /// How many calls are kept while the extension asks its first question; any past these are refused as busy.
 const EARLY: usize = 4;
-const POO_ACTIONS: &[&str] = &["upload", "upload_keyless"];
+/// What the manifest withholds until the key is known to be saved: the upload that uses it.
+const INITIALLY_WITHHELD: &[&str] = &["upload"];
 const FILES: &str = "peersus.files";
 const HTTP: &str = "peersus.http";
 const SELECT: &str = "files.select";
@@ -147,7 +148,7 @@ impl<'a, W: Wire> Job<'a, W> {
             early: VecDeque::new(),
             shown: Value::Null,
             refused: None,
-            withheld: POO_ACTIONS,
+            withheld: INITIALLY_WITHHELD,
         }
     }
     /// The questions asked before any call is served. A press made in that moment is not lost and not called busy.
@@ -326,14 +327,14 @@ impl<W: Wire> Job<'_, W> {
     }
 
     fn sync_offers(&mut self, key: &Key) -> Result<(), ActionError> {
+        // The upload without a key loads none, so it is offered whatever is known of the key: saved, absent, not accepted by
+        // the provider, or unreadable. The one with the key is offered only when a key is known to be saved.
         let withheld: &[&str] = match (self.destination, key.saved) {
             (Destination::Catbox, _) => &["upload", "upload_keyless", "configure"],
-            (Destination::Both, Some(true)) => &["upload_keyless"],
-            (Destination::Both, Some(false)) => &["upload"],
-            (Destination::Both, None) => POO_ACTIONS,
-            (Destination::PooWang, Some(true)) => &["upload_keyless", "upload_anonymous"],
-            (Destination::PooWang, Some(false)) => &["upload", "upload_anonymous"],
-            (Destination::PooWang, None) => &["upload", "upload_keyless", "upload_anonymous"],
+            (Destination::Both, Some(true)) => &[],
+            (Destination::Both, _) => &["upload"],
+            (Destination::PooWang, Some(true)) => &["upload_anonymous"],
+            (Destination::PooWang, _) => &["upload", "upload_anonymous"],
         };
         if self.withheld != withheld {
             self.ask(
@@ -475,8 +476,13 @@ impl<W: Wire> Job<'_, W> {
             }
             refreshed => refreshed?,
         }
-        let expected = mode == PooAuth::Keyed;
-        if key.saved != Some(expected) {
+        // Only the upload with the key depends on the key: the one without it loads none and goes ahead whatever is saved.
+        if mode == PooAuth::Keyless {
+            // The keyed row still follows what was just learned about the key. A row that could not be updated does
+            // not stop this upload: pressing the keyed one is refused without its key whatever is on show.
+            let _ = self.sync_offers(key);
+        }
+        if mode == PooAuth::Keyed && key.saved != Some(true) {
             // Refresh a stale row if we can, but the action still did not establish its
             // requested mode. A failed offer update must never allow the upload to proceed.
             let _ = self.sync_offers(key);
@@ -887,10 +893,10 @@ impl Key {
             (Some(false), _) => {
                 "No usable API key is saved. poo.wang uploads use its anonymous limits."
             }
-            (None, _) => "The application could not check whether a poo.wang API key is saved.",
+            (None, _) => "The application could not check whether a poo.wang API key is saved. The anonymous poo.wang upload does not need it.",
             (Some(true), Some("valid")) => "An API key is saved and the provider accepts it.",
             (Some(true), Some("rejected")) => {
-                "An API key is saved, but the provider does not accept it."
+                "An API key is saved, but the provider does not accept it. The anonymous poo.wang upload does not use it."
             }
             (Some(true), Some(_)) => {
                 return match &self.why {
@@ -1438,7 +1444,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_saved_key_state_is_not_permission_to_upload_anonymously() {
+    fn an_unknown_saved_key_state_never_starts_the_upload_with_the_key() {
         for answer in [
             Err("denied"),
             Err("cancelled"),
@@ -1787,20 +1793,12 @@ mod tests {
     #[test]
     fn startup_offers_only_the_selected_destination_and_confirmed_mode() {
         for (setting, saved, hidden) in [
-            ("Choose on Send", Some(true), &["upload_keyless"][..]),
+            ("Choose on Send", Some(true), &[][..]),
             ("Choose on Send", Some(false), &["upload"][..]),
-            ("Choose on Send", None, POO_ACTIONS),
-            (
-                "poo.wang",
-                Some(true),
-                &["upload_keyless", "upload_anonymous"][..],
-            ),
+            ("Choose on Send", None, &["upload"][..]),
+            ("poo.wang", Some(true), &["upload_anonymous"][..]),
             ("poo.wang", Some(false), &["upload", "upload_anonymous"][..]),
-            (
-                "poo.wang",
-                None,
-                &["upload", "upload_keyless", "upload_anonymous"][..],
-            ),
+            ("poo.wang", None, &["upload", "upload_anonymous"][..]),
             (
                 "Catbox",
                 None,
@@ -1813,7 +1811,7 @@ mod tests {
                 answers.push(saved.map_or(Err("unavailable"), |saved| Ok(json!({"saved":saved}))));
                 expected.push("peersus.http/saved");
             }
-            if hidden != POO_ACTIONS {
+            if hidden != INITIALLY_WITHHELD {
                 answers.push(Ok(json!({})));
                 expected.push("peersus.actions/withhold");
             }
@@ -1829,44 +1827,85 @@ mod tests {
                 );
             }
             assert_eq!(asked(&wire), expected);
-            if hidden != POO_ACTIONS {
+            if hidden != INITIALLY_WITHHELD {
                 assert_eq!(wire.sent.last().unwrap()["args"]["actions"], json!(hidden));
             }
         }
     }
 
     #[test]
-    fn a_stale_poo_offer_updates_the_rows_but_never_substitutes_the_mode() {
-        for (method, old, actual, hidden) in [
-            (
-                "choose",
-                &["upload_keyless"][..],
-                Ok(json!({"saved":false})),
-                &["upload"][..],
-            ),
-            (
-                "choose_keyless",
-                &["upload"][..],
-                Ok(json!({"saved":true})),
-                &["upload_keyless"][..],
-            ),
-            (
-                "choose_keyless",
-                &["upload"][..],
-                Err("denied"),
-                POO_ACTIONS,
-            ),
-        ] {
+    fn a_stale_keyed_offer_updates_the_rows_but_never_substitutes_the_mode() {
+        for actual in [Ok(json!({"saved":false})), Err("denied")] {
             let mut wire = told(vec![actual, Ok(json!({}))]);
             let mut job = Job::new(&mut wire, 1, 0);
-            job.withheld = old;
-            let reply = job.action(&mut Key::default(), Some(method), &json!({"context":42}));
+            job.withheld = &[];
+            let reply = job.action(&mut Key::default(), Some("choose"), &json!({"context":42}));
             assert_eq!(reply["code"], "unavailable");
             assert_eq!(
                 asked(&wire),
                 ["peersus.http/saved", "peersus.actions/withhold"]
             );
-            assert_eq!(wire.sent[1]["args"]["actions"], json!(hidden));
+            assert_eq!(wire.sent[1]["args"]["actions"], json!(["upload"]));
+        }
+    }
+
+    #[test]
+    fn the_anonymous_upload_goes_ahead_whatever_is_known_about_the_key_and_never_sends_it() {
+        for (state, keyed_stays) in [
+            (Ok(json!({"saved":true})), true),
+            (Ok(json!({"saved":false})), false),
+            (Err("denied"), false),
+            (Err("unavailable"), false),
+            (Ok(json!({"saved":"false"})), false),
+        ] {
+            let mut result = uploaded();
+            result["anonymous"] = json!(true);
+            let mut answers = vec![state];
+            let mut expected = vec!["peersus.http/saved"];
+            if !keyed_stays {
+                // The keyed row is taken away as soon as its key is not known to be there; the upload goes on.
+                answers.push(Ok(json!({})));
+                expected.push("peersus.actions/withhold");
+            }
+            answers.extend([
+                Ok(json!({"file":"chosen","name":"small.txt","bytes":7})),
+                Ok(json!({"authorization":"approved"})),
+                Ok(json!({"status":200,"json":result})),
+                Ok(json!({"presented":true})),
+                Ok(json!({"released":true})),
+                Ok(json!({"released":true})),
+            ]);
+            expected.extend([
+                "peersus.files/selected",
+                "peersus.http/authorize",
+                "peersus.http/request",
+                "peersus.http/present",
+                "peersus.http/release",
+                "peersus.files/release",
+            ]);
+            let mut wire = told(answers);
+            let mut job = Job::new(&mut wire, 1, 0);
+            // As after a start that found a key: both poo.wang rows are on show.
+            job.withheld = &[];
+            let reply = job.action(
+                &mut Key::default(),
+                Some("choose_keyless"),
+                &json!({"context":42}),
+            );
+            assert_eq!(reply["value"]["url"], format!("{ORIGIN}/f/example"));
+            assert_eq!(job.withheld, if keyed_stays { &[][..] } else { &["upload"][..] });
+            assert_eq!(asked(&wire), expected);
+            if !keyed_stays {
+                assert_eq!(wire.sent[1]["args"]["actions"], json!(["upload"]));
+            }
+            // No key is asked for the grant or put on the request, also when one is saved.
+            let grant = wire.sent.len() - 5;
+            assert_eq!(wire.sent[grant]["args"]["anonymous"], true);
+            assert_eq!(wire.sent[grant + 1]["args"].get("bearer"), None);
+            assert_eq!(
+                wire.sent[grant + 1]["args"]["headers"],
+                json!({"x-poo-upload-client":"native"})
+            );
         }
     }
 
@@ -1875,7 +1914,7 @@ mod tests {
         let mut wire = told(vec![
             Err("denied"),
             Ok(json!({})),
-            Ok(json!({"saved":false})),
+            Ok(json!({"saved":true})),
             Ok(json!({})),
         ]);
         let mut job = Job::new(&mut wire, 1, 0);
@@ -1883,17 +1922,17 @@ mod tests {
             saved: Some(true),
             ..Key::default()
         };
-        job.withheld = &["upload_keyless"];
+        job.withheld = &[];
         let unknown = job.status(&mut key, &json!({"t":"open"}));
         assert_eq!(
             unknown["value"]["child"]["children"][0]["text"],
-            "The application could not check whether a poo.wang API key is saved."
+            "The application could not check whether a poo.wang API key is saved. The anonymous poo.wang upload does not need it."
         );
         assert_eq!(unknown["value"]["child"]["children"][1]["id"], "refresh");
-        assert_eq!(job.withheld, POO_ACTIONS);
+        assert_eq!(job.withheld, ["upload"]);
         let refreshed = job.status(&mut key, &json!({"t":"press","id":"refresh"}));
         assert_eq!(refreshed["status"], "ok");
-        assert_eq!(job.withheld, ["upload"]);
+        assert!(job.withheld.is_empty());
         assert_eq!(
             asked(&wire),
             [
@@ -2271,7 +2310,7 @@ mod tests {
         );
         assert_eq!(
             wire.sent.last().unwrap()["args"],
-            json!({"actions":POO_ACTIONS})
+            json!({"actions":["upload"]})
         );
     }
     #[test]
@@ -2319,11 +2358,11 @@ mod tests {
             Ok(json!({"configured":true})),
             Ok(json!({})),
             Ok(json!({"saved":false})),
-            Ok(json!({})),
         ]);
         let mut job = Job::new(&mut wire, 1, 0);
-        job.withheld = &["upload_keyless"];
+        job.withheld = &[];
         let removed = job.configure(&mut key);
+        assert_eq!(job.withheld, ["upload"]);
         assert_eq!(removed["value"], json!({"configured":true,"key":"none"}));
         assert_eq!(
             key,
@@ -2338,12 +2377,11 @@ mod tests {
             [
                 "peersus.http/configure",
                 "peersus.actions/withhold",
-                "peersus.http/saved",
-                "peersus.actions/withhold"
+                "peersus.http/saved"
             ]
         );
-        assert_eq!(wire.sent[1]["args"]["actions"], json!(POO_ACTIONS));
-        assert_eq!(wire.sent[3]["args"]["actions"], json!(["upload"]));
+        // The keyed row goes while the state is unknown and stays gone once no key is there; the anonymous one is never taken away.
+        assert_eq!(wire.sent[1]["args"]["actions"], json!(["upload"]));
     }
     #[test]
     fn an_upload_asks_about_the_key_before_it_touches_the_file() {
@@ -2429,7 +2467,7 @@ mod tests {
             ),
             (
                 Ok(json!({"status":401})),
-                "An API key is saved, but the provider does not accept it.",
+                "An API key is saved, but the provider does not accept it. The anonymous poo.wang upload does not use it.",
             ),
         ] {
             let mut wire = told(vec![Ok(json!({"saved":true})), Ok(json!({})), answer]);

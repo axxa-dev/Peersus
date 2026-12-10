@@ -75,7 +75,7 @@
           "description": "Upload the selected file to poo.wang with the saved API key after destination approval."
         },
         "choose_keyless": {
-          "description": "Upload the selected file to poo.wang anonymously after destination approval and confirmation that no API key is saved."
+          "description": "Upload the selected file to poo.wang anonymously after destination approval. A saved API key is not used."
         },
         "choose_anonymous": {
           "description": "Upload the file already selected on Send to Catbox, which needs no account and no key, after approval of that address and of the address its public link lives on."
@@ -91,7 +91,7 @@
     }
   ],
   "contributions": {
-    "initially_withheld_actions": ["upload", "upload_keyless"],
+    "initially_withheld_actions": ["upload"],
     "actions": [
       {
         "id": "upload",
@@ -190,8 +190,8 @@
       {
         "kind": "notice",
         "title": "What this extension does",
-        "explains": "Upload sends the name and contents of one selected file only after you approve the destination. Starting a multipart session sends the file name and size before any file bytes. poo.wang receives a saved key only for its API key check and upload or session start. If no key is saved, it uses the service's native anonymous support without a browser cookie or key. Catbox always uploads without an account or key. The extension never receives the file contents or saved key.",
-        "changes": "Keyless poo.wang allows up to 25 MiB per file and 10 file admissions per UTC day per connecting network address. Links expire after 24 hours. A rejected saved key does not switch to anonymous. If the application cannot determine whether a key is saved, neither poo.wang upload is offered. Catbox allows up to 6 MiB here and returns a public link on https://files.catbox.moe. Cancelling does not undo a completed save or upload."
+        "explains": "Upload sends the name and contents of one selected file only after you approve the destination. Starting a multipart session sends the file name and size before any file bytes. poo.wang receives a saved key only for its API key check and upload or session start. The anonymous poo.wang upload uses the service's native anonymous support without a browser cookie or key, also when a key is saved. Catbox always uploads without an account or key. The extension never receives the file contents or saved key.",
+        "changes": "Keyless poo.wang allows up to 25 MiB per file and 10 file admissions per UTC day per connecting network address. Links expire after 24 hours. While poo.wang is a chosen destination, its anonymous upload is offered whatever is known about a saved key. The upload with the API key is offered only when a key is known to be saved; a rejected key stops that upload and never switches it to anonymous. Catbox allows up to 6 MiB here and returns a public link on https://files.catbox.moe. Cancelling does not undo a completed save or upload."
       }
     ]
   }
