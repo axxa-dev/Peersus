@@ -3201,6 +3201,131 @@ fn a_member_gives_what_it_holds_to_one_that_was_away_once_the_writer_has_gone() 
 }
 
 #[test]
+fn a_group_mapping_found_again_tells_the_members_reached_again_what_this_device_holds() {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, sb, sc] = g.members.clone();
+    turn(&mut g.first, &c, false);
+    g.first
+        .queue(g.room.clone(), token(101), body("held"), None)
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    assert!(reserve(&mut g.creator, &c, 11).is_none());
+    let map: std::collections::BTreeMap<ScopeId, ScopeId> = [(a, sa), (c.clone(), sc)].into();
+    // Mapped again as it was: nobody came.
+    g.creator
+        .set_group_routes(g.scope.clone(), sb.clone(), map.clone());
+    assert!(!g.creator.turned());
+    // The mapping failed once and was let go while the third device stayed ready: found again, the third device is told
+    // what the creator holds, as when it came.
+    g.creator.clear_group_routes(&g.scope);
+    g.creator.offer_turns();
+    g.creator.set_group_routes(g.scope.clone(), sb, map);
+    assert!(g.creator.turned());
+    g.creator.offer_turns();
+    assert!(matches!(
+        reserve(&mut g.creator, &c, 12).unwrap().packet,
+        Packet::Mutation {
+            change: Op::Have { count: 1, gone: 0 },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_message_taken_back_while_it_was_being_given_is_told_under_a_key_of_its_own() {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    turn(&mut g.first, &c, false);
+    turn(&mut g.creator, &c, false);
+    turn(&mut g.third, &a, false);
+    let id = g
+        .first
+        .queue(g.room.clone(), token(101), body("soon taken back"), None)
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    turn(&mut g.creator, &c, true);
+    send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
+    send_wired(&mut g.third, &mut g.creator, &b, &c, 21, Policy::default());
+    // The message is sent and its answer is lost.
+    let hand = reserve(&mut g.creator, &c, 22).unwrap();
+    assert!(matches!(
+        hand.packet,
+        Packet::Mutation {
+            change: Op::Message { .. },
+            ..
+        }
+    ));
+    // Its writer takes it back and the creator hears it: what it then gives the third device is the withdrawal, under a
+    // key the third device has not answered for the message.
+    g.first.delete(&g.room, &id, Delete::Everyone).unwrap();
+    let allowed = Policy {
+        delete: true,
+        clear: false,
+    };
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 30, allowed);
+    let word = reserve(&mut g.creator, &c, 31).unwrap();
+    assert!(matches!(
+        word.packet,
+        Packet::Mutation {
+            change: Op::Delete { sig: Some(_), .. },
+            ..
+        }
+    ));
+    assert_ne!(word.key, hand.key);
+}
+
+#[test]
+fn what_a_member_holds_of_a_writer_whose_key_has_not_come_is_asked_for_when_it_comes() {
+    let mut g = meshed();
+    let [a, b, c] = g.devices.clone();
+    let [sa, ..] = g.members.clone();
+    turn(&mut g.first, &c, false);
+    turn(&mut g.creator, &c, false);
+    turn(&mut g.third, &a, false);
+    g.first
+        .queue(g.room.clone(), token(101), body("before the key"), None)
+        .unwrap();
+    send_wired(&mut g.first, &mut g.creator, &b, &a, 10, Policy::default());
+    // The third device does not know the first member's key yet when the creator says what it holds: nothing is asked.
+    let key = g
+        .third
+        .data
+        .rooms
+        .get_mut(&g.room)
+        .unwrap()
+        .keys
+        .remove(&sa)
+        .unwrap();
+    turn(&mut g.creator, &c, true);
+    let have = send_wired(&mut g.creator, &mut g.third, &c, &b, 20, Policy::default());
+    assert!(reserve(&mut g.third, &b, 21).is_none());
+    // The key comes from the creator: the message is asked for then, from the member that said it holds it.
+    let keys = Op::Keys {
+        keys: vec![crate::wire::MemberKey { id: sa, key }],
+    };
+    let verdict = g
+        .third
+        .receive(
+            &b,
+            following(&have.key, 1, &g.scope, keys),
+            &[],
+            22,
+            Policy::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(verdict, Verdict::Applied);
+    assert!(matches!(
+        reserve(&mut g.third, &b, 23).unwrap().packet,
+        Packet::Mutation {
+            change: Op::Want { count: 1 },
+            ..
+        }
+    ));
+}
+
+#[test]
 fn what_a_member_gives_on_is_taken_only_as_its_writer_signed_it() {
     let mut g = meshed();
     let [a, b, c] = g.devices.clone();
@@ -3602,31 +3727,32 @@ fn a_file_is_given_on_from_where_it_is_kept_and_one_its_writer_did_not_sign_is_r
         (Some(&sa), Some("assets/given"))
     );
     assert!(row.body.as_ref() == Some(&photo));
-    // Another file under the writer's name and signature is refused before any of it is taken.
+    // The same message carrying another file under the writer's signature is refused before any of it is taken, by a
+    // device that does not hold it yet; the file the writer signed is taken.
+    g.third.data.rows.clear();
     let mut other = photo.clone();
     other.attachments[0].sha256 = token(15);
-    let begin = Op::Begin {
-        id: Id {
-            no: id.no + 1,
-            ..id
-        },
-        order,
-        body: other,
-        seal: carried,
-        writer,
-    };
-    let refused = g
-        .third
-        .receive(
-            &b,
-            following(&given.key, 1, &g.scope, begin),
-            &[],
-            25,
-            Policy::default(),
-            None,
-        )
-        .unwrap();
-    assert_eq!(refused, Verdict::Invalid);
+    for (by, body, expected) in [(1, other, Verdict::Invalid), (2, photo, Verdict::Offset(0))] {
+        let begin = Op::Begin {
+            id: id.clone(),
+            order,
+            body,
+            seal: carried.clone(),
+            writer: writer.clone(),
+        };
+        let answer = g
+            .third
+            .receive(
+                &b,
+                following(&given.key, by, &g.scope, begin),
+                &[],
+                25,
+                Policy::default(),
+                None,
+            )
+            .unwrap();
+        assert_eq!(answer, expected);
+    }
 }
 
 #[test]
@@ -4256,6 +4382,100 @@ fn the_message_pinned_last_is_shown_over_the_conversation_and_all_of_them_open_f
     engine.delete(&room, &first, choice).unwrap();
     let context = pressing(&engine, &directory, &thumbs, false);
     assert!(bar(&Drawn::of(&mut page, context)).is_empty());
+}
+
+#[test]
+fn a_pinned_reply_opens_among_a_few_of_its_thread_and_stays_shown_when_its_thread_moves() {
+    use crate::ui::Page;
+    use peersus_api::elements::Event;
+    let room = RoomKey::Direct(token(2));
+    let (directory, thumbs) = (Default::default(), crate::ui::Thumbs::default());
+    let mut engine = Engine::default();
+    let row = |engine: &Engine, start: &str| {
+        engine
+            .data
+            .rows
+            .values()
+            .find(|row| {
+                row.body
+                    .as_ref()
+                    .and_then(|b| b.text.as_deref())
+                    .is_some_and(|text| text.starts_with(start))
+            })
+            .unwrap()
+            .clone()
+    };
+    let reply = |engine: &mut Engine, n: usize| {
+        let to = row(engine, "A").target();
+        let text = format!("{n:03} {}", "x".repeat(900));
+        engine
+            .queue(
+                room.clone(),
+                token(9),
+                Body {
+                    reply: Some(to),
+                    ..body(&text)
+                },
+                None,
+            )
+            .unwrap();
+    };
+    engine
+        .queue(room.clone(), token(9), body("A"), None)
+        .unwrap();
+    // A thread far longer than a page holds, then a message after it.
+    for n in 0..60 {
+        reply(&mut engine, n);
+    }
+    engine
+        .queue(room.clone(), token(9), body("B"), None)
+        .unwrap();
+    let pinned = row(&engine, "010 ").storage_key();
+    engine.pin_row(&room, &pinned, true).unwrap();
+    let mut page = Page::default();
+    page.open(room.clone());
+    let shown = |page: &mut Page, engine: &Engine| {
+        let drawn = Drawn::of(page, pressing(engine, &directory, &thumbs, false));
+        let texts: Vec<String> = drawn.texts.iter().map(|(_, text)| text.clone()).collect();
+        assert!(
+            !texts.iter().any(|text| text.contains("too large")),
+            "{texts:?}"
+        );
+        drawn
+    };
+    let context = pressing(&engine, &directory, &thumbs, false);
+    Drawn::of(&mut page, context);
+    assert!(
+        page.event(context, Event::Press { id: "pins".into() })
+            .is_none()
+    );
+    let list = Drawn::of(&mut page, context);
+    let item = list
+        .texts
+        .iter()
+        .find(|(owner, text)| owner.starts_with("item-") && text.starts_with("010 "))
+        .unwrap()
+        .0
+        .clone();
+    assert!(page.event(context, Event::Press { id: item }).is_none());
+    // The page ends with the thread, the reply opened among a few of its replies, not all of them.
+    let replies = |drawn: &Drawn| -> Vec<String> {
+        drawn
+            .texts
+            .iter()
+            .filter(|(_, text)| text.len() > 800)
+            .map(|(_, text)| text[..3].to_owned())
+            .collect()
+    };
+    let found = shown(&mut page, &engine);
+    let opened = replies(&found);
+    assert!(opened.iter().any(|n| n == "010"), "{opened:?}");
+    assert!(opened.len() <= 6, "{opened:?}");
+    assert!(!found.texts.iter().any(|(_, text)| text == "B"));
+    // A new reply moves the thread after the message that followed it: the reply opened is still shown.
+    reply(&mut engine, 60);
+    let moved = replies(&shown(&mut page, &engine));
+    assert!(moved.iter().any(|n| n == "010"), "{moved:?}");
 }
 
 #[test]

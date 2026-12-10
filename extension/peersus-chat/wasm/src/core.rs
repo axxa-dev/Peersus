@@ -303,10 +303,27 @@ pub(crate) struct Engine {
     schedule: BTreeMap<u64, Retry>,
     /// Devices whose route came to ready (`true`) or left it since the members were last told what this device holds.
     turned: Vec<(ScopeId, bool)>,
-    /// Messages asked of a member that holds them, by row key: of which device, and until when no other is asked too.
-    asked: BTreeMap<String, (ScopeId, u64)>,
+    /// Messages asked of a member that holds them, by row key and whether it is the writer's word that it took it back
+    /// (`true`) or the message: of which device, and until when no other is asked too. The two are asked apart, so asking
+    /// one member for the message never holds back asking another for its withdrawal.
+    asked: BTreeMap<(String, bool), (ScopeId, u64)>,
     /// The members given some message since they were last told what this device holds.
     given: BTreeSet<(RoomKey, ScopeId)>,
+    /// What members said they hold of writers whose key this device does not have yet: asked for once the key comes.
+    /// Bounded by [`MAX_ASKED`].
+    unkeyed: Vec<Unkeyed>,
+    /// Members that asked for messages this device could not take on then, owing them too much already: told again
+    /// what it holds once it owes them less.
+    stalled: BTreeSet<(RoomKey, ScopeId)>,
+}
+/// One message a member holds whose writer's key this device lacks: of which room, which member holds it and through which
+/// device, and whether it is the writer's word that it took it back.
+struct Unkeyed {
+    room: RoomKey,
+    holder: ScopeId,
+    peer: ScopeId,
+    target: Target,
+    gone: bool,
 }
 /// The writer's signature over a message of its own in a group, when this device has its key there.
 fn sign_message(room: &RoomKey, info: &Room, id: &Id, order: u64, body: &Body) -> Option<Seal> {
@@ -493,6 +510,20 @@ impl Engine {
     /// has not heard. Only another member's, whose key this device knows, whose writer is not here to say it itself,
     /// and that it has not just asked another member for.
     fn lacks(&self, room: &RoomKey, target: &Target, gone: bool, now: u64) -> bool {
+        self.writer_keyed(room, target) && self.would_lack(room, target, gone, now)
+    }
+    /// Whether this device knows the key of the writer of the message `target` names.
+    fn writer_keyed(&self, room: &RoomKey, target: &Target) -> bool {
+        let Actor::Member(writer) = &target.actor else {
+            return false;
+        };
+        self.data
+            .rooms
+            .get(room)
+            .is_some_and(|info| info.keys.contains_key(writer))
+    }
+    /// [`Engine::lacks`], but for the writer's key.
+    fn would_lack(&self, room: &RoomKey, target: &Target, gone: bool, now: u64) -> bool {
         let (RoomKey::Group(group), Actor::Member(writer)) = (room, &target.actor) else {
             return false;
         };
@@ -502,7 +533,6 @@ impl Engine {
         let key = row_key(room, Some(writer), false, &target.id);
         info.member.as_ref() != Some(writer)
             && info.group.as_ref().is_some_and(|roster| roster.has(writer))
-            && info.keys.contains_key(writer)
             && match self.data.rows.get(&key) {
                 // Held and not yet known as taken back: only that word is asked for.
                 Some(row) => gone && row.body.is_some() && row.unsaid.is_none(),
@@ -511,9 +541,93 @@ impl Engine {
             && self
                 .group_peer(group, writer)
                 .is_none_or(|peer| self.routes.get(peer) != Some(&Route::Ready))
-            && self.asked.get(&key).is_none_or(|(holder, until)| {
+            && self.asked.get(&(key, gone)).is_none_or(|(holder, until)| {
                 *until <= now || self.routes.get(holder) != Some(&Route::Ready)
             })
+    }
+    /// Ask `holder`, a member reached through `peer`, for what this device lacks of what it said it holds: the targets with
+    /// whether each is the writer's word that it took the message back. Bounded, and one request to a member at a time.
+    /// Whether it was asked.
+    fn want(
+        &mut self,
+        room: &RoomKey,
+        holder: &ScopeId,
+        peer: &ScopeId,
+        mut wanted: Vec<(Target, bool)>,
+        now: u64,
+    ) -> bool {
+        wanted.truncate(MAX_WANT);
+        if wanted.is_empty()
+            || self.data.jobs.values().any(|job| {
+                &job.room == room && &job.to == holder && matches!(job.work, Work::Want(_))
+            })
+            || self
+                .add(
+                    room,
+                    vec![(
+                        holder.clone(),
+                        Work::Want(wanted.iter().map(|(target, _)| target.clone()).collect()),
+                    )],
+                    true,
+                )
+                .is_err()
+        {
+            return false;
+        }
+        self.asked.retain(|_, (_, until)| *until > now);
+        if self.asked.len() + wanted.len() <= MAX_ASKED {
+            for (target, gone) in &wanted {
+                if let Actor::Member(writer) = &target.actor {
+                    self.asked.insert(
+                        (row_key(room, Some(writer), false, &target.id), *gone),
+                        (peer.clone(), now.saturating_add(ASKED_MS)),
+                    );
+                }
+            }
+        }
+        true
+    }
+    /// The writers' keys of `room` came: ask the members for what they said they hold of those writers, as far as this
+    /// device still lacks it.
+    fn ask_unkeyed(&mut self, room: &RoomKey, now: u64) {
+        let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.unkeyed)
+            .into_iter()
+            .partition(|entry| &entry.room == room && self.writer_keyed(room, &entry.target));
+        self.unkeyed = waiting;
+        let mut by_holder: BTreeMap<(ScopeId, ScopeId), Vec<(Target, bool)>> = BTreeMap::new();
+        for entry in ready {
+            if self.lacks(room, &entry.target, entry.gone, now) {
+                by_holder
+                    .entry((entry.holder, entry.peer))
+                    .or_default()
+                    .push((entry.target, entry.gone));
+            }
+        }
+        for ((holder, peer), mut wanted) in by_holder {
+            // What was taken back first, then the newest messages, as a list a member sends is read.
+            wanted.sort_by_key(|(target, gone)| {
+                (std::cmp::Reverse(*gone), std::cmp::Reverse(target.id.no))
+            });
+            self.want(room, &holder, &peer, wanted, now);
+        }
+    }
+    /// A member that asked for more than this device could take on, owing it too much then, is told again what this device
+    /// holds once it owes it less.
+    fn resume_stalled(&mut self, to: &ScopeId) {
+        let owed = self.data.jobs.values().filter(|job| &job.to == to).count();
+        if owed >= MAX_PER_DEST + 4 {
+            return;
+        }
+        let rooms: Vec<RoomKey> = self
+            .stalled
+            .iter()
+            .filter(|(_, member)| member == to)
+            .map(|(room, _)| room.clone())
+            .collect();
+        for room in rooms {
+            self.stalled.remove(&(room.clone(), to.clone()));
+            self.owe_offer(&room, to);
+        }
     }
     /// Never be given `id`, a message of `writer` in a group, by a member that holds it. The runs kept for one writer
     /// are bounded: past the bound the two nearest are joined, which also names the few numbers between them.
@@ -554,6 +668,20 @@ impl Engine {
             && let Some(writer) = &row.member
         {
             self.remember(&row.room, writer, &row.key);
+        }
+    }
+    /// The writer of a message this device owes members took it back: what was begun under a key is told under a new one,
+    /// so that a member that already answered for the message does not answer the withdrawal with that answer.
+    fn rekey_hands(&mut self, room: &RoomKey, writer: &ScopeId, id: &Id) {
+        for (number, job) in self.data.jobs.iter_mut().filter(|(_, job)| {
+            &job.room == room
+                && job.key.is_some()
+                && matches!(&job.work, Work::Hand(target)
+                    if target.actor == Actor::Member(writer.clone()) && &target.id == id)
+        }) {
+            job.key = None;
+            job.offset = None;
+            self.schedule.remove(number);
         }
     }
     /// Let go of what this device owed a member of a message it can no longer give: removed here, deleted, or taken
@@ -652,6 +780,22 @@ impl Engine {
             return;
         }
         self.group_self.insert(group.clone(), own);
+        // A member newly reached in this group, its route ready, came for this group even when its route did not change:
+        // after a mapping that failed, say.
+        let before = self.group_routes.get(&group);
+        let came: Vec<ScopeId> = known
+            .keys()
+            .filter(|peer| {
+                before.is_none_or(|routes| !routes.contains_key(*peer))
+                    && self.routes.get(*peer) == Some(&Route::Ready)
+            })
+            .cloned()
+            .collect();
+        for peer in came {
+            if self.turned.len() < 2 * MAX_PEERS {
+                self.turned.push((peer, true));
+            }
+        }
         self.group_routes.insert(group, known);
     }
     pub fn clear_group_routes(&mut self, group: &ScopeId) {
@@ -752,8 +896,10 @@ impl Engine {
         pinned.sort();
         pinned.into_iter().map(|(_, key)| key).collect()
     }
-    /// Keep `room` first in this device's list, after those already kept there, or stop keeping it there.
+    /// Keep `room` first in this device's list, after those already kept there, or stop keeping it there. No more than
+    /// [`MAX_PINNED`] are kept first, so that the list always has room for the conversations written in last.
     pub fn pin_room(&mut self, room: &RoomKey, pin: bool) -> Result<(), Fault> {
+        let pinned = self.pinned_rooms().len();
         let last = self
             .data
             .rooms
@@ -763,6 +909,7 @@ impl Engine {
         let info = self.data.rooms.get_mut(room).ok_or(Fault::Missing)?;
         info.pinned = match (pin, info.pinned) {
             (false, _) => None,
+            (true, None) if pinned >= MAX_PINNED => return Err(Fault::Quota),
             (true, None) => Some(last.map_or(1, |place| place.saturating_add(1))),
             (true, kept) => kept,
         };
@@ -1821,6 +1968,7 @@ impl Engine {
         else {
             return Ok(());
         };
+        let to = job.to.clone();
         if let Verdict::Offset(offset) = answer {
             let row = match &job.work {
                 Work::Message(id) => self.local_row(&job.room, id),
@@ -1875,6 +2023,7 @@ impl Engine {
                     self.owe_offer(&pair.0, &pair.1);
                 }
             }
+            self.resume_stalled(&to);
             return Ok(());
         }
         if matches!(answer, Verdict::NeedGroup | Verdict::NeedTarget) {
@@ -1954,6 +2103,7 @@ impl Engine {
             _ => {}
         }
         self.settle_clears(&job.room);
+        self.resume_stalled(&to);
         let _ = now;
         Ok(())
     }
@@ -2263,6 +2413,7 @@ impl Engine {
                                 info.keys.insert(entry.id, entry.key);
                             }
                         }
+                        self.ask_unkeyed(&room, now);
                         Verdict::Applied
                     } else {
                         Verdict::Invalid
@@ -2357,10 +2508,12 @@ impl Engine {
                                 Some(row) => {
                                     row.seal = None;
                                     row.unsaid = sig;
+                                    self.rekey_hands(&room, &writer, &id);
                                 }
                                 None => self.remember(&room, &writer, &id),
                             }
-                            self.asked.remove(&key);
+                            self.asked.remove(&(key.clone(), false));
+                            self.asked.remove(&(key, true));
                             self.settle_hands();
                             Verdict::Applied
                         }
@@ -2375,6 +2528,7 @@ impl Engine {
                             Some(row) => {
                                 row.seal = None;
                                 row.unsaid = sig;
+                                self.rekey_hands(&room, writer, &id);
                             }
                             None => self.remember(&room, writer, &id),
                         }
@@ -2463,39 +2617,37 @@ impl Engine {
                     let (held, gone) = payload
                         .split_at_checked(usize::from(count) * 41)
                         .ok_or(Fault::Invalid)?;
-                    // What was taken back first, then the newest messages: what is asked for at once is bounded.
+                    // What was taken back first, then the newest messages: what is asked for at once is bounded. What
+                    // is of a writer whose key has not come yet is asked for when it comes.
                     let mut wanted = Vec::new();
                     for (ids, gone) in [(gone, true), (held, false)] {
-                        let mut lacking: Vec<_> = read_clear(ids, group)?
-                            .into_iter()
-                            .filter(|target| self.lacks(&room, target, gone, now))
-                            .collect();
-                        lacking.sort_by_key(|target| std::cmp::Reverse(target.id.no));
-                        wanted.extend(lacking);
-                    }
-                    wanted.truncate(MAX_WANT);
-                    if !wanted.is_empty()
-                        && !self.data.jobs.values().any(|job| {
-                            job.room == room
-                                && job.to == holder
-                                && matches!(job.work, Work::Want(_))
-                        })
-                        && self
-                            .add(&room, vec![(holder, Work::Want(wanted.clone()))], true)
-                            .is_ok()
-                    {
-                        self.asked.retain(|_, (_, until)| *until > now);
-                        if self.asked.len() + wanted.len() <= MAX_ASKED {
-                            for target in &wanted {
-                                if let Actor::Member(writer) = &target.actor {
-                                    self.asked.insert(
-                                        row_key(&room, Some(writer), false, &target.id),
-                                        (peer.clone(), now.saturating_add(ASKED_MS)),
-                                    );
-                                }
+                        let mut lacking = Vec::new();
+                        for target in read_clear(ids, group)? {
+                            if !self.would_lack(&room, &target, gone, now) {
+                                continue;
+                            }
+                            if self.writer_keyed(&room, &target) {
+                                lacking.push((target, gone));
+                            } else if self.unkeyed.len() < MAX_ASKED
+                                && !self.unkeyed.iter().any(|entry| {
+                                    entry.room == room
+                                        && entry.target == target
+                                        && entry.gone == gone
+                                })
+                            {
+                                self.unkeyed.push(Unkeyed {
+                                    room: room.clone(),
+                                    holder: holder.clone(),
+                                    peer: peer.clone(),
+                                    target,
+                                    gone,
+                                });
                             }
                         }
+                        lacking.sort_by_key(|(target, _)| std::cmp::Reverse(target.id.no));
+                        wanted.extend(lacking);
                     }
+                    self.want(&room, &holder, peer, wanted, now);
                     Verdict::Applied
                 }
                 Op::Want { .. } => {
@@ -2516,18 +2668,26 @@ impl Engine {
                         })
                         .map(|target| (asker.clone(), Work::Hand(target)))
                         .collect();
-                    // As many as this device may owe one member at once: the rest it asks for again.
+                    // As many as this device may owe one member at once: the rest it asks for again. When none could be
+                    // taken on, the member is told again what this device holds once it owes it less.
                     let owed = self
                         .data
                         .jobs
                         .values()
                         .filter(|job| job.to == asker)
                         .count();
+                    let eligible = batch.len();
                     batch.truncate(
                         (MAX_PER_DEST + 4)
                             .saturating_sub(owed)
                             .min((MAX_JOBS + CONTROL_RESERVE).saturating_sub(self.data.jobs.len())),
                     );
+                    if eligible > 0
+                        && batch.is_empty()
+                        && self.stalled.len() < MAX_PEERS * MAX_GROUPS
+                    {
+                        self.stalled.insert((room.clone(), asker.clone()));
+                    }
                     match self.add(&room, batch, true) {
                         Ok(()) => Verdict::Applied,
                         Err(_) => Verdict::Quota,
@@ -2698,7 +2858,7 @@ impl Engine {
         info.recent = recent;
         info.order = info.order.max(order);
         let sent = body.sent;
-        self.asked.remove(&key);
+        self.asked.remove(&(key.clone(), false));
         self.data.rows.insert(
             key,
             Row {

@@ -755,6 +755,9 @@ pub struct Page {
     /// The line is shown up to, not including, this message (by its key): set when older messages are asked for on a page
     /// that already showed all it could, so every message can be reached. `None` shows up to the newest.
     before: Option<String>,
+    /// The message a pin opened (by its key): the line is shown up to it, or to the message its thread hangs under, where
+    /// it stands now, and its thread shows the replies around it. Let go when the person moves on.
+    found: Option<String>,
     /// Older messages were asked for and the page grew to show them: the oldest message it showed before, so a page that
     /// could show none older (more did not fit) moves on instead.
     asked_older: Option<String>,
@@ -845,6 +848,7 @@ impl Page {
     fn newest(&mut self) {
         self.older = 0;
         self.before = None;
+        self.found = None;
         self.asked_older = None;
     }
     /// A group that could not be made: its form keeps the name it was given.
@@ -1010,6 +1014,15 @@ impl Page {
                         None
                     }
                     Action::Older => {
+                        // Older than what a pin opened: the line keeps ending where it ends now.
+                        if self.found.is_some()
+                            && let Some(room) = self.room().cloned()
+                        {
+                            let (line, threads) = threaded(context, &room);
+                            let end = self.end(&line, &threads);
+                            self.before = line.get(end).map(|(_, next, _)| next.clone());
+                            self.found = None;
+                        }
                         // A page that showed all it could moves on to the messages before its oldest, as many as it
                         // showed; else it shows more.
                         let oldest = self.oldest.get_mut().clone();
@@ -1128,13 +1141,12 @@ impl Page {
                             })
                             .map(|(root, _)| root.clone());
                         let start = root.as_ref().unwrap_or(&key);
-                        let at = line.iter().position(|(_, shown, _)| shown == start)?;
+                        line.iter().position(|(_, shown, _)| shown == start)?;
                         self.newest();
-                        self.before = line.get(at + 1).map(|(_, next, _)| next.clone());
                         if let Some(root) = root {
                             self.folded.remove(&root);
-                            self.threads.insert(root);
                         }
+                        self.found = Some(key);
                         None
                     }
                     _ => None,
@@ -1656,11 +1668,7 @@ impl Page {
         };
         // The newest messages, as many as fit the page, and older ones only when asked for: more of them while they fit,
         // then those before the oldest a full page showed.
-        let end = self
-            .before
-            .as_ref()
-            .and_then(|before| line.iter().position(|(_, key, _)| key == before))
-            .unwrap_or(line.len());
+        let end = self.end(&line, &threads);
         let mut start = end;
         let mut budget = ROW_TEXT.saturating_add(self.older.saturating_mul(ROW_TEXT / ROWS));
         let limit = ROWS
@@ -2270,13 +2278,44 @@ impl Page {
         )
     }
 
-    /// The replies of a thread this page shows: the newest few, or all of them when the person asked.
+    /// The replies of a thread this page shows: the newest few, all of them when the person asked, or the few around the
+    /// one a pin opened.
     fn newest_replies<'r>(&self, root: &str, replies: &'r [&'r Row]) -> &'r [&'r Row] {
         if self.threads.contains(root) {
-            replies
-        } else {
-            &replies[replies.len().saturating_sub(THREAD)..]
+            return replies;
         }
+        let Some(at) = self.found.as_ref().and_then(|found| {
+            replies
+                .iter()
+                .position(|reply| &reply.storage_key() == found)
+        }) else {
+            return &replies[replies.len().saturating_sub(THREAD)..];
+        };
+        // As many as a thread shows, the one opened among them, and half of the others after it while there are.
+        let first = (at + 1 + THREAD / 2)
+            .min(replies.len())
+            .saturating_sub(THREAD);
+        &replies[first..(first + THREAD).min(replies.len())]
+    }
+    /// Where the line the page shows ends, not included: after the message a pin opened, or the one its thread hangs under,
+    /// where it stands now; before the message older ones were asked up to; else after the newest.
+    fn end(&self, line: &Line<'_>, threads: &BTreeMap<String, Vec<&Row>>) -> usize {
+        let found = self.found.as_ref().and_then(|found| {
+            let start = threads
+                .iter()
+                .find(|(_, replies)| replies.iter().any(|reply| &reply.storage_key() == found))
+                .map_or(found, |(root, _)| root);
+            line.iter()
+                .position(|(_, key, _)| key == start)
+                .map(|at| at + 1)
+        });
+        found
+            .or_else(|| {
+                self.before
+                    .as_ref()
+                    .and_then(|before| line.iter().position(|(_, key, _)| key == before))
+            })
+            .unwrap_or(line.len())
     }
 
     /// The thread of `root`, hung under it as messengers show one: "N replies" that folds and opens it, then, set in behind a
@@ -2656,46 +2695,58 @@ impl Page {
             Overlay::Options => {
                 let room = room?;
                 items.push(text(c.room_name(room), Tone::Title));
-                items.push(column(vec![
-                    if c.engine
-                        .data
-                        .rooms
-                        .get(room)
-                        .is_some_and(|info| info.pinned.is_some())
-                    {
-                        b.button(
-                            Action::PinChat(room.clone(), false),
-                            l.t("Unpin conversation", "Anulează fixarea conversației"),
-                        )
-                    } else {
+                // As many conversations are pinned as may be: the others are not offered it.
+                let pin = if c
+                    .engine
+                    .data
+                    .rooms
+                    .get(room)
+                    .is_some_and(|info| info.pinned.is_some())
+                {
+                    Some(b.button(
+                        Action::PinChat(room.clone(), false),
+                        l.t("Unpin conversation", "Anulează fixarea conversației"),
+                    ))
+                } else {
+                    (c.engine.pinned_rooms().len() < crate::core::MAX_PINNED).then(|| {
                         b.button(
                             Action::PinChat(room.clone(), true),
                             l.t("Pin conversation", "Fixează conversația"),
                         )
-                    },
-                    b.button(
-                        Action::Show(Overlay::Members),
-                        l.t("Devices and delivery", "Dispozitive și livrare"),
-                    ),
-                    b.button(
-                        Action::Show(Overlay::Confirm(Confirmation::Clear { remote: false })),
-                        l.t(
-                            "Clear chat on this device…",
-                            "Golește conversația pe acest dispozitiv…",
-                        ),
-                    ),
-                    b.button(
-                        Action::Show(Overlay::Confirm(Confirmation::Clear { remote: true })),
-                        l.t(
-                            "Clear and ask the others…",
-                            "Golește și cere și celorlalți…",
-                        ),
-                    ),
-                    b.button(
-                        Action::Show(Overlay::Confirm(Confirmation::Purge)),
-                        l.t("Delete everything here…", "Șterge tot de aici…"),
-                    ),
-                ]));
+                    })
+                };
+                items.push(column(
+                    pin.into_iter()
+                        .chain([
+                            b.button(
+                                Action::Show(Overlay::Members),
+                                l.t("Devices and delivery", "Dispozitive și livrare"),
+                            ),
+                            b.button(
+                                Action::Show(Overlay::Confirm(Confirmation::Clear {
+                                    remote: false,
+                                })),
+                                l.t(
+                                    "Clear chat on this device…",
+                                    "Golește conversația pe acest dispozitiv…",
+                                ),
+                            ),
+                            b.button(
+                                Action::Show(Overlay::Confirm(Confirmation::Clear {
+                                    remote: true,
+                                })),
+                                l.t(
+                                    "Clear and ask the others…",
+                                    "Golește și cere și celorlalți…",
+                                ),
+                            ),
+                            b.button(
+                                Action::Show(Overlay::Confirm(Confirmation::Purge)),
+                                l.t("Delete everything here…", "Șterge tot de aici…"),
+                            ),
+                        ])
+                        .collect(),
+                ));
                 items.push(actions(vec![close(b, l.t("Close", "Închide"))]));
             }
             Overlay::Members => {
@@ -2967,7 +3018,7 @@ impl Page {
                         Action::PinChat(key.clone(), false),
                         l.t("Unpin conversation", "Anulează fixarea conversației"),
                     ));
-                } else {
+                } else if c.engine.pinned_rooms().len() < crate::core::MAX_PINNED {
                     menu.push(b.button(
                         Action::PinChat(key.clone(), true),
                         l.t("Pin conversation", "Fixează conversația"),
