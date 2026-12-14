@@ -9,9 +9,9 @@ publish.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Safe wrappers over ptrace(2) and waitpid(2); the version the workspace already locks.
-nix = { version = "0.29", default-features = false, features = ["ptrace", "signal", "process"] }
+nix = { version = "0.32", default-features = false, features = ["ptrace", "signal", "process"] }
 # Writes the minidump of a stopped process from outside it (the format Firefox and Chromium use).
-minidump-writer = "0.13"
+minidump-writer = "0.14"
 libc = "0.2"
 
 [dev-dependencies]
