@@ -1,0 +1,71 @@
+use freya_core::prelude::*;
+use torin::gaps::Gaps;
+
+use crate::{
+    get_theme,
+    icons::{
+        IconThemePartial,
+        IconThemePreference,
+    },
+    svg_viewer::SvgViewer,
+};
+
+#[derive(Clone, PartialEq)]
+pub struct ArrowIcon {
+    layout: LayoutData,
+    pub(crate) theme: Option<IconThemePartial>,
+    rotate: Option<f32>,
+}
+
+impl Default for ArrowIcon {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LayoutExt for ArrowIcon {
+    fn layout_mut(&mut self) -> &mut LayoutData {
+        &mut self.layout
+    }
+}
+
+impl ContainerSizeExt for ArrowIcon {}
+
+impl ArrowIcon {
+    pub fn new() -> Self {
+        Self {
+            layout: LayoutData::default(),
+            theme: None,
+            rotate: None,
+        }
+    }
+
+    pub fn margin(mut self, margin: impl Into<Gaps>) -> Self {
+        self.layout.margin = margin.into();
+        self
+    }
+
+    pub fn rotate(mut self, rotate: f32) -> Self {
+        self.rotate = Some(rotate);
+        self
+    }
+}
+
+impl Component for ArrowIcon {
+    fn render(&self) -> impl IntoElement {
+        let theme = get_theme!(&self.theme, IconThemePreference, "icon");
+        SvgViewer::new(
+            r#"
+            <svg viewBox="0 0 18 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M7.18177 9.58579L0 2.40401L1.81823 0.585785L9 7.76756L16.1818 0.585787L18 2.40402L10.8182 9.58579L10.8185 9.58601L9.00023 11.4042L9 11.404L8.99977 11.4042L7.18154 9.58602L7.18177 9.58579Z"/>
+            </svg>
+        "#
+            .as_bytes(),
+        )
+        .map(self.rotate, |el, rotation| el.rotation(rotation))
+        .width(theme.dimension(&self.layout.width))
+        .height(theme.dimension(&self.layout.height))
+        .margin(self.layout.margin)
+        .fill(theme.fill)
+    }
+}
