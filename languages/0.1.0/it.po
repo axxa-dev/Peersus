@@ -1194,12 +1194,6 @@ msgstr "Disattivo: viene chiesta la destinazione di ogni file. Attivo: i file va
 msgid "THEME"
 msgstr "TEMA"
 
-msgid "Window bar position"
-msgstr "Posizione della barra della finestra"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Scegli dove mostrare i controlli della finestra e la navigazione principale."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Mantieni le icone con la barra chiusa"
 
@@ -1271,9 +1265,6 @@ msgstr "Dà forma alle lettere del testo."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Una piccola libreria di disegno usata dove non si usa Skia."
-
-msgid "Encrypted connections between your devices."
-msgstr "Connessioni cifrate tra i tuoi dispositivi."
 
 msgid "The encryption of those connections."
 msgstr "La cifratura di queste connessioni."
@@ -3614,9 +3605,6 @@ msgstr "Quella notifica non apre nulla"
 msgid "That page is being used too fast"
 msgstr "Questa pagina viene usata troppo in fretta"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "L’approvazione dell’estensione è più vecchia di una già accettata"
-
 msgid "The extension source listing could not be checked"
 msgstr "Impossibile verificare l’elenco delle sorgenti delle estensioni"
 
@@ -3949,9 +3937,6 @@ msgstr "La modalità automatica prova questi renderer in ordine: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "Non inclusi in questa build: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "Il confronto dei renderer è disponibile solo su desktop."
 
 msgid "Renderer comparison"
 msgstr "Confronto dei renderer"
@@ -4355,12 +4340,6 @@ msgstr "Vedere quanto sono grandi i dischi di questo dispositivo, quanto spazio 
 
 msgid "Notifications: {count}"
 msgstr "Notifiche: {count}"
-
-msgid "Window buttons"
-msgstr "Pulsanti della finestra"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Impostazioni, riduci a icona, ingrandisci e chiudi: sempre nella barra, oppure fuori da essa finché il puntatore è vicino al pulsante dei controlli finestra alla sua estremità."
 
 msgid "Always shown"
 msgstr "Sempre visibili"

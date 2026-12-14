@@ -1194,12 +1194,6 @@ msgstr "Av: du får välja plats för varje fil. På: filer går direkt till map
 msgid "THEME"
 msgstr "TEMA"
 
-msgid "Window bar position"
-msgstr "Fönsterfältets placering"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Välj var fönsterknapparna och huvudnavigeringen ska visas."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Behåll ikoner när fältet är stängt"
 
@@ -1271,9 +1265,6 @@ msgstr "Formar bokstäverna i texten."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Ett litet ritbibliotek där Skia inte används."
-
-msgid "Encrypted connections between your devices."
-msgstr "Krypterade anslutningar mellan dina enheter."
 
 msgid "The encryption of those connections."
 msgstr "Krypteringen av dessa anslutningar."
@@ -3614,9 +3605,6 @@ msgstr "Den aviseringen öppnar inget"
 msgid "That page is being used too fast"
 msgstr "Den sidan används för snabbt"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "Tilläggets godkännande är äldre än ett som redan har godtagits"
-
 msgid "The extension source listing could not be checked"
 msgstr "Det gick inte att kontrollera tilläggens källista"
 
@@ -3949,9 +3937,6 @@ msgstr "Automatiskt provar de här renderarna i ordning: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "Ingår inte i den här versionen: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "Renderarjämförelse är bara tillgänglig på dator."
 
 msgid "Renderer comparison"
 msgstr "Renderarjämförelse"
@@ -4355,12 +4340,6 @@ msgstr "Se hur stora den här enhetens diskar är, hur mycket av varje som är l
 
 msgid "Notifications: {count}"
 msgstr "Aviseringar: {count}"
-
-msgid "Window buttons"
-msgstr "Fönsterknappar"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Inställningar, minimera, maximera och stäng: alltid i fältet, eller utanför det medan pekaren är nära knappen för fönsterkontroller i slutet av fältet."
 
 msgid "Always shown"
 msgstr "Visas alltid"

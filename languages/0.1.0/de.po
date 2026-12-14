@@ -1194,12 +1194,6 @@ msgstr "Aus: Du wählst das Ziel für jede Datei. Ein: Dateien gehen ohne Nachfr
 msgid "THEME"
 msgstr "DESIGN"
 
-msgid "Window bar position"
-msgstr "Position der Fensterleiste"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Wähle, wo die Fensterschaltflächen und die Hauptnavigation angezeigt werden."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Symbole bei geschlossener Leiste behalten"
 
@@ -1271,9 +1265,6 @@ msgstr "Formt die Buchstaben des Textes."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Eine kleine Zeichenbibliothek für Bereiche ohne Skia."
-
-msgid "Encrypted connections between your devices."
-msgstr "Verschlüsselte Verbindungen zwischen deinen Geräten."
 
 msgid "The encryption of those connections."
 msgstr "Die Verschlüsselung dieser Verbindungen."
@@ -3614,9 +3605,6 @@ msgstr "Diese Benachrichtigung öffnet nichts"
 msgid "That page is being used too fast"
 msgstr "Diese Seite wird zu schnell benutzt"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "Die Freigabe der Erweiterung ist älter als eine bereits angenommene"
-
 msgid "The extension source listing could not be checked"
 msgstr "Die Quellenliste der Erweiterungen konnte nicht geprüft werden"
 
@@ -3949,9 +3937,6 @@ msgstr "Automatisch probiert diese Renderer der Reihe nach: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "In diesem Build nicht enthalten: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "Der Renderer-Vergleich ist nur auf dem Desktop verfügbar."
 
 msgid "Renderer comparison"
 msgstr "Renderer-Vergleich"
@@ -4355,12 +4340,6 @@ msgstr "Sehen, wie groß die Datenträger dieses Geräts sind, wie viel jeweils 
 
 msgid "Notifications: {count}"
 msgstr "Benachrichtigungen: {count}"
-
-msgid "Window buttons"
-msgstr "Fensterschaltflächen"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Einstellungen, Minimieren, Maximieren und Schließen: immer in der Leiste oder ausgeblendet, solange der Zeiger nicht in der Nähe der Fenstersteuerungs-Schaltfläche an ihrem Ende ist."
 
 msgid "Always shown"
 msgstr "Immer angezeigt"

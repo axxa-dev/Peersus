@@ -1194,12 +1194,6 @@ msgstr "关闭：每个文件都会询问保存位置。开启：文件直接存
 msgid "THEME"
 msgstr "主题"
 
-msgid "Window bar position"
-msgstr "窗口栏位置"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "选择窗口控件和主导航的显示位置。"
-
 msgid "Keep icons when the bar is closed"
 msgstr "收起侧栏时保留图标"
 
@@ -1271,9 +1265,6 @@ msgstr "处理文字的字形排版。"
 
 msgid "A small drawing library used where Skia is not."
 msgstr "在不使用 Skia 的地方使用的小型绘图库。"
-
-msgid "Encrypted connections between your devices."
-msgstr "设备之间的加密连接。"
 
 msgid "The encryption of those connections."
 msgstr "这些连接的加密。"
@@ -3608,9 +3599,6 @@ msgstr "此通知不会打开任何内容"
 msgid "That page is being used too fast"
 msgstr "该页面使用得太快"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "扩展的批准早于已接受的批准"
-
 msgid "The extension source listing could not be checked"
 msgstr "无法检查扩展的来源列表"
 
@@ -3943,9 +3931,6 @@ msgstr "自动模式按以下顺序尝试渲染器：{renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "此版本未包含：{renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "渲染器对比仅在桌面端可用。"
 
 msgid "Renderer comparison"
 msgstr "渲染器对比"
@@ -4349,12 +4334,6 @@ msgstr "查看此设备各磁盘的容量、可用空间、系统为其指定的
 
 msgid "Notifications: {count}"
 msgstr "通知：{count}"
-
-msgid "Window buttons"
-msgstr "窗口按钮"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "设置、最小化、最大化和关闭：始终显示在栏中，或在指针靠近栏末端的窗口控制按钮时才显示。"
 
 msgid "Always shown"
 msgstr "始终显示"

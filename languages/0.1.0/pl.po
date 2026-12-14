@@ -1194,12 +1194,6 @@ msgstr "Wyłączone: wybierasz miejsce dla każdego pliku. Włączone: pliki tra
 msgid "THEME"
 msgstr "MOTYW"
 
-msgid "Window bar position"
-msgstr "Położenie paska okna"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Wybierz, gdzie mają się pojawiać przyciski okna i główna nawigacja."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Zachowaj ikony po zamknięciu paska"
 
@@ -1271,9 +1265,6 @@ msgstr "Nadaje kształt literom tekstu."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Mała biblioteka rysowania używana tam, gdzie nie ma Skia."
-
-msgid "Encrypted connections between your devices."
-msgstr "Szyfrowane połączenia między Twoimi urządzeniami."
 
 msgid "The encryption of those connections."
 msgstr "Szyfrowanie tych połączeń."
@@ -3620,9 +3611,6 @@ msgstr "To powiadomienie niczego nie otwiera"
 msgid "That page is being used too fast"
 msgstr "Ta strona jest używana zbyt szybko"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "Zatwierdzenie rozszerzenia jest starsze niż już zaakceptowane"
-
 msgid "The extension source listing could not be checked"
 msgstr "Nie udało się sprawdzić listy źródeł rozszerzeń"
 
@@ -3955,9 +3943,6 @@ msgstr "Tryb automatyczny próbuje tych rendererów w kolejności: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "Nie uwzględniono w tej kompilacji: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "Porównanie rendererów jest dostępne tylko na komputerach."
 
 msgid "Renderer comparison"
 msgstr "Porównanie rendererów"
@@ -4361,12 +4346,6 @@ msgstr "Widzieć, jak duże są dyski tego urządzenia, ile miejsca jest wolne n
 
 msgid "Notifications: {count}"
 msgstr "Powiadomienia: {count}"
-
-msgid "Window buttons"
-msgstr "Przyciski okna"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Ustawienia, minimalizacja, maksymalizacja i zamknięcie: zawsze na pasku albo poza nim, gdy wskaźnik nie jest w pobliżu przycisku sterowania oknem na jego końcu."
 
 msgid "Always shown"
 msgstr "Zawsze widoczne"

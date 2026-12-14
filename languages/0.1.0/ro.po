@@ -1193,11 +1193,11 @@ msgstr "Oprit: alegi destinația fiecărui fișier. Pornit: fișierele ajung dir
 msgid "THEME"
 msgstr "TEMĂ"
 
-msgid "Window bar position"
-msgstr "Poziția barei ferestrei"
+msgid "Bar position"
+msgstr "Poziția barei"
 
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Alege unde apar butoanele ferestrei și navigarea principală."
+msgid "Where the window bar, with the window controls and the main navigation, appears."
+msgstr "Alege unde apare bara cu butoanele ferestrei și navigarea principală."
 
 msgid "Keep icons when the bar is closed"
 msgstr "Păstrează iconițele când bara este închisă"
@@ -1271,8 +1271,8 @@ msgstr "Redă formele literelor din text."
 msgid "A small drawing library used where Skia is not."
 msgstr "O bibliotecă mică de desenare, folosită unde nu se folosește Skia."
 
-msgid "Encrypted connections between your devices."
-msgstr "Conexiuni criptate între dispozitivele tale."
+msgid "Encrypted connections between your devices. The local 1.7.0 copy keeps its address-discovery connection to a relay and reads it at the next network report, instead of opening a new connection to every relay each time."
+msgstr "Conexiuni criptate între dispozitivele tale. Copia locală 1.7.0 își păstrează conexiunea de descoperire a adresei către un releu și o citește la următorul raport de rețea, în loc să deschidă de fiecare dată o conexiune nouă către fiecare releu."
 
 msgid "The encryption of those connections."
 msgstr "Criptarea acestor conexiuni."
@@ -3619,8 +3619,8 @@ msgstr "Acea notificare nu deschide nimic"
 msgid "That page is being used too fast"
 msgstr "Pagina este folosită prea repede"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "Aprobarea extensiei este mai veche decât una deja acceptată"
+msgid "The store offers an older build than the one accepted on this device; the installed one stays."
+msgstr "Magazinul oferă o versiune mai veche decât cea acceptată pe acest dispozitiv. Se păstrează versiunea instalată."
 
 msgid "The extension source listing could not be checked"
 msgstr "Lista surselor extensiilor nu a putut fi verificată"
@@ -3955,8 +3955,8 @@ msgstr "În modul automat, se încearcă aceste motoare de randare, în ordine: 
 msgid "Not included in this build: {renderers}"
 msgstr "Lipsesc din această versiune: {renderers}"
 
-msgid "Renderer comparison is available on desktop only."
-msgstr "Compararea motoarelor de randare este disponibilă doar pe desktop."
+#~ msgid "Renderer comparison is available on desktop only."
+#~ msgstr "Compararea motoarelor de randare este disponibilă doar pe desktop."
 
 msgid "Renderer comparison"
 msgstr "Compararea motoarelor de randare"
@@ -4361,11 +4361,26 @@ msgstr "Vede cât de mari sunt discurile acestui dispozitiv, cât spațiu liber 
 msgid "Notifications: {count}"
 msgstr "Notificări: {count}"
 
-msgid "Window buttons"
-msgstr "Butoanele ferestrei"
+msgid "Buttons"
+msgstr "Butoane"
 
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Setări, minimizare, maximizare și închidere: mereu în bară sau ascunse din ea cât timp cursorul nu este lângă butonul de control al ferestrei de la capătul ei."
+msgid "Window buttons: settings, minimise, maximise and close, always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Butoanele pentru setări, minimizare, maximizare și închidere apar fie permanent în bară, fie în afara ei când cursorul se apropie de butonul de la capătul barei."
+
+msgid "Window"
+msgstr "Fereastră"
+
+msgid "As the system: the buttons at the left on macOS, at the right elsewhere."
+msgstr "Ca în sistem: butoanele sunt în stânga pe macOS și în dreapta pe celelalte sisteme."
+
+msgid "Buttons side"
+msgstr "Poziția butoanelor"
+
+msgid "Which end of the window bar holds the window buttons, with the state and the menu beside them; the Peersus mark goes to the other end."
+msgstr "Alege capătul barei unde apar butoanele ferestrei, starea și meniul. Sigla Peersus apare la capătul opus."
+
+msgid "As the system"
+msgstr "Ca în sistem"
 
 msgid "Always shown"
 msgstr "Afișate mereu"
@@ -4732,3 +4747,72 @@ msgstr "Acest transfer nu este un fișier primit aici"
 
 msgid "Could not record where the file was placed"
 msgstr "Nu s-a putut nota unde a fost așezat fișierul"
+
+msgid "Request permission"
+msgstr "Solicită permisiunea"
+
+msgid "Binder"
+msgstr "Binder"
+
+msgid "in use"
+msgstr "în uz"
+
+msgid "Allowed"
+msgstr "Autorizat"
+
+msgid "Not allowed"
+msgstr "Neautorizat"
+
+msgid "Not running"
+msgstr "Oprit"
+
+msgid "Update needed"
+msgstr "Necesită actualizare"
+
+msgid "Runs as root; not used"
+msgstr "Rulează ca root; nefolosit"
+
+msgid "One permission covers all privileged features. Services are tried in this order."
+msgstr "O singură permisiune acoperă toate funcțiile privilegiate. Serviciile sunt încercate în această ordine."
+
+msgid "Waiting for an answer"
+msgstr "Se așteaptă răspunsul"
+
+msgid "min left"
+msgstr "min rămase"
+
+msgid "tried first"
+msgstr "prima opțiune"
+
+msgid "Connection failed"
+msgstr "Conectare eșuată"
+
+msgid "Attaches shared folders to Linux through FUSE."
+msgstr "Montează dosarele partajate pe Linux prin FUSE."
+
+msgid "The folder could not be opened"
+msgstr "Dosarul nu a putut fi deschis"
+
+msgid "This page takes one file at a time"
+msgstr "Pagina acceptă câte un fișier pe rând"
+
+msgid "The input visit ended: the other device is not available now"
+msgstr "Controlul la distanță s-a încheiat: celălalt dispozitiv nu este disponibil acum"
+
+msgid "Let this paired device read folders the extension was allowed to share."
+msgstr "Permite acestui dispozitiv asociat să citească dosarele pe care extensia are voie să le partajeze."
+
+msgid "Let this paired device change or delete files in folders you explicitly shared for writing."
+msgstr "Permite acestui dispozitiv asociat să modifice sau să șteargă fișiere din dosarele pe care le-ai partajat explicit pentru scriere."
+
+msgid "Allow this extension to ask to attach a filesystem on this device."
+msgstr "Permite extensiei să solicite montarea unui sistem de fișiere pe acest dispozitiv."
+
+msgid "LICENCES"
+msgstr "LICENȚE"
+
+msgid "Licence text unavailable"
+msgstr "Textul licenței nu este disponibil"
+
+msgid "Showing {current}. Switch to {other}."
+msgstr "Este afișat {current}. Comută la {other}."

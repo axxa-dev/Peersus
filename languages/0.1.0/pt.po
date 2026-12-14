@@ -1194,12 +1194,6 @@ msgstr "Inativo: é perguntado onde guardar cada ficheiro. Ativo: vão diretamen
 msgid "THEME"
 msgstr "TEMA"
 
-msgid "Window bar position"
-msgstr "Posição da barra da janela"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Escolha onde aparecem os controlos da janela e a navegação principal."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Manter ícones com a barra fechada"
 
@@ -1271,9 +1265,6 @@ msgstr "Dá forma às letras do texto."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Uma pequena biblioteca de desenho usada onde não se usa Skia."
-
-msgid "Encrypted connections between your devices."
-msgstr "Ligações cifradas entre os teus dispositivos."
 
 msgid "The encryption of those connections."
 msgstr "A cifra dessas ligações."
@@ -3614,9 +3605,6 @@ msgstr "Essa notificação não abre nada"
 msgid "That page is being used too fast"
 msgstr "Essa página está a ser usada demasiado depressa"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "A aprovação da extensão é mais antiga do que uma já aceite"
-
 msgid "The extension source listing could not be checked"
 msgstr "Não foi possível verificar a lista de fontes de extensões"
 
@@ -3949,9 +3937,6 @@ msgstr "O modo automático tenta estes renderizadores nesta ordem: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "Não incluídos nesta compilação: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "A comparação de renderizadores só está disponível no computador."
 
 msgid "Renderer comparison"
 msgstr "Comparação de renderizadores"
@@ -4355,12 +4340,6 @@ msgstr "Ver o tamanho dos discos deste dispositivo, quanto espaço livre tem cad
 
 msgid "Notifications: {count}"
 msgstr "Notificações: {count}"
-
-msgid "Window buttons"
-msgstr "Botões da janela"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Definições, minimizar, maximizar e fechar: sempre na barra, ou fora dela enquanto o ponteiro está perto do botão de controlos da janela no seu extremo."
 
 msgid "Always shown"
 msgstr "Sempre visíveis"

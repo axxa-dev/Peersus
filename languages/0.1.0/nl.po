@@ -1194,12 +1194,6 @@ msgstr "Uit: je kiest voor elk bestand een bestemming. Aan: bestanden gaan zonde
 msgid "THEME"
 msgstr "THEMA"
 
-msgid "Window bar position"
-msgstr "Positie van de vensterbalk"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Kies waar de vensterknoppen en de hoofdnavigatie worden weergegeven."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Pictogrammen behouden als de balk gesloten is"
 
@@ -1271,9 +1265,6 @@ msgstr "Geeft de letters hun vorm."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Een kleine tekenbibliotheek voor waar Skia niet wordt gebruikt."
-
-msgid "Encrypted connections between your devices."
-msgstr "Versleutelde verbindingen tussen je apparaten."
 
 msgid "The encryption of those connections."
 msgstr "De versleuteling van die verbindingen."
@@ -3614,9 +3605,6 @@ msgstr "Die melding opent niets"
 msgid "That page is being used too fast"
 msgstr "Die pagina wordt te snel gebruikt"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "De goedkeuring van de extensie is ouder dan een al geaccepteerde"
-
 msgid "The extension source listing could not be checked"
 msgstr "De bronnenlijst van extensies kon niet worden gecontroleerd"
 
@@ -3949,9 +3937,6 @@ msgstr "Automatisch probeert deze renderers in volgorde: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "Niet opgenomen in deze build: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "Renderervergelijking is alleen beschikbaar op desktop."
 
 msgid "Renderer comparison"
 msgstr "Renderervergelijking"
@@ -4355,12 +4340,6 @@ msgstr "Zien hoe groot de schijven van dit apparaat zijn, hoeveel ruimte er op e
 
 msgid "Notifications: {count}"
 msgstr "Meldingen: {count}"
-
-msgid "Window buttons"
-msgstr "Vensterknoppen"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Instellingen, minimaliseren, maximaliseren en sluiten: altijd in de balk, of erbuiten zolang de aanwijzer niet bij de knop voor vensterbediening aan het einde ervan is."
 
 msgid "Always shown"
 msgstr "Altijd tonen"

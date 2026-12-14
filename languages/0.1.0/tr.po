@@ -1194,12 +1194,6 @@ msgstr "Kapalı: her dosyanın nereye kaydedileceği sorulur. Açık: dosyalar s
 msgid "THEME"
 msgstr "TEMA"
 
-msgid "Window bar position"
-msgstr "Pencere çubuğunun konumu"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Pencere denetimlerinin ve ana gezinmenin nerede görüneceğini seçin."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Çubuk kapalıyken simgeleri koru"
 
@@ -1271,9 +1265,6 @@ msgstr "Metindeki harfleri şekillendirir."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Skia kullanılmayan yerlerde kullanılan küçük bir çizim kütüphanesi."
-
-msgid "Encrypted connections between your devices."
-msgstr "Cihazların arasında şifreli bağlantılar."
 
 msgid "The encryption of those connections."
 msgstr "Bu bağlantıların şifrelenmesi."
@@ -3608,9 +3599,6 @@ msgstr "Bu bildirim hiçbir şey açmaz"
 msgid "That page is being used too fast"
 msgstr "Bu sayfa çok hızlı kullanılıyor"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "Uzantının onayı zaten kabul edilmiş bir onaydan daha eski"
-
 msgid "The extension source listing could not be checked"
 msgstr "Uzantı kaynak listesi denetlenemedi"
 
@@ -3943,9 +3931,6 @@ msgstr "Otomatik mod bu işleyicileri sırayla dener: {renderers}"
 
 msgid "Not included in this build: {renderers}"
 msgstr "Bu sürüme dahil değil: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "İşleyici karşılaştırması yalnızca masaüstünde kullanılabilir."
 
 msgid "Renderer comparison"
 msgstr "İşleyici karşılaştırması"
@@ -4349,12 +4334,6 @@ msgstr "Bu cihazın disklerinin ne kadar büyük olduğunu, her birinde ne kadar
 
 msgid "Notifications: {count}"
 msgstr "Bildirimler: {count}"
-
-msgid "Window buttons"
-msgstr "Pencere düğmeleri"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Ayarlar, simge durumuna küçült, ekranı kapla ve kapat: her zaman çubukta ya da işaretçi çubuğun sonundaki pencere denetimleri düğmesine yakın olmadığında çubuğun dışında."
 
 msgid "Always shown"
 msgstr "Her zaman gösterilir"

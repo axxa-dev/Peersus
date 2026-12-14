@@ -1194,12 +1194,6 @@ msgstr "Vypnuto: na cíl každého souboru se aplikace zeptá. Zapnuto: soubory 
 msgid "THEME"
 msgstr "MOTIV"
 
-msgid "Window bar position"
-msgstr "Umístění panelu okna"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Vyberte, kde se zobrazí ovládání okna a hlavní navigace."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Ponechat ikony při zavřeném panelu"
 
@@ -1271,9 +1265,6 @@ msgstr "Vytváří tvary písmen textu."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Malá kreslicí knihovna používaná tam, kde se nepoužívá Skia."
-
-msgid "Encrypted connections between your devices."
-msgstr "Šifrovaná spojení mezi zařízeními."
 
 msgid "The encryption of those connections."
 msgstr "Šifrování těchto spojení."
@@ -3620,9 +3611,6 @@ msgstr "Toto oznámení nic neotevírá"
 msgid "That page is being used too fast"
 msgstr "Tato stránka se používá příliš rychle"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "Schválení rozšíření je starší než už přijaté"
-
 msgid "The extension source listing could not be checked"
 msgstr "Seznam zdrojů rozšíření se nepodařilo ověřit"
 
@@ -3955,9 +3943,6 @@ msgstr "Automatický režim zkouší tyto renderery v tomto pořadí: {renderers
 
 msgid "Not included in this build: {renderers}"
 msgstr "Není součástí tohoto sestavení: {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "Porovnání rendererů je k dispozici pouze na počítači."
 
 msgid "Renderer comparison"
 msgstr "Porovnání rendererů"
@@ -4361,12 +4346,6 @@ msgstr "Vidět, jak velké jsou disky tohoto zařízení, kolik místa je na ka�
 
 msgid "Notifications: {count}"
 msgstr "Oznámení: {count}"
-
-msgid "Window buttons"
-msgstr "Tlačítka okna"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Nastavení, minimalizace, maximalizace a zavření: vždy na liště, nebo mimo ni, dokud není ukazatel u tlačítka ovládání okna na jejím konci."
 
 msgid "Always shown"
 msgstr "Vždy zobrazeno"

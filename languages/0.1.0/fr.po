@@ -1194,12 +1194,6 @@ msgstr "Désactivé : la destination de chaque fichier est demandée. Activé : 
 msgid "THEME"
 msgstr "THÈME"
 
-msgid "Window bar position"
-msgstr "Position de la barre de fenêtre"
-
-msgid "Choose where the window controls and main navigation appear."
-msgstr "Choisissez où afficher les boutons de fenêtre et la navigation principale."
-
 msgid "Keep icons when the bar is closed"
 msgstr "Garder les icônes quand la barre est fermée"
 
@@ -1271,9 +1265,6 @@ msgstr "Dessine les lettres du texte."
 
 msgid "A small drawing library used where Skia is not."
 msgstr "Une petite bibliothèque de dessin utilisée sans Skia."
-
-msgid "Encrypted connections between your devices."
-msgstr "Connexions chiffrées entre vos appareils."
 
 msgid "The encryption of those connections."
 msgstr "Le chiffrement de ces connexions."
@@ -3614,9 +3605,6 @@ msgstr "Cette notification n’ouvre rien"
 msgid "That page is being used too fast"
 msgstr "Cette page est utilisée trop vite"
 
-msgid "The extension approval is older than one already accepted"
-msgstr "L’approbation de l’extension est plus ancienne qu’une approbation déjà acceptée"
-
 msgid "The extension source listing could not be checked"
 msgstr "La liste des sources d’extensions n’a pas pu être vérifiée"
 
@@ -3949,9 +3937,6 @@ msgstr "Le mode automatique essaie ces moteurs de rendu dans l’ordre : {render
 
 msgid "Not included in this build: {renderers}"
 msgstr "Non inclus dans cette version : {renderers}"
-
-msgid "Renderer comparison is available on desktop only."
-msgstr "La comparaison des moteurs de rendu n’est disponible que sur ordinateur."
 
 msgid "Renderer comparison"
 msgstr "Comparaison des moteurs de rendu"
@@ -4355,12 +4340,6 @@ msgstr "Voir la taille des disques de cet appareil, l’espace libre sur chacun,
 
 msgid "Notifications: {count}"
 msgstr "Notifications : {count}"
-
-msgid "Window buttons"
-msgstr "Boutons de la fenêtre"
-
-msgid "Settings, minimise, maximise and close: always in the bar, or out of it while the pointer is near the window controls button at its end."
-msgstr "Réglages, réduire, agrandir et fermer : toujours dans la barre, ou masqués sauf quand le pointeur approche du bouton des contrôles de fenêtre à son extrémité."
 
 msgid "Always shown"
 msgstr "Toujours affichés"
