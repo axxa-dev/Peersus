@@ -1,0 +1,30 @@
+# Publish only after Peersus pilot; pin the reviewed commit in callers.
+name: AXXA reusable CI
+on:
+  workflow_call:
+    inputs:
+      provider:
+        description: 'github or avrea; default github'
+        type: string
+        default: github
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: CI / verify
+    # Keep fork PRs on GitHub. The caller must verify cost eligibility.
+    runs-on: ${{ github.event.repository.visibility == 'public' && inputs.provider == 'avrea' && vars.CI_AVREA_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'avrea-ubuntu-24.04-2-vcpu' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate provider and run caller-owned verification
+        shell: bash
+        env:
+          REQUESTED_PROVIDER: ${{ inputs.provider }}
+        run: |
+          set -euo pipefail
+          case "$REQUESTED_PROVIDER" in github|avrea) ;; *) echo 'Invalid provider'; exit 1;; esac
+          test -f scripts/ci/verify.sh || { echo 'Missing project verification script'; exit 1; }
+          bash scripts/ci/verify.sh

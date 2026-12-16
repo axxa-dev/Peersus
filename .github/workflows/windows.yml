@@ -1,0 +1,108 @@
+name: Windows programs
+# The application's Windows programs, optimized development build, packed as the release packs Linux's: one `.tar.gz` of
+# programs only. Called by the release workflow; dispatched alone it builds the same archive as an artifact and publishes
+# nothing, to check the Windows build without a release.
+on:
+  workflow_call:
+    inputs:
+      build:
+        type: string
+        required: true
+      channel:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Build number the programs carry (a check build; nothing is published)
+        type: string
+        required: true
+      channel:
+        description: Release channel of the programs
+        type: choice
+        options: [dev, pre, stable]
+        default: dev
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'axxa-dev/Peersus'
+    name: Windows programs
+    runs-on: windows-2025
+    timeout-minutes: 180
+    env:
+      FORCE_SKIA_BUILD: '1'
+      PEERSUS_PRIVATE_STORE_BUILD: '0'
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
+      CARGO_INCREMENTAL: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Build number and channel
+        run: |
+          case "$PEERSUS_BUILD_NUMBER" in ''|*[!0-9]*|0*) echo "build must be a whole number of at least 1"; exit 1 ;; esac
+          case "$PEERSUS_UPDATE_CHANNEL" in dev|pre|stable) ;; *) echo "unknown channel $PEERSUS_UPDATE_CHANNEL"; exit 1 ;; esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install declared toolchain
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+      - name: Skia's build tools
+        run: |
+          # Skia is built from source (FORCE_SKIA_BUILD) with the LLVM that ships with the runner's Visual Studio: its C++
+          # library accepts only that Clang (the separate LLVM install was older and refused). ninja comes pinned from PyPI.
+          python -m pip install --disable-pip-version-check ninja==1.13.0
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')
+          llvm="$vs\\VC\\Tools\\Llvm\\x64"
+          "$(cygpath -u "$llvm")/bin/clang-cl.exe" --version
+          test -f "$(cygpath -u "$llvm")/bin/libclang.dll"
+          echo "LLVM_HOME=$llvm" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=$llvm\\bin" >> "$GITHUB_ENV"
+          echo "SKIA_NINJA_COMMAND=$(python -c 'import ninja, os; print(os.path.join(ninja.BIN_DIR, "ninja.exe"))')" >> "$GITHUB_ENV"
+          # The runner's separate, older LLVM is moved aside: its headers were still picked up with the newer Clang.
+          if [ -d "/c/Program Files/LLVM" ]; then mv "/c/Program Files/LLVM" "/c/Program Files/LLVM-runner"; fi
+          # Short paths: Skia's tree is deep and Windows paths are limited.
+          echo 'CARGO_TARGET_DIR=C:\t' >> "$GITHUB_ENV"
+      - name: Programs (development build, optimized)
+        run: cargo xtask dev-deploy
+      - name: Pack the programs
+        run: |
+          mkdir -p target/windows/programs
+          for program in peersus peersus-ui peersus-wasm-host peersus-wasm-canvas-host peersus-store-fetch; do
+            cp "/c/t/release/$program.exe" target/windows/programs/
+          done
+          ls -l target/windows/programs
+          tar -czf target/windows/programs.tar.gz -C target/windows/programs \
+            peersus.exe peersus-ui.exe peersus-wasm-host.exe peersus-wasm-canvas-host.exe peersus-store-fetch.exe
+          ls -l target/windows/programs.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-programs
+          path: target/windows/programs.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+      # The same programs as one MSIX for the Microsoft Store, unsigned: the Store signs what it accepts. Only with the
+      # identity Partner Center reserved for the listing (repository variables); without it the Store would refuse it.
+      - name: Pack the MSIX
+        if: vars.MSIX_IDENTITY != '' && vars.MSIX_PUBLISHER != ''
+        shell: pwsh
+        env:
+          MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY || 'Peersus' }}
+        run: |
+          packaging/windows/pack-msix.ps1 -Programs target/windows/programs -Output target/windows/peersus.msix `
+            -Build $env:PEERSUS_BUILD_NUMBER -Identity $env:MSIX_IDENTITY -Publisher $env:MSIX_PUBLISHER `
+            -PublisherDisplay $env:MSIX_PUBLISHER_DISPLAY
+      - if: vars.MSIX_IDENTITY != '' && vars.MSIX_PUBLISHER != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-msix
+          path: target/windows/peersus.msix
+          if-no-files-found: error
+          retention-days: 3

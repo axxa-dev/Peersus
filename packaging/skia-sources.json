@@ -1,0 +1,88 @@
+{
+  "tag": "m156.7",
+  "skia": {
+    "url": "https://github.com/marc2332/skia.git",
+    "commit": "989e5b59da78f5f92e8302ba1ad300ce0b63435e"
+  },
+  "gn": {
+    "url": "https://gn.googlesource.com/gn",
+    "commit": "b2afae122eeb6ce09c52d63f67dc53fc517dbdc8"
+  },
+  "deps": [
+    {
+      "path": "agents/shared",
+      "url": "https://chromium.googlesource.com/chromium/agents/",
+      "commit": "e75efa515896f6bf1dea92eaffbcf8ee711a65d8"
+    },
+    {
+      "path": "buildtools",
+      "url": "https://chromium.googlesource.com/chromium/src/buildtools.git",
+      "commit": "729495f2ffa69080907780591fa2a630b2556e98"
+    },
+    {
+      "path": "third_party/externals/brotli",
+      "url": "https://skia.googlesource.com/external/github.com/google/brotli.git",
+      "commit": "cfa184a997ac19454d5a3ae97f6d600aac2445a6"
+    },
+    {
+      "path": "third_party/externals/d3d12allocator",
+      "url": "https://skia.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator.git",
+      "commit": "169895d529dfce00390a20e69c2f516066fe7a3b"
+    },
+    {
+      "path": "third_party/externals/expat",
+      "url": "https://chromium.googlesource.com/external/github.com/libexpat/libexpat.git",
+      "commit": "a76b1174c1ea52abb639a4c69d52b630a8a106a2"
+    },
+    {
+      "path": "third_party/externals/freetype",
+      "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git",
+      "commit": "891f904e2e7b4289f615598cd4b69832f87d2f3a"
+    },
+    {
+      "path": "third_party/externals/harfbuzz",
+      "url": "https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git",
+      "commit": "f5efbbef3841bdcdc6427bde7c2971f62ac8c8f1"
+    },
+    {
+      "path": "third_party/externals/icu",
+      "url": "https://chromium.googlesource.com/chromium/deps/icu.git",
+      "commit": "2a51536dfb3b448bdf3dae70c782ea2879c90904"
+    },
+    {
+      "path": "third_party/externals/libjpeg-turbo",
+      "url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git",
+      "commit": "640f254ad0fa03f6b1f29f89b7dd9366f2f6e533"
+    },
+    {
+      "path": "third_party/externals/libpng",
+      "url": "https://skia.googlesource.com/third_party/libpng.git",
+      "commit": "3061454d980de7d53608f594194cfac722721d2a"
+    },
+    {
+      "path": "third_party/externals/libwebp",
+      "url": "https://chromium.googlesource.com/webm/libwebp.git",
+      "commit": "b43b2caa710c0c997c066cb32c7fea1391fad70a"
+    },
+    {
+      "path": "third_party/externals/spirv-cross",
+      "url": "https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Cross",
+      "commit": "b8fcf307f1f347089e3c46eb4451d27f32ebc8d3"
+    },
+    {
+      "path": "third_party/externals/vulkanmemoryallocator",
+      "url": "https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator",
+      "commit": "eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7"
+    },
+    {
+      "path": "third_party/externals/wuffs",
+      "url": "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c.git",
+      "commit": "7411f488fe2e2c205c3d3b3d28638b7356522930"
+    },
+    {
+      "path": "third_party/externals/zlib",
+      "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib",
+      "commit": "456ae730017b9b4bd3371927abc82627fd51feef"
+    }
+  ]
+}

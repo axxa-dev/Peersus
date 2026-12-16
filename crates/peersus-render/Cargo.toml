@@ -1,0 +1,21 @@
+[package]
+name = "peersus-render"
+description = "Bounded CPU rendering for a separately supervised Peersus extension"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Used by the canvas helper's unit tests, never by the helper executable.
+test-clock = []
+
+[dependencies]
+# `webp`: the decoder of `picture`, and the same feature set the window enables, so one Skia build serves both.
+freya-skia-safe = { workspace = true, features = ["textlayout", "webp"] }
+peersus-api.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
