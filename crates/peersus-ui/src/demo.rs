@@ -126,7 +126,10 @@ fn bounded(flag: &str, value: &str, most: usize) -> Result<usize, String> {
 /// * `--demo-page` opens a main screen or Settings tab by name. `extensions` opens the Store unless a real extension preview is supplied.
 ///   Use `plugins` for Settings → Extensions, `diagnostics` for local diagnostics, or `device` for the application update.
 /// * `--demo-peers=N`, `--demo-transfers=N` size the fixture, bounded.
-/// * `--demo-renderer=software|opengl|vulkan` requires one presenter without fallback.
+/// * `--demo-renderer=software|opengl|vulkan` requires one presenter without fallback. A measured run (`--demo-probe`)
+///   that names none is drawn by the software presenter: the automatic choice tries the machine's GPU drivers first, and one
+///   it rejects stays loaded (measured without a GPU: 74 MB instead of 29 MB of the window's memory), so a report would
+///   depend on which drivers a machine has installed.
 /// * `--demo-replay=HZ` changes the snapshot that many times a second (see [`replay`]).
 /// * `--demo-probe=SECONDS` measures the window for that long after its first frame, writes
 ///   the report (see [`crate::probe`]) and ends; `--demo-probe-out=PATH` names the file the
@@ -245,6 +248,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Spec, String> {
         }
         (None, None) => None,
     };
+    if spec.probe.is_some() && spec.renderer.is_none() {
+        spec.renderer = Some(xen::Backend::Software);
+    }
     if spec.extension.is_empty() && matches!(spec.page, Some((Page::Extensions, _))) {
         spec.page = Some((Page::Settings, SettingsTab::Extensions));
     }
@@ -509,6 +515,25 @@ mod tests {
     use peersus_app::runtime::DEMO_READ_ONLY;
     use peersus_core::model::Command;
     use std::time::Duration;
+
+    #[test]
+    fn a_measured_run_names_its_presenter_and_software_is_the_one_unless_told() {
+        let renderer = |arguments: &[&str]| {
+            let arguments: Vec<String> = arguments.iter().map(|&a| a.to_owned()).collect();
+            parse(&arguments).unwrap().renderer
+        };
+        // An ordinary demo keeps the application's own choice.
+        assert_eq!(renderer(&["--demo"]), None);
+        assert_eq!(renderer(&["--demo-probe=5"]), Some(xen::Backend::Software));
+        assert_eq!(
+            renderer(&["--demo-probe=5", "--demo-renderer=vulkan"]),
+            Some(xen::Backend::Vulkan)
+        );
+        assert_eq!(
+            renderer(&["--demo-renderer=opengl", "--demo-probe=5"]),
+            Some(xen::Backend::OpenGl)
+        );
+    }
 
     #[test]
     fn the_demo_arguments_and_only_theirs_are_accepted() {
