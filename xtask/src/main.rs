@@ -543,6 +543,8 @@ fn task(name: &str) -> Result<(), String> {
             // One package per ABI instead of one holding both: what a release carries, since each must fit the
             // updater's single-artifact bound. A device install still takes the default universal package.
             let split = env::var("PEERSUS_ANDROID_ABI_SPLIT").as_deref() == Ok("1");
+            // Packaging alone, after an earlier native build, must not depend on what that build left behind.
+            stage_engine_java()?;
             run(
                 "sh",
                 &[
