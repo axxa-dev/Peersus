@@ -25,4 +25,10 @@
         <item quantity="one">Dateien, die auf deine Zustimmung warten: %1$d. Zum Prüfen antippen.</item>
         <item quantity="other">Dateien, die auf deine Zustimmung warten: %1$d. Zum Prüfen antippen.</item>
     </plurals>
+    <string name="remote_input_label">Peersus-Fernsteuerung</string>
+    <string name="remote_input_description">Erlaubt einem gekoppelten Gerät, das du in Peersus zugelassen hast, auf diesem Telefon einen Zeiger zu bewegen, zu tippen, zu wischen und zu schreiben. Vom Bildschirm wird nichts gelesen außer dem Feld, in das geschrieben wird.</string>
+    <string name="remote_input_consent_title">Die Fernsteuerung nutzt die Bedienungshilfen-API</string>
+    <string name="remote_input_consent_body">Peersus nutzt die Android-Bedienungshilfen-API (AccessibilityService) für eine einzige Funktion: die Fernsteuerung dieses Telefons.\n\nWenn du zustimmst und sie einschaltest, kann ein gekoppeltes Gerät, dem du es in Peersus erlaubt hast, auf diesem Telefon in jeder App einen Zeiger bewegen, tippen, wischen, schreiben sowie Zurück und Startbildschirm auslösen, solange es das Telefon steuert.\n\nWorauf der Dienst zugreift: auf den Text des Feldes, in das geschrieben wird, nur um den getippten Text hinzuzufügen. Sonst wird nichts auf dem Bildschirm gelesen.\n\nPeersus erfasst, speichert oder teilt über diesen Dienst nichts. Die Eingaben kommen über die verschlüsselte Verbindung zwischen deinen gekoppelten Geräten.\n\nDie Fernsteuerung bleibt aus, bis du sie einschaltest, und du kannst sie jederzeit hier oder in den Android-Bedienungshilfen ausschalten.\n\nStimmst du zu, dass Peersus die Bedienungshilfen-API für die Fernsteuerung dieses Telefons nutzt?</string>
+    <string name="remote_input_consent_agree">Zustimmen</string>
+    <string name="remote_input_consent_decline">Ablehnen</string>
 </resources>

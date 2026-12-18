@@ -13,12 +13,6 @@ name = "peersus_android"
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
 
-[[example]]
-name = "renderer_probe"
-path = "examples/renderer_probe.rs"
-crate-type = ["cdylib"]
-required-features = ["renderer-probe"]
-
 [features]
 native-extensions = ["peersus-app/android-native-extensions"]
 development-diagnostics = ["peersus-ui/development-diagnostics"]
@@ -26,7 +20,6 @@ production-diagnostics = ["peersus-app/production-diagnostics"]
 private-store = ["peersus-app/private-store", "peersus-core/private-store", "peersus-ui/private-store"]
 development-channel = ["peersus-app/development-channel"]
 default-prerelease-channel = ["peersus-app/default-prerelease-channel"]
-renderer-probe = ["peersus-ui/renderer-probe", "development-diagnostics"]
 
 # Everything here is for Android. On any other target the crate is empty, so that `cargo build --workspace`
 # on a desktop neither needs the Android toolchain nor pulls its libraries.
@@ -39,14 +32,10 @@ peersus-api = { workspace = true }
 peersus-plugin = { workspace = true }
 peersus-diagnostics = { workspace = true }
 serde_json = { workspace = true }
-freya = { workspace = true }
-freya-android = { workspace = true }
-freya-core = { workspace = true }
-freya-winit = { workspace = true }
+xen = { workspace = true }
 iroh = { workspace = true }
 tokio = { workspace = true }
-# The one thing the platform asks of the build: which Android activity to use. `native-activity` is the one
-# an earlier trial ran on a device with; the host's `MainActivity` extends `NativeActivity`.
+# The initial night mode comes from the NDK configuration of Xen's AndroidApp.
 winit = { workspace = true, features = ["android-native-activity"] }
 tracing = { workspace = true }
 jni = { workspace = true }

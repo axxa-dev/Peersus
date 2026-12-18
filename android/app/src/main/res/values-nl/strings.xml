@@ -25,4 +25,10 @@
         <item quantity="one">Bestanden die op je toestemming wachten: %1$d. Tik om ze te bekijken.</item>
         <item quantity="other">Bestanden die op je toestemming wachten: %1$d. Tik om ze te bekijken.</item>
     </plurals>
+    <string name="remote_input_label">Peersus-afstandsbediening</string>
+    <string name="remote_input_description">Laat een gekoppeld apparaat dat je in Peersus hebt toegestaan op deze telefoon een aanwijzer bewegen, tikken, vegen en typen. Er wordt niets van het scherm gelezen, behalve het veld waarin wordt getypt.</string>
+    <string name="remote_input_consent_title">Bediening op afstand gebruikt de toegankelijkheids-API</string>
+    <string name="remote_input_consent_body">Peersus gebruikt de toegankelijkheids-API van Android (AccessibilityService) voor één functie: bediening op afstand van deze telefoon.\n\nAls je akkoord gaat en het inschakelt, kan een gekoppeld apparaat dat je in Peersus toestemming hebt gegeven op deze telefoon, in elke app, een aanwijzer bewegen, tikken, vegen, typen en Terug en Home gebruiken, zolang het de telefoon bedient.\n\nWaar de dienst toegang toe heeft: de tekst van het veld waarin wordt getypt, alleen om de getypte tekst toe te voegen. Verder wordt niets op het scherm gelezen.\n\nPeersus verzamelt, bewaart of deelt niets via deze dienst. De invoer komt binnen via de versleutelde verbinding tussen je gekoppelde apparaten.\n\nBediening op afstand blijft uit totdat je het inschakelt, en je kunt het op elk moment hier of in de toegankelijkheidsinstellingen van Android uitschakelen.\n\nGa je ermee akkoord dat Peersus de toegankelijkheids-API gebruikt voor bediening op afstand van deze telefoon?</string>
+    <string name="remote_input_consent_agree">Akkoord</string>
+    <string name="remote_input_consent_decline">Weigeren</string>
 </resources>

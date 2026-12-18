@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/peersus-api", "crates/peersus-plugin", "crates/peersus-plugin-runtime", "crates/peersus-plugin-canvas", "crates/peersus-render", "crates/peersus-plugin-android", "crates/peersus-core", "crates/peersus-net", "crates/peersus-app", "crates/peersus-mount", "crates/peersus-clipboard-platform", "crates/peersus-store-fetch", "crates/peersus-ui", "crates/peersus-ui-android", "crates/peersus-diagnostics", "crates/peersus-diag", "xtask"]
 default-members = ["crates/peersus-app"]
-exclude = ["vendor/winit", "vendor/winit-android", "vendor/winit-wayland", "vendor/netwatch", "vendor/freya-core", "vendor/freya-components", "vendor/torin", "vendor/rav1e", "vendor/mundy", "vendor/atspi", "vendor/atspi-common", "vendor/atspi-proxies", "vendor/accesskit_atspi_common", "vendor/accesskit_unix", "vendor/zbus-lockstep", "vendor/zbus-lockstep-macros", "vendor/keyring", "vendor/iroh"]
+exclude = ["vendor/winit", "vendor/winit-android", "vendor/winit-wayland", "vendor/netwatch", "vendor/keyring", "vendor/iroh"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,12 +22,15 @@ peersus-net = { path = "crates/peersus-net" }
 peersus-ui = { path = "crates/peersus-ui" }
 peersus-diagnostics = { path = "crates/peersus-diagnostics" }
 peersus-clipboard-platform = { path = "crates/peersus-clipboard-platform" }
-# Match the Freya window backend. The Android activity feature is selected by the Android crate.
-winit = "=0.31.0-beta.5"
-freya-android = "=0.6.0-alpha.5"
-# The native text-input adapter queues renderer messages and observes focus.
-freya-core = "=0.6.0-alpha.5"
-freya-winit = "=0.6.0-alpha.5"
+# The Xen engine (https://github.com/axxa-dev/Xen), from crates.io. Its development pre-releases may change the API
+# between any two of them, so every Xen crate names the same one exactly; moving to another is a deliberate change.
+# Without the engine's Wayland title bar: the application paints its own frame on every platform.
+xen = { package = "xen-ui", version = "=0.1.0-dev.1", default-features = false, features = ["bundled-font"] }
+xen-kit = { version = "=0.1.0-dev.1", default-features = false, features = ["bundled-font"] }
+xen-vector = "=0.1.0-dev.1"
+xen-fonts = "=0.1.0-dev.1"
+# Match Xen's window backend. The Android crate selects the activity feature.
+winit = { version = "=0.31.0-beta.5", default-features = false }
 tracing = "0.1.41"
 # The one way Rust reaches Java on Android (the document picker): the version the activity crate uses.
 jni = "0.22.4"
@@ -126,23 +129,14 @@ symphonia = { version = "=0.6.1", default-features = false, features = ["wav", "
 cpal = { version = "=0.18.2", default-features = false }
 # The frequency bands of a recording under way (`microphone`), for the equaliser an extension draws while it records.
 rustfft = { version = "=6.4.1", default-features = false }
-# Pin the UI toolkit exactly: prereleases can change APIs between versions.
-freya = { version = "=0.6.0-alpha.5", features = ["engine", "icons-lucide"] }
-# The toolkit's own headless runner (same version, same project): lays out and draws a window
-# into memory with no display, for the interface's automated screen tests and frame timings.
-# Reached only through the interface's `headless` feature; a product build does not contain it.
-freya-testing = "=0.6.0-alpha.5"
 # On-demand desktop renderer comparison: OS counters, never an allocator hook.
 cpu-time = "=1.0.0"
 memory-stats = "=1.2.0"
-# Named only to switch on one feature of the renderer's bindings: compile FreeType from source
-# instead of looking for its development headers in the operating system. Features only add,
-# so this reaches the whole graph. The renderer itself (Skia) is built from source too: set
-# FORCE_SKIA_BUILD=1 so that no prebuilt archive from a third-party account is ever downloaded.
+# The extension canvas helper builds Skia with FreeType from source, without font development
+# headers from the operating system. Set FORCE_SKIA_BUILD=1 so no prebuilt archive is used.
 freya-skia-safe = { version = "=0.105.0-beta.5", features = ["embed-freetype"] }
 # The system file chooser on desktop (through the desktop portal). Used ASYNCHRONOUSLY only: the
-# blocking calls would freeze the window while the dialog is open. Default features, which is
-# what the toolkit already pulls in, so no second copy enters the build.
+# blocking calls would freeze the window while the dialog is open.
 rfd = "0.18"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "multipart", "stream", "json"] }
 # Already in the build through reqwest; named only so that a failed HTTPS request can say it was the secure connection that
@@ -166,8 +160,6 @@ rxing = { version = "=0.9.4", default-features = false, features = ["decoders", 
 # A kept address-discovery connection answers the next report, instead of a new handshake with every relay every
 # twenty seconds. See vendor/iroh/PATCHES.md.
 iroh = { path = "vendor/iroh" }
-# Keep the default Wayland title on the maintained font renderer; see vendor/winit/PATCHES.md.
-winit = { path = "vendor/winit" }
 # A replacement NativeActivity has its own looper. See vendor/winit-android/PATCHES.md.
 winit-android = { path = "vendor/winit-android" }
 # Keep tablet mouse aliases and implicit window grabs. See vendor/winit-wayland/PATCHES.md.
@@ -177,29 +169,8 @@ winit-wayland = { path = "vendor/winit-wayland" }
 netwatch = { path = "vendor/netwatch" }
 # The QR reader without the unmaintained chrono (it only timestamped results). See vendor/rxing/PATCHES.md.
 rxing = { path = "vendor/rxing" }
-# Freya 0.6.0-alpha.5 source patches; keep the vendored packages in lockstep with the exact pins above.
-# Each local package records its upstream revision and changes in PATCHES.md.
-freya-core = { path = "vendor/freya-core" }
-freya-components = { path = "vendor/freya-components" }
-# A child of a wrapping box is measured against a whole line, so a text that does not fit the rest of it goes to the next line
-# whole instead of breaking inside its words. See vendor/torin/PATCHES.md.
-torin = { path = "vendor/torin" }
-# Poll the runner and measure the layout after each buffered input event again (0.5.1 did; 0.5.2 does it once per buffer).
-# See vendor/freya-winit/PATCHES.md.
-freya-winit = { path = "vendor/freya-winit" }
-# Terminate Linux font enumeration when a system font has no family property.
+# The canvas helper must not hang enumerating a Linux system font with no family property.
 freya-skia-bindings = { path = "vendor/freya-skia-bindings" }
-rav1e = { path = "vendor/rav1e" }
-# Preserve portal preference support while migrating its Linux wire format.
-mundy = { path = "vendor/mundy" }
-# Keep accessibility and XML signature validation while adopting maintained wire types.
-atspi = { path = "vendor/atspi" }
-atspi-common = { path = "vendor/atspi-common" }
-atspi-proxies = { path = "vendor/atspi-proxies" }
-accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
-accesskit_unix = { path = "vendor/accesskit_unix" }
-zbus-lockstep = { path = "vendor/zbus-lockstep" }
-zbus-lockstep-macros = { path = "vendor/zbus-lockstep-macros" }
 # Preserve existing native credential lookup semantics; omit the unused async backend.
 keyring = { path = "vendor/keyring" }
 
@@ -237,9 +208,8 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.simd-adler32]
 opt-level = 3
-# Every extension page runs in the wasmi interpreter, and every frame is laid out and drawn by the
-# toolkit. Unoptimised, a zoom or drag on an extension page (Layout) costs a visible delay per
-# event in development builds. Libraries only, never this project's own code.
+# Every extension page runs in the wasmi interpreter. Unoptimised, a zoom or drag on a page
+# costs a visible delay per event in development builds. Libraries only, never this project's own code.
 # The interpreter's fast dispatch is a chain of sibling calls that LLVM only turns into jumps when nothing runs after
 # the call: with the development profile's checks left on it recursed and overflowed the stack, so they are off for
 # the interpreter alone, which is tested upstream with them off.
@@ -260,16 +230,6 @@ opt-level = 3
 # Every page a plugin draws and every sample of a finger on it pass through JSON, in the owner, the
 # windows and the plugin hosts: unoptimized, that alone is most of a core while a layout is dragged.
 [profile.dev.package.serde_json]
-opt-level = 3
-[profile.dev.package.torin]
-opt-level = 3
-[profile.dev.package.ragnarok]
-opt-level = 3
-[profile.dev.package.freya-core]
-opt-level = 3
-[profile.dev.package.freya-engine]
-opt-level = 3
-[profile.dev.package.freya-components]
 opt-level = 3
 [profile.dev.package.freya-skia-safe]
 opt-level = 3

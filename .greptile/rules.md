@@ -9,7 +9,7 @@
 | `crates/peersus-core` | Product model, commands, pairing, settings. Knows no concrete extension. |
 | `crates/peersus-net` | Identity, encrypted transport, transfer, QR codes. |
 | `crates/peersus-app` | Runtime owner, CLI, local IPC, single instance, extension host. |
-| `crates/peersus-ui` | Freya UI library. Renders `Snapshot` and contributions; display rules live in `src/view.rs`, which is toolkit-independent. |
+| `crates/peersus-ui` | Xen UI library. Renders `Snapshot` and contributions; display rules live in `src/view.rs`, which is toolkit-independent. |
 | `crates/peersus-ui-android`, `crates/peersus-plugin-android` | Narrow, audited JNI adapters; the only crates allowed `unsafe`. |
 | `android/` | Android app shell and platform adapters. |
 | `extension/<name>/` (on `extensions`) | One extension's source submission. |

@@ -1339,7 +1339,7 @@ fn only_an_incoming_offer_still_waiting_can_be_accepted() {
     assert!(!make(true, TransferState::Failed { reason: "x".into() }).acceptable());
 }
 
-fn peer(name: &str, online: bool) -> Peer {
+pub(crate) fn peer(name: &str, online: bool) -> Peer {
     Peer {
         id: PeerId(format!("id-{name}")),
         name: name.into(),
@@ -1354,7 +1354,7 @@ fn peer(name: &str, online: bool) -> Peer {
 }
 /// A snapshot with nothing in it: the one place a test builds a whole `Snapshot` by hand, so a field
 /// added to it is added here and nowhere else.
-fn empty_snapshot() -> Snapshot {
+pub(crate) fn empty_snapshot() -> Snapshot {
     Snapshot {
         settings: Default::default(),
         peers: vec![],
@@ -1390,7 +1390,7 @@ fn empty_snapshot() -> Snapshot {
         diagnostics: Default::default(),
     }
 }
-fn snapshot_with(peers: Vec<Peer>, transfers: Vec<Transfer>) -> Snapshot {
+pub(crate) fn snapshot_with(peers: Vec<Peer>, transfers: Vec<Transfer>) -> Snapshot {
     Snapshot {
         peers,
         transfers,

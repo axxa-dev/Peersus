@@ -9,17 +9,17 @@
 //!   identical (the quiet-second case the window spends most of its life in) and when it
 //!   differs;
 //! * `serde.encode` / `serde.decode` — the JSON codec the owner/window socket's frames use;
-//! * `screen.open_and_draw.<page>` — the demo's real component tree for that screen built,
-//!   laid out and drawn once by the CPU into memory, at the desktop size, with no display
-//!   (`peersus_ui::headless`). Each sample is a whole new window, so it is the cost of a
-//!   screen from nothing, not of one more frame of it.
+//! * `screen.open_and_draw.<page>` — open a new demo session at the desktop size, compose
+//!   its opening scene, then advance the virtual clock past entrance motion. Compose the
+//!   settled scene (`Headless::frame`), rasterise it once in software (`Headless::pixels`)
+//!   and drop the window. This measures a cold screen, not an incremental frame or the
+//!   time to present pixels on a real display. It uses no display server or wall-clock wait.
 //!
-//! Beside each time is `allocated_bytes`, what one call asks of the allocator: the same on
-//! every machine, so a change of it is a change of the code and never noise. A screen also
+//! Beside each time is `allocated_bytes`, what one call asks of the allocator. A screen also
 //! has `retained_bytes_per_open`, what the heap still holds after a window of it was closed,
 //! per window, once the first has filled what is shared: anything above nothing is memory
-//! that is not given back. `end` is the heap of the whole run. All of it is the Rust heap
-//! (`benchmark_support/counted_heap.rs`); what the renderer allocates itself is not in it.
+//! that is not given back. `end` is the heap of the whole run. The counting allocator includes
+//! Xen's Rust allocations, not memory allocated outside the Rust allocator.
 //!
 //! What it does NOT measure, said here so a number is never taken for more than it is: a GPU,
 //! a window system or frame pacing (the `demo_window` probe measures the real window),
@@ -29,10 +29,10 @@
 //! path under the same synthetic workload.
 //!
 //! A development tool, like the demo that shares its fixture: off the product path, and only
-//! built with `--features headless`.
+//! built with `--features demo`.
 //!
 //! Run it:
-//!     cargo run --release -p peersus-ui --example replay_bench --features headless
+//!     cargo run --release -p peersus-ui --example replay_bench --features demo
 //! Bounded knobs (defaults are the reasonable run):
 //!     --warmup=25 --iters=200 --peers=16 --transfers=128
 
@@ -41,7 +41,8 @@ mod counted_heap;
 
 use peersus_core::model::Snapshot;
 use peersus_ui::{
-    demo, headless,
+    demo,
+    native::INITIAL_WINDOW_SIZE,
     probe::{heap, stats},
 };
 use std::hint::black_box;
@@ -224,12 +225,17 @@ fn report(run: &Run, fixture: &Arc<Snapshot>, encoded_len: usize) -> Result<Stri
         let mut held_after = Vec::with_capacity(opens);
         for _ in 0..opens {
             let mut failed = None;
-            samples.measure(
-                || match headless::Window::open(&arguments, headless::DESKTOP) {
-                    Ok(mut window) => window.frame(),
-                    Err(reason) => failed = Some(reason),
-                },
-            );
+            samples.measure(|| match peersus_ui::native::demo_window(&arguments) {
+                Ok(app) => {
+                    let (width, height) = INITIAL_WINDOW_SIZE;
+                    let mut window = xen::Headless::new(app, width as u32, height as u32);
+                    window.frame();
+                    window.advance(std::time::Duration::from_millis(600));
+                    window.frame();
+                    black_box(window.pixels());
+                }
+                Err(reason) => failed = Some(reason),
+            });
             if let Some(reason) = failed {
                 return Err(reason);
             }
@@ -273,7 +279,7 @@ fn report(run: &Run, fixture: &Arc<Snapshot>, encoded_len: usize) -> Result<Stri
         "not_measured": [
             "GPU, window system and frame pacing",
             "resident memory (read from outside by the bench that runs this program)",
-            "memory the renderer allocates itself",
+            "memory allocated outside the Rust allocator",
             "disk I/O",
             "network and transport",
             "device identity or keyring",

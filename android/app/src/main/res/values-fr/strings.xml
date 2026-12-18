@@ -25,4 +25,10 @@
         <item quantity="one">Fichiers en attente de votre accord : %1$d. Touchez pour les examiner.</item>
         <item quantity="other">Fichiers en attente de votre accord : %1$d. Touchez pour les examiner.</item>
     </plurals>
+    <string name="remote_input_label">Contrôle à distance Peersus</string>
+    <string name="remote_input_description">Permet à un appareil associé que vous avez autorisé dans Peersus de déplacer un pointeur, d\'appuyer, de balayer et de saisir du texte sur ce téléphone. Rien n\'est lu à l\'écran, sauf le champ dans lequel on écrit.</string>
+    <string name="remote_input_consent_title">Le contrôle à distance utilise l\'API d\'accessibilité</string>
+    <string name="remote_input_consent_body">Peersus utilise l\'API d\'accessibilité d\'Android (AccessibilityService) pour une seule fonction : le contrôle à distance de ce téléphone.\n\nSi vous acceptez et l\'activez, un appareil associé que vous avez autorisé dans Peersus peut déplacer un pointeur, toucher, balayer, écrire et utiliser Retour et Accueil sur ce téléphone, dans n\'importe quelle application, tant qu\'il le contrôle.\n\nCe à quoi le service accède : le texte du champ dans lequel on écrit, uniquement pour y ajouter le texte saisi. Rien d\'autre à l\'écran n\'est lu.\n\nPeersus ne collecte, ne stocke et ne partage rien par ce service. Les commandes arrivent par la connexion chiffrée entre vos appareils associés.\n\nLe contrôle à distance reste désactivé tant que vous ne l\'activez pas, et vous pouvez le désactiver à tout moment ici ou dans les paramètres d\'accessibilité d\'Android.\n\nAcceptez-vous que Peersus utilise l\'API d\'accessibilité pour le contrôle à distance de ce téléphone ?</string>
+    <string name="remote_input_consent_agree">Accepter</string>
+    <string name="remote_input_consent_decline">Refuser</string>
 </resources>

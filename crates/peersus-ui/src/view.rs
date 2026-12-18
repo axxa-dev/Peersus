@@ -822,20 +822,31 @@ impl Progress {
                 .is_some_and(|folder| !folder.as_os_str().is_empty())
     }
 
-    /// Whether the file itself can be opened through the system: a file that came in and arrived whole, which the platform put
-    /// in its person's folder at an address of its own, on a device whose platform opens such an address (`opens`, see
-    /// [`OPENS_FILES`]). The owner's own rule (`Transfer::placed_file`), which refuses any other.
-    pub fn file_openable(&self, opens: bool) -> bool {
-        opens && self.incoming && self.phase == Phase::Done && self.item.is_file() && self.placed
+    /// Whether the file itself can be opened through the system: a file that came in and arrived whole, in the way this kind
+    /// of device opens one (`opens`, see [`OPENS_FILES`]): by the address the platform gave when it put the file in its
+    /// person's folder, or by the path it was saved at. The owner's own rules (`Transfer::placed_file`,
+    /// `Transfer::saved_file`), which refuse any other.
+    pub fn file_openable(&self, opens: Opens) -> bool {
+        self.incoming
+            && self.phase == Phase::Done
+            && self.item.is_file()
+            && match opens {
+                Opens::Nothing => false,
+                Opens::Placed => self.placed,
+                Opens::Saved => self
+                    .saved_as
+                    .as_deref()
+                    .is_some_and(|path| path.file_name().is_some()),
+            }
     }
 
-    /// What the one button of its row in the history does, if it has one: show the folder where a folder can be shown, else
-    /// open the file where the platform opens it. `None` leaves the row without a button, never with one that would be refused.
-    pub fn history_action(&self, folders: bool, opens: bool) -> Option<HistoryAction> {
-        if self.folder_showable(folders) {
-            Some(HistoryAction::ShowFolder)
-        } else if self.file_openable(opens) {
+    /// What a press on its row does, if anything: open the file where the device opens it, else show the folder where a
+    /// folder can be shown. `None` leaves the row without a press, never with one that would be refused.
+    pub fn history_action(&self, folders: bool, opens: Opens) -> Option<HistoryAction> {
+        if self.file_openable(opens) {
             Some(HistoryAction::OpenFile)
+        } else if self.folder_showable(folders) {
+            Some(HistoryAction::ShowFolder)
         } else {
             None
         }
@@ -1533,22 +1544,6 @@ pub fn back_step(
     }
 }
 
-/// Where a press of the platform's Back arrived: the activity's back callback, or a Back key reaching the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BackFrom {
-    Callback,
-    Key,
-}
-
-/// How close the callback and the key of one press of Back arrive, in milliseconds. Some systems give one press both ways (a phone's
-/// gesture), others only one (a key from a button bar or a container); two presses of a person are never this close by the other way.
-pub const SAME_BACK_MS: u64 = 400;
-
-/// Whether a Back from `from` at `now` is the press `last` already acted on, arriving the other way.
-pub fn same_back_press(last: Option<(BackFrom, u64)>, from: BackFrom, now: u64) -> bool {
-    last.is_some_and(|(was, at)| was != from && now.saturating_sub(at) < SAME_BACK_MS)
-}
-
 #[cfg(test)]
 mod back_step_tests {
     use super::*;
@@ -1574,39 +1569,6 @@ mod back_step_tests {
             BackStep::Again
         );
         assert_eq!(back_step(true, true, false, None, 10_000), BackStep::Leave);
-    }
-
-    #[test]
-    fn one_press_given_both_ways_acts_once_and_presses_given_one_way_all_act() {
-        assert!(!same_back_press(None, BackFrom::Key, 1_000));
-        // A gesture that arrives as the callback and then as a key, either order, is one press.
-        assert!(same_back_press(
-            Some((BackFrom::Callback, 1_000)),
-            BackFrom::Key,
-            1_050
-        ));
-        assert!(same_back_press(
-            Some((BackFrom::Key, 1_000)),
-            BackFrom::Callback,
-            1_399
-        ));
-        // Only keys (a button bar), or only the callback: every press is its own, however quick.
-        assert!(!same_back_press(
-            Some((BackFrom::Key, 1_000)),
-            BackFrom::Key,
-            1_010
-        ));
-        assert!(!same_back_press(
-            Some((BackFrom::Callback, 1_000)),
-            BackFrom::Callback,
-            1_010
-        ));
-        // The other way, but too late to be the same press.
-        assert!(!same_back_press(
-            Some((BackFrom::Callback, 1_000)),
-            BackFrom::Key,
-            1_400
-        ));
     }
 }
 
@@ -2261,11 +2223,10 @@ pub fn notification_cards(
                 NotificationSource::MissingPermission(cause) => Some(display_name(&cause.plugin)),
             },
             text: match &posted.source {
-                NotificationSource::MissingPermission(cause) => i18n::tr(&posted.notification.text)
+                NotificationSource::MissingPermission(cause) => posted
+                    .notification
+                    .text
                     .replace("{permission}", &cause.permission.name),
-                NotificationSource::UnavailableRecipient => {
-                    i18n::tr(&posted.notification.text).to_owned()
-                }
                 _ => posted.notification.text.clone(),
             },
             buttons: posted.notification.buttons.clone(),
@@ -3565,7 +3526,7 @@ pub fn handoffs(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 // The send circle's own rules (its batches, stages, touches and what waits under it), with their tests.
 mod circle;
@@ -3587,24 +3548,50 @@ pub use extensions::*;
 mod layout;
 pub use layout::*;
 
-/// The height of one row of the history, in pixels: the same for every row. A row is one line of text and its state, never a card with buttons.
+/// The height of one row of the history, in pixels: the same for every row. A row is one line of text and its state, never a card with buttons: the row itself is what is pressed.
 pub const HISTORY_ROW_HEIGHT: f32 = 56.;
 /// Whether the owner on this kind of device can hand a folder to a file manager (`Command::ShowTransferFolder`): Linux, by the
 /// desktop's own opener. Elsewhere the owner refuses in words, so no button is drawn for what would only be refused. On Android
 /// a received file is moved on from the application's own staging into the folder the person chose, which no path here names.
 pub const SHOWS_FOLDERS: bool = cfg!(target_os = "linux");
-/// Whether the platform of this kind of device opens a received file by the address it gave when it put the file in its person's
-/// folder (`Command::OpenReceivedFile`): Android, through the system's own choice of application. Elsewhere the owner refuses in
-/// words, so no button is drawn for it.
-pub const OPENS_FILES: bool = cfg!(target_os = "android");
+/// How a kind of device opens a received file through the system (`Command::OpenReceivedFile`), if it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opens {
+    /// The owner refuses in words, so no row offers it.
+    Nothing,
+    /// By the address the platform gave when it put the file in its person's folder: Android, through the system's own
+    /// choice of application.
+    Placed,
+    /// By the path the file was saved at: Linux, through the desktop's own opener.
+    Saved,
+}
 
-/// What the button of a row of the history asks of the owner (see [`Progress::history_action`]).
+/// How this kind of device opens a received file.
+pub const OPENS_FILES: Opens = if cfg!(target_os = "android") {
+    Opens::Placed
+} else if cfg!(target_os = "linux") {
+    Opens::Saved
+} else {
+    Opens::Nothing
+};
+
+/// What a press on a row of the history asks of the owner (see [`Progress::history_action`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HistoryAction {
     /// `Command::ShowTransferFolder`.
     ShowFolder,
     /// `Command::OpenReceivedFile`.
     OpenFile,
+}
+
+impl HistoryAction {
+    /// What a press on the row does, in words, before translation: the name a screen reader says before the file's.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ShowFolder => "Open folder",
+            Self::OpenFile => "Open",
+        }
+    }
 }
 
 /// The space between two rows of the history, in pixels.
@@ -3737,28 +3724,52 @@ mod history_sections_tests {
             ..one("a", Phase::Done)
         };
         assert_eq!(
-            on_a_desktop.history_action(true, false),
+            on_a_desktop.history_action(true, Opens::Nothing),
             Some(HistoryAction::ShowFolder)
         );
+        // A press opens the file itself wherever the device can; the folder is only what is left when it cannot.
         assert_eq!(
-            on_a_phone.history_action(false, true),
+            on_a_desktop.history_action(true, Opens::Saved),
             Some(HistoryAction::OpenFile)
         );
-        // Not yet put in its person's folder, or on a device that does neither: no button.
-        assert_eq!(on_a_desktop.history_action(false, true), None);
-        assert_eq!(on_a_phone.history_action(false, false), None);
-        assert!(on_a_phone.file_openable(true) && !on_a_phone.file_openable(false));
+        assert_eq!(
+            on_a_phone.history_action(false, Opens::Placed),
+            Some(HistoryAction::OpenFile)
+        );
+        // Not yet put in its person's folder, or on a device that does neither: no press.
+        assert_eq!(on_a_desktop.history_action(false, Opens::Placed), None);
+        assert_eq!(on_a_phone.history_action(false, Opens::Nothing), None);
+        assert!(
+            on_a_phone.file_openable(Opens::Placed) && !on_a_phone.file_openable(Opens::Nothing)
+        );
+        // A phone's staging path is not a place its person can open: only the platform's address is.
+        let staged = Progress {
+            placed: false,
+            ..on_a_phone.clone()
+        };
+        assert!(!staged.file_openable(Opens::Placed) && staged.file_openable(Opens::Saved));
+        let nameless = Progress {
+            saved_as: Some("/".into()),
+            ..on_a_desktop.clone()
+        };
+        assert!(!nameless.file_openable(Opens::Saved));
         let sent = Progress {
             incoming: false,
             ..on_a_phone.clone()
         };
-        assert_eq!(sent.history_action(false, true), None);
+        assert_eq!(sent.history_action(true, Opens::Saved), None);
+        assert_eq!(sent.history_action(false, Opens::Placed), None);
         for phase in [Phase::Moving, Phase::Cancelled, Phase::Failed("x".into())] {
             let other = Progress {
                 phase,
                 ..on_a_phone.clone()
             };
-            assert_eq!(other.history_action(false, true), None, "{:?}", other.phase);
+            assert_eq!(
+                other.history_action(false, Opens::Placed),
+                None,
+                "{:?}",
+                other.phase
+            );
         }
     }
 

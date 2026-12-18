@@ -24,16 +24,15 @@ fn main() {
 
     let mut versions: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let text = fs::read_to_string(&lock).expect("the workspace lockfile is readable");
-    let mut name = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if line == "[[package]]" {
-            name = None;
-        } else if let Some(value) = quoted(line, "name") {
-            name = Some(value.to_owned());
-        } else if let (Some(package), Some(version)) = (&name, quoted(line, "version")) {
+    // Unused local patches are recorded in the lock too, but are not part of this build.
+    for package in text.split("[[package]]").skip(1) {
+        let mut lines = package.trim_start().lines();
+        if let (Some(name), Some(version)) = (
+            lines.next().and_then(|line| quoted(line, "name")),
+            lines.next().and_then(|line| quoted(line, "version")),
+        ) {
             versions
-                .entry(package.clone())
+                .entry(name.to_owned())
                 .or_default()
                 .insert(version.to_owned());
         }

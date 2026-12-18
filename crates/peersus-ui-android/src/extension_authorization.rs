@@ -1,4 +1,4 @@
-//! Encrypted storage adapter. User interaction belongs to the common Freya UI.
+//! Encrypted storage adapter. User interaction belongs to the shared interface.
 use peersus_core::plugins::PluginId;
 use zeroize::Zeroizing;
 

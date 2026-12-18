@@ -8,7 +8,7 @@ All app functions remain free. Support buys no product, service, access, support
 
 ## Native integration
 
-The shared About page renders `support::Support` after its security disclaimer and separately from dependency credits. The component consumes the generic `link::UrlOpener` context and calls it only on deliberate button activation. Android supplies its native ACTION_VIEW adapter through the platform crate; a failed dispatch displays a manual-link error. Desktop uses the existing toolkit URL opener when no platform callback is supplied; that API does not report browser launch success, so the interface does not claim success. No payment or account state is introduced into the core or plugin API. New strings fall back to English where a translation is unavailable.
+The [Xen About page](../crates/peersus-ui/src/native/settings/about.rs) draws voluntary support separately from dependency credits. Only an explicit press asks to open the link. Android supplies `link::UrlOpener` through its platform adapter. Without a platform callback, the desktop [launcher](../crates/peersus-ui/src/native/settings/tab.rs) runs `open`, `rundll32.exe` or `xdg-open` without a shell and waits up to ten seconds. An unavailable launcher or failed dispatch produces a manual-link message. A successful dispatch says nothing about a payment. No payment or account state enters the core or plugin API.
 
 
 ## Public thanks operations

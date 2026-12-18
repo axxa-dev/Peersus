@@ -211,15 +211,7 @@ pub(super) fn owner_log(socket: &Path) -> PathBuf {
 }
 
 impl Session {
-    /// Create the watchdog wakeup timer on the existing session executor. Its future is
-    /// polled on Freya's event loop, so waking the timer alone never marks UI progress.
-    pub(crate) fn diagnostic_clock(&self) -> tokio::time::Interval {
-        let _entered = self._executor.enter();
-        let mut clock = tokio::time::interval(std::time::Duration::from_secs(1));
-        clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        clock
-    }
-
+    #[cfg(any(target_os = "android", all(feature = "demo", target_os = "linux")))]
     /// Attach to an owner already listening at `socket`. For an owner in this process, share its
     /// completed Canvas frames without passing them through the control service.
     ///
@@ -265,17 +257,7 @@ impl Session {
         }))
     }
 
-    /// Start the executor and attach to the owner, starting it first if nothing is listening.
-    /// Returns the error text when not even an executor could be started.
-    ///
-    /// Not on Android, where the owner is part of the application and [`Session::open_at`] is told where it is.
-    #[cfg(not(target_os = "android"))]
-    pub fn open() -> Result<Arc<Session>, &'static str> {
-        Self::open_with(None)
-    }
-
-    /// [`Session::open`] for a window the system opened with an address (a store link, `peersus://store/<id>`): the window
-    /// shows what the address asks for once it is attached ([`Platform::opened_with`]).
+    /// Attach to the desktop owner, starting it if necessary, with an optional store address.
     #[cfg(not(target_os = "android"))]
     pub fn open_with(opened_with: Option<String>) -> Result<Arc<Session>, &'static str> {
         #[cfg(unix)]
@@ -527,59 +509,9 @@ impl Session {
         }))
     }
 
-    /// For a test that drives the real window: a session on an owner that runs in this very process, with an identity
-    /// of its own in a directory of the test's, paired with a second such owner. No socket, no platform service and
-    /// nothing of the person's. Both owners run on the session's executor, so they end with the window. Returns the
-    /// session, its owner, and the other owner.
-    #[cfg(all(test, feature = "headless", not(target_os = "android")))]
-    pub(crate) fn paired_for_test(root: &Path) -> (Arc<Session>, Client, Client) {
-        let executor = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .unwrap();
-        let handle = executor.handle().clone();
-        let (own, other) = executor.block_on(async {
-            let (own, _) = tests::start_test_owner(root, "this-device", Default::default()).await;
-            let (other, _) =
-                tests::start_test_owner(root, "other-device", Default::default()).await;
-            tests::pair_test_owners(&own, &other).await;
-            (own, other)
-        });
-        let (_theme, system_theme) = tokio::sync::watch::channel(None);
-        let session = Arc::new(Session {
-            link: Ok(Link {
-                client: own.clone(),
-                executor: handle,
-                read_only: false,
-                local_refusal: None,
-            }),
-            platform: Platform::default(),
-            system_theme,
-            _executor: executor,
-            start: None,
-            front: None,
-        });
-        (session, own, other)
-    }
-
-    /// For a test of one screen on made-up data of its own: the demo's read-only client serving `snapshot`, but a window that is NOT
-    /// read-only, so that it takes a file listed on Send as a real one does. No owner stands behind it: every command it sends is
-    /// refused, so nothing the test presses is carried out.
-    #[cfg(all(test, feature = "headless", not(target_os = "android")))]
-    pub(crate) fn serving(snapshot: peersus_core::model::Snapshot) -> Arc<Session> {
-        let executor = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .unwrap();
-        let client = Client::fixture(Arc::new(snapshot), executor.handle());
-        Self::over(client, executor)
-    }
-
     /// For a test that presses a real control of a window on an owner it started itself and keeps hold of (what it staged,
     /// which extensions it runs): the window on `client`, with `executor`, which that owner runs on, ending with the window.
-    #[cfg(all(test, feature = "headless", not(target_os = "android")))]
+    #[cfg(all(test, not(target_os = "android")))]
     pub(crate) fn over(client: Client, executor: tokio::runtime::Runtime) -> Arc<Session> {
         let (_theme, system_theme) = tokio::sync::watch::channel(Some(true));
         Arc::new(Session {

@@ -54,6 +54,8 @@ pub(crate) struct Spec {
     /// How long the run measures itself for before it reports and ends; `None` is a window
     /// that stays open and measures nothing.
     pub(crate) probe: Option<crate::probe::Run>,
+    /// Require just this presenter; falling back would measure the wrong one.
+    pub(crate) renderer: Option<xen::Backend>,
     /// The language file the demo is shown in, read and checked; `None` is English. So that a screen can be opened, drawn and
     /// tested in a language whose words are longest, with no saved preference touched and no owner to ask for the file.
     pub(crate) language: Option<DemoLanguage>,
@@ -117,13 +119,14 @@ fn bounded(flag: &str, value: &str, most: usize) -> Result<usize, String> {
 }
 
 /// Judge the arguments of a demo run. `--demo` itself, or any `--demo-*` argument, is what
-/// brought the run here (see [`crate::config_from`]); within them only the known set is
+/// brought the run here (see [`crate::native::run`]); within them only the known set is
 /// allowed, so a typo fails loudly rather than silently doing nothing of what was meant.
 ///
 /// * `--demo` opens the Send screen, with the fixture's own size.
 /// * `--demo-page` opens a main screen or Settings tab by name. `extensions` opens the Store unless a real extension preview is supplied.
 ///   Use `plugins` for Settings → Extensions, `diagnostics` for local diagnostics, or `device` for the application update.
 /// * `--demo-peers=N`, `--demo-transfers=N` size the fixture, bounded.
+/// * `--demo-renderer=software|opengl|vulkan` requires one presenter without fallback.
 /// * `--demo-replay=HZ` changes the snapshot that many times a second (see [`replay`]).
 /// * `--demo-probe=SECONDS` measures the window for that long after its first frame, writes
 ///   the report (see [`crate::probe`]) and ends; `--demo-probe-out=PATH` names the file the
@@ -142,6 +145,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Spec, String> {
         transfers: 4,
         replay_hz: 0,
         probe: None,
+        renderer: None,
         language: None,
         extension: Vec::new(),
         link: None,
@@ -186,6 +190,13 @@ pub(crate) fn parse(args: &[String]) -> Result<Spec, String> {
                 ));
             }
             spec.extension.push(folder);
+        } else if let Some(value) = argument.strip_prefix("--demo-renderer=") {
+            spec.renderer = Some(match value {
+                "software" => xen::Backend::Software,
+                "opengl" => xen::Backend::OpenGl,
+                "vulkan" => xen::Backend::Vulkan,
+                _ => return Err("--demo-renderer takes software, opengl or vulkan".to_owned()),
+            });
         } else if let Some(theme) = argument.strip_prefix("--demo-theme=") {
             spec.dark = Some(match theme {
                 "dark" => true,
@@ -210,7 +221,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Spec, String> {
             return Err(format!(
                 "Unknown argument {argument:?}: the demo takes only --demo, --demo-page, \
                  --demo-peers, --demo-transfers, --demo-language, --demo-extension, --demo-link, \
-                 --demo-theme, --demo-replay, --demo-probe, --demo-probe-out and --demo-probe-scroll"
+                 --demo-theme, --demo-renderer, --demo-replay, --demo-probe, --demo-probe-out and --demo-probe-scroll"
             ));
         }
     }
@@ -525,6 +536,7 @@ mod tests {
             "--verbose",
             "--demo-page",
             "--demo-replay=121",
+            "--demo-renderer=automatic",
             "--demo-probe=0",
             "--demo-probe=601",
             "--demo-probe-out=",
@@ -619,6 +631,7 @@ mod tests {
             transfers: 3,
             replay_hz: 0,
             probe: None,
+            renderer: None,
             language: None,
             extension: Vec::new(),
             link: None,

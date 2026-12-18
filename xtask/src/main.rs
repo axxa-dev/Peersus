@@ -1,5 +1,5 @@
 use std::{
-    env,
+    env, fs,
     path::Path,
     process::{Command, ExitCode},
 };
@@ -172,18 +172,88 @@ fn android_native(
             &["scripts/build-android-native.py", "--output", &destination],
         )?;
     }
+    stage_engine_java()
+}
+
+/// The folder of the one `xen-ui` package in `cargo metadata`'s output.
+fn engine_package_directory(metadata: &serde_json::Value) -> Result<std::path::PathBuf, String> {
+    let mut manifests = metadata["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|package| package["name"] == "xen-ui")
+        .filter_map(|package| package["manifest_path"].as_str());
+    match (manifests.next(), manifests.next()) {
+        (Some(manifest), None) => Path::new(manifest)
+            .parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| format!("xen-ui manifest has no folder: {manifest}")),
+        (None, _) => Err("the build resolves no xen-ui package".into()),
+        (Some(_), Some(_)) => Err("the build resolves more than one xen-ui package".into()),
+    }
+}
+
+/// Gradle compiles the engine's activity class from the same `xen-ui` version the native library was built with:
+/// the class is copied from the resolved package, never kept in this repository.
+fn stage_engine_java() -> Result<(), String> {
+    let output = Command::new("cargo")
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .output()
+        .map_err(|error| format!("cargo metadata: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("cargo metadata exited with {}", output.status));
+    }
+    let metadata = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("cargo metadata: {error}"))?;
+    let source = engine_package_directory(&metadata)?.join("android/java");
+    let destination = Path::new("target/android/xen-java");
+    if destination.exists() {
+        fs::remove_dir_all(destination)
+            .map_err(|error| format!("{}: {error}", destination.display()))?;
+    }
+    let mut pending = vec![source.clone()];
+    let mut copied = 0;
+    while let Some(folder) = pending.pop() {
+        let entries =
+            fs::read_dir(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        for entry in entries {
+            let path = entry
+                .map_err(|error| format!("{}: {error}", folder.display()))?
+                .path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "java")
+            {
+                let relative = path
+                    .strip_prefix(&source)
+                    .map_err(|error| error.to_string())?;
+                let target = destination.join(relative);
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|error| format!("{}: {error}", parent.display()))?;
+                }
+                fs::copy(&path, &target)
+                    .map_err(|error| format!("{}: {error}", target.display()))?;
+                copied += 1;
+            }
+        }
+    }
+    if copied == 0 {
+        return Err(format!("no Java source in {}", source.display()));
+    }
     Ok(())
 }
 
-/// The interface with its development-only features on (the read-only demo and its headless
-/// window), which no product build has and the workspace-wide steps therefore never compile.
+/// Compile the read-only demo and its measuring examples, absent from product builds.
 const DEVELOPMENT_INTERFACE: &[&str] = &[
     "--locked",
     "-p",
     "peersus-ui",
     "--all-targets",
     "--features",
-    "headless",
+    "demo",
 ];
 
 #[derive(Clone, Copy)]
@@ -329,9 +399,8 @@ fn task(name: &str) -> Result<(), String> {
                 "--exclude",
                 "peersus-ui-android",
             ])?;
-            // The demo and its headless window: their own tests, and the screens opened,
-            // pressed and drawn with no display; and the vendored toolkit's own tests of the
-            // components it carries local changes to (`toolkit_`, see peersus-ui's lib.rs).
+            // Xen screen tests run in the default workspace gate. Exercise the additional
+            // fixture and timing paths, which require the development-only feature.
             // Library tests only: an integration test would make Cargo build the program with
             // the feature on, in the place where the ordinary development build is expected.
             cargo(&[
@@ -341,13 +410,11 @@ fn task(name: &str) -> Result<(), String> {
                 "-p",
                 "peersus-ui",
                 "--features",
-                "headless",
+                "demo",
                 "--lib",
                 "--",
-                "demo",
-                "headless::",
-                "canvas_view::",
-                "toolkit_",
+                "demo::",
+                "probe::",
             ])?;
             // Integration tests build an executable with an ephemeral identity. Cargo would
             // otherwise replace the ordinary executable in the shared development directory.
@@ -679,7 +746,9 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{UpdateBuild, desktop_build_args, identity_test_directory};
+    use super::{
+        UpdateBuild, desktop_build_args, engine_package_directory, identity_test_directory,
+    };
     use std::path::PathBuf;
 
     #[test]
@@ -750,6 +819,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_engine_java_comes_from_exactly_one_resolved_package() {
+        let package = |name: &str, manifest: &str| serde_json::json!({ "name": name, "manifest_path": manifest });
+        let one = serde_json::json!({ "packages": [
+            package("xen-kit", "/registry/xen-kit-1/Cargo.toml"),
+            package("xen-ui", "/registry/xen-ui-1/Cargo.toml"),
+        ] });
+        assert_eq!(
+            engine_package_directory(&one),
+            Ok(PathBuf::from("/registry/xen-ui-1"))
+        );
+        let none = serde_json::json!({ "packages": [package("xen-kit", "/registry/xen-kit-1/Cargo.toml")] });
+        assert!(engine_package_directory(&none).is_err());
+        assert!(engine_package_directory(&serde_json::json!({})).is_err());
+        let two = serde_json::json!({ "packages": [
+            package("xen-ui", "/registry/xen-ui-1/Cargo.toml"),
+            package("xen-ui", "/registry/xen-ui-2/Cargo.toml"),
+        ] });
+        assert!(engine_package_directory(&two).is_err());
     }
 
     #[test]

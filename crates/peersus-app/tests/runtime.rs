@@ -919,11 +919,35 @@ async fn clearing_the_history_forgets_finished_transfers_on_that_device_only_by_
     fn refused<T, E: std::fmt::Display>(reply: Result<T, E>) -> Option<String> {
         reply.err().map(|refusal| refusal.to_string())
     }
+    // Before any platform placed it: a desktop whose opener takes a path would open the saved file itself, and this owner
+    // has no desktop; elsewhere there is nothing to open yet. What went out has no file here on any device.
+    assert_eq!(
+        arrived.saved_file(),
+        Some(destination.join("note.bin").as_path())
+    );
+    assert_eq!(gone_out.saved_file(), None);
     assert_eq!(
         refused(
             receiver
                 .command(Command::OpenReceivedFile {
                     transfer: arrived.id.clone()
+                })
+                .await
+        ),
+        Some(
+            if cfg!(target_os = "linux") {
+                "Opening a received file is not supported on this device"
+            } else {
+                "This transfer has no saved file to open"
+            }
+            .to_owned()
+        )
+    );
+    assert_eq!(
+        refused(
+            sender
+                .command(Command::OpenReceivedFile {
+                    transfer: gone_out.id.clone()
                 })
                 .await
         ),

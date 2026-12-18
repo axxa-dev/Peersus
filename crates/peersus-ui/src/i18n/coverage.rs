@@ -223,7 +223,7 @@ fn record(found: &mut Vec<Literal>, code: &str, macros: &[(String, usize)], text
 }
 
 /// Production code only: every item compiled only for tests or for the development builds (`#[cfg(test)]`, and a `cfg`
-/// naming the `demo` or `headless` feature without `not`) taken out wherever it stands (a test module, a test-only
+/// naming the `demo` feature without `not`) taken out wherever it stands (a test module, a test-only
 /// `use`, a helper, the extension preview), and everything around and after it kept. Cutting each file at its first test
 /// item dropped every line below an early test-only `use` or the first inline test module: most of `view.rs` was never read.
 fn production(path: &Path) -> String {
@@ -231,14 +231,12 @@ fn production(path: &Path) -> String {
 }
 
 fn without_test_items(source: &str) -> String {
-    const MARK: &str = "#[cfg(";
+    const MARK: &str = "#[";
     let development = |attribute: &str| {
-        attribute == "#[cfg(test)]"
-            || ["feature = \"demo\"", "feature = \"headless\""]
-                .iter()
-                .any(|feature| {
-                    attribute.contains(feature) && !attribute.contains(&format!("not({feature})"))
-                })
+        matches!(attribute, "#[test]" | "#[cfg(test)]")
+            || attribute.starts_with("#[cfg(all(test,")
+            || (attribute.contains("feature = \"demo\"")
+                && !attribute.contains("not(feature = \"demo\")"))
     };
     let mut kept = String::with_capacity(source.len());
     let mut rest = source;
@@ -371,8 +369,7 @@ const WINDOW_FILES_WITHOUT_WORDS: &[&str] = &[
     "i18n.rs",
     "coverage.rs",
     "tests.rs",
-    "layout_regression.rs",
-    "headless.rs",
+    "testing.rs",
     "probe.rs",
     "main.rs",
 ];
@@ -384,6 +381,8 @@ const WINDOW_NAMES: &[&str] = &[
     "Android",
     "Linux",
     "Windows",
+    "OpenGL",
+    "Vulkan",
     "OpenGL ES",
     "FreeBSD",
     "KB",
@@ -396,8 +395,6 @@ const WINDOW_NAMES: &[&str] = &[
     "PEERSUS_HEALED",
     "Peersus \u{b7} {name}",
     "Alex's laptop",
-    // Linux kernel field read by the disposable Android renderer probe.
-    "Pss:",
     // The name English gives itself.
     "English",
 ];
@@ -484,14 +481,19 @@ fn every_sentence_a_person_can_be_shown_is_a_message_of_the_template() {
     let mut missing = Vec::new();
     let mut scanned = 0;
     let mut window = Vec::new();
-    sources(&crates.join("peersus-ui/src"), &mut window);
+    let source = crates.join("peersus-ui/src");
+    sources(&source, &mut window);
     for path in &window {
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         if WINDOW_FILES_WITHOUT_WORDS.contains(&name)
-            || path.components().any(|part| part.as_os_str() == "headless")
+            || path.strip_prefix(&source).is_ok_and(|relative| {
+                relative
+                    .components()
+                    .any(|part| part.as_os_str() == "tests")
+            })
         {
             continue;
         }
@@ -608,6 +610,8 @@ fn every_test_item_is_left_out_and_the_code_after_each_is_read() {
         const SECOND: &str = "A sentence after a test module";
         #[cfg(test)]
         mod tests;
+        #[test]
+        fn standalone() { let label = "A made-up fixture"; }
         const THIRD: &str = "A sentence at the end";
         #[cfg(all(feature = "demo", not(target_os = "android")))]
         fn preview() { let folder = "A sentence of the demo only"; }

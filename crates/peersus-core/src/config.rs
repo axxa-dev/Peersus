@@ -361,6 +361,9 @@ pub struct Settings {
     /// Whether this window’s first-run practice was finished or skipped.
     #[serde(default, skip_serializing_if = "is_false")]
     pub tutorial_seen: bool,
+    /// Whether the expanded data and security risk notice has appeared on this device.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub risk_notice_seen: bool,
     /// Whether a file that is offered is saved without asking, into [`Settings::save_folder`]. OFF by default: a person who
     /// has just started is asked where each file goes, instead of finding out afterwards where it went. With it on, files
     /// are saved on their own.
@@ -580,6 +583,7 @@ impl Default for Settings {
             back_twice_to_leave: true,
             settings_visits: 0,
             tutorial_seen: false,
+            risk_notice_seen: false,
             auto_save: false,
             send_instantly: false,
             resume_transfers: false,
@@ -976,6 +980,9 @@ pub struct SettingsPatch {
     /// The window records that the first-run tutorial was finished or skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tutorial_seen: Option<bool>,
+    /// The window records the first time the expanded risk notice is visible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk_notice_seen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_finger_settings: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1143,6 +1150,9 @@ impl SettingsPatch {
         if let Some(value) = self.tutorial_seen {
             next.tutorial_seen = value;
         }
+        if let Some(value) = self.risk_notice_seen {
+            next.risk_notice_seen = value;
+        }
         if let Some(value) = self.two_finger_settings {
             next.two_finger_settings = value;
         }
@@ -1238,6 +1248,7 @@ mod tests {
             save_folder: Some(std::path::PathBuf::from("/home/source/Peersus")),
             nearby_near_at: Some(-40),
             tutorial_seen: true,
+            risk_notice_seen: true,
             crash_capture: true,
             ..Settings::default()
         };
@@ -1256,6 +1267,7 @@ mod tests {
             "save_folder",
             "nearby_near_at",
             "tutorial_seen",
+            "risk_notice_seen",
             "crash_capture",
             "layout",
         ] {
@@ -1295,7 +1307,7 @@ mod tests {
         assert_eq!(next.network, here.network);
         assert_eq!(next.save_folder, None);
         assert_eq!(next.nearby_near_at, None);
-        assert!(!next.tutorial_seen && !next.crash_capture);
+        assert!(!next.tutorial_seen && !next.risk_notice_seen && !next.crash_capture);
         // Extension values, kept-current extensions and bindings are judged by the receiving device, not taken here.
         assert_eq!(next.plugins, here.plugins);
         next.validate().unwrap();
@@ -1379,6 +1391,32 @@ mod tests {
             .unwrap()
             .tutorial_seen
         );
+    }
+
+    #[test]
+    fn risk_notice_seen_is_optional_in_old_settings_and_preserved_by_unrelated_patches() {
+        let fresh = Settings::default();
+        let serialized = serde_json::to_value(&fresh).unwrap();
+        assert!(serialized.get("risk_notice_seen").is_none());
+        let loaded: Settings = serde_json::from_value(serialized).unwrap();
+        assert!(!loaded.risk_notice_seen);
+        let seen = SettingsPatch {
+            risk_notice_seen: Some(true),
+            ..SettingsPatch::default()
+        }
+        .apply(&loaded)
+        .unwrap();
+        assert_eq!(
+            seen,
+            Settings {
+                risk_notice_seen: true,
+                ..fresh
+            }
+        );
+        let reopened: Settings =
+            serde_json::from_value(serde_json::to_value(seen).unwrap()).unwrap();
+        let unrelated: SettingsPatch = serde_json::from_str(r#"{"reduced_motion":true}"#).unwrap();
+        assert!(unrelated.apply(&reopened).unwrap().risk_notice_seen);
     }
 
     #[test]

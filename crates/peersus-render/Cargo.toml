@@ -12,7 +12,7 @@ publish.workspace = true
 test-clock = []
 
 [dependencies]
-# `webp`: the decoder of `picture`, and the same feature set the window enables, so one Skia build serves both.
+# `webp`: the decoder of `picture`.
 freya-skia-safe = { workspace = true, features = ["textlayout", "webp"] }
 peersus-api.workspace = true
 thiserror.workspace = true

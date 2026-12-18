@@ -25,6 +25,13 @@ mod built {
 }
 
 impl Credit {
+    fn package(&self) -> &'static str {
+        match self.name {
+            "Xen" => "xen-ui",
+            name => name,
+        }
+    }
+
     /// Its version as it is built: the lockfile's, every one of them when the package is there more than once, or for
     /// Skia the release the renderer bindings fetch and build. `None` for a credit that is not one package (a family of
     /// crates, or a library built inside another).
@@ -32,10 +39,9 @@ impl Credit {
         if self.name == "Skia" {
             return Some(built::SKIA).filter(|version| !version.is_empty());
         }
-        let package = self.name.to_ascii_lowercase();
         built::VERSIONS
             .iter()
-            .find(|(name, _)| *name == package)
+            .find(|(name, _)| name.eq_ignore_ascii_case(self.package()))
             .map(|(_, version)| *version)
     }
 
@@ -138,10 +144,10 @@ pub const SECTIONS: &[Section] = &[
         title: "INTERFACE",
         credits: &[
             credit(
-                "Freya",
-                "The windows, layout and components of this application. Local core/component manifest patches replace the unmaintained paste macro with pastey; upstream MIT attribution is retained.",
-                "MIT",
-                "https://github.com/marc2332/freya",
+                "Xen",
+                "The windows, layout and components of this application.",
+                "Apache-2.0",
+                "https://github.com/axxa-dev/Xen",
             ),
             credit(
                 "rfd",
@@ -162,30 +168,6 @@ pub const SECTIONS: &[Section] = &[
                 "https://github.com/z-galaxy/zbus",
             ),
             credit(
-                "mundy",
-                "Desktop appearance and accessibility preferences. A local Linux portal patch migrates to zbus 6 without disabling preference support; platform verification is pending.",
-                "Apache-2.0",
-                "https://github.com/tautropfli/mundy",
-            ),
-            credit(
-                "atspi",
-                "Linux assistive-technology protocol. Local common/proxy ports retain XML signature validation on maintained zbus wire APIs. Protocol regressions and isolated bus registration pass; full screen-reader/platform verification remains pending.",
-                "Apache-2.0 OR MIT",
-                "https://github.com/odilia-app/atspi",
-            ),
-            credit(
-                "accesskit",
-                "Accessibility tree and Linux platform integration. Local Unix/AT-SPI compatibility ports retain assistive-technology support during the maintained-bus migration.",
-                "MIT OR Apache-2.0",
-                "https://github.com/AccessKit/accesskit",
-            ),
-            credit(
-                "zbus-lockstep",
-                "Validates accessibility wire signatures against their XML definitions. Local library and macro ports retain these checks with the maintained zbus and introspection XML APIs.",
-                "MIT",
-                "https://github.com/luukvanderduim/zbus-lockstep",
-            ),
-            credit(
                 "qrcodegen",
                 "Makes the code that another device scans to join.",
                 "MIT",
@@ -204,45 +186,45 @@ pub const SECTIONS: &[Section] = &[
         credits: &[
             credit(
                 "Skia",
-                "Draws everything on the screen, text and shapes alike.",
+                "Draws the text and shapes of extension canvases in their helper processes.",
                 "BSD-3-Clause",
                 "https://skia.org",
             ),
             credit(
                 "FreeType",
-                "Shapes the letters of the text.",
+                "Draws letters for extension canvases.",
                 "FTL",
                 "https://freetype.org",
             ),
             credit(
                 "tiny-skia",
-                "A small drawing library used where Skia is not.",
+                "Rasterises vector shapes in the window.",
                 "BSD-3-Clause",
                 "https://github.com/RazrFalcon/tiny-skia",
             ),
             credit(
-                "sctk-adwaita",
-                "Wayland window decorations. Winit selects the published skrifa title renderer.",
+                "harfrust",
+                "Shapes the text in the window: which glyph each letter becomes and where it sits.",
                 "MIT",
-                "https://github.com/PolyMeilex/sctk-adwaita",
+                "https://github.com/harfbuzz/harfrust",
             ),
             credit(
-                "skrifa",
-                "Parses and draws Wayland title fonts instead of the unmaintained ttf-parser chain.",
+                "read-fonts",
+                "Reads font files: the application's own typeface and the fonts installed on the device, for letters it lacks.",
                 "MIT OR Apache-2.0",
                 "https://github.com/googlefonts/fontations",
             ),
             credit(
-                "pastey",
-                "Maintained token-pasting macros used by local compatibility patches in Freya and rav1e. Only dependency manifests change; upstream source and licenses are retained.",
-                "MIT OR Apache-2.0",
-                "https://github.com/as1100k/pastey",
+                "fontconfig",
+                "Asks the Linux font configuration which installed font has a character.",
+                "MIT",
+                "https://github.com/yeslogic/fontconfig-rs",
             ),
             credit(
-                "rav1e",
-                "AV1 encoding in the image dependency chain, with a local pastey dependency migration.",
-                "BSD-2-Clause",
-                "https://github.com/xiph/rav1e",
+                "pastey",
+                "Joins names in Rust macros during compilation.",
+                "MIT OR Apache-2.0",
+                "https://github.com/as1100k/pastey",
             ),
         ],
     },
@@ -519,7 +501,7 @@ mod tests {
                 }
                 Some(version) => {
                     // Each version shown is one the lockfile has for exactly this package.
-                    let package = name.to_ascii_lowercase();
+                    let package = credit.package().to_ascii_lowercase();
                     for one in version.split(" / ") {
                         let entry = format!("name = \"{package}\"\nversion = \"{one}\"");
                         assert!(
@@ -645,13 +627,17 @@ mod tests {
     }
 
     /// The names of the packages in `Cargo.lock`, read as text so that no parser is added for it.
-    fn locked_packages() -> Vec<String> {
+    fn locked_packages() -> Vec<&'static str> {
         include_str!("../../../Cargo.lock")
-            .lines()
-            .filter_map(|line| {
-                line.strip_prefix("name = \"")?
+            .split("[[package]]")
+            .skip(1)
+            .filter_map(|entry| {
+                entry
+                    .trim_start()
+                    .lines()
+                    .next()?
+                    .strip_prefix("name = \"")?
                     .strip_suffix('"')
-                    .map(str::to_owned)
             })
             .collect()
     }
@@ -663,7 +649,7 @@ mod tests {
         let packages = locked_packages();
         fn lookup(credit: &str) -> &str {
             match credit {
-                "Freya" => "freya",
+                "Xen" => "xen-ui",
                 "Tokio" => "tokio",
                 "Serde" => "serde",
                 "RustCrypto" => "sha2",
@@ -677,7 +663,7 @@ mod tests {
                 }
                 let wanted = lookup(credit.name);
                 assert!(
-                    packages.iter().any(|p| p == wanted),
+                    packages.contains(&wanted),
                     "{} is credited but no package called {wanted} is in Cargo.lock",
                     credit.name
                 );
@@ -708,12 +694,11 @@ mod tests {
             ("hmac", "RustCrypto"),
             ("subtle", "RustCrypto"),
             ("zeroize", "RustCrypto"),
-            ("freya-android", "Freya"),
-            ("freya-core", "Freya"),
-            ("freya-testing", "Freya"),
-            ("freya-winit", "Freya"),
+            ("xen-kit", "Xen"),
+            ("xen-vector", "Xen"),
+            ("xen-fonts", "Xen"),
             ("freya-skia-safe", "Skia"),
-            ("winit", "Freya"),
+            ("winit", "Xen"),
             // Byte buffers from the Tokio project (tokio-rs/bytes, MIT), used with its runtime.
             ("bytes", "Tokio"),
         ];
@@ -814,14 +799,21 @@ mod tests {
         ];
         // The keys of [workspace.dependencies], read as text so that no parser is added for it: a key is a line that
         // starts a name and an `=`, inside that table, up to the next table header.
+        // A shared dependency declaration is not a dependency of any program until a
+        // member uses it. Check the packages Cargo actually resolves, including aliases.
+        let resolved = locked_packages();
         let dependencies: Vec<&str> = WORKSPACE
             .lines()
             .skip_while(|line| line.trim() != "[workspace.dependencies]")
             .skip(1)
             .take_while(|line| !line.trim_start().starts_with('['))
             .filter_map(|line| {
-                let (key, _) = line.split_once(" = ")?;
-                (!key.starts_with('#') && !key.starts_with(' ') && !key.contains(' '))
+                let (key, definition) = line.split_once(" = ")?;
+                let package = definition
+                    .split_once("package = \"")
+                    .and_then(|(_, package)| package.split_once('"'))
+                    .map_or(key, |(package, _)| package);
+                (!key.starts_with('#') && !key.contains(' ') && resolved.contains(&package))
                     .then_some(key)
             })
             .collect();

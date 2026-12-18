@@ -25,4 +25,10 @@
         <item quantity="one">Filer som väntar på ditt godkännande: %1$d. Tryck för att granska.</item>
         <item quantity="other">Filer som väntar på ditt godkännande: %1$d. Tryck för att granska.</item>
     </plurals>
+    <string name="remote_input_label">Peersus fjärrstyrning</string>
+    <string name="remote_input_description">Låter en parkopplad enhet som du har tillåtit i Peersus flytta en pekare, trycka, svepa och skriva på den här telefonen. Inget på skärmen läses förutom fältet som det skrivs i.</string>
+    <string name="remote_input_consent_title">Fjärrstyrning använder tillgänglighets-API:et</string>
+    <string name="remote_input_consent_body">Peersus använder Androids tillgänglighets-API (AccessibilityService) för en enda funktion: fjärrstyrning av den här telefonen.\n\nOm du godkänner och slår på den kan en parkopplad enhet som du har tillåtit i Peersus flytta en pekare, trycka, svepa, skriva och använda Bakåt och Hem på den här telefonen, i vilken app som helst, medan den styr telefonen.\n\nVad tjänsten kommer åt: texten i fältet som det skrivs i, endast för att lägga till den skrivna texten. Inget annat på skärmen läses.\n\nPeersus samlar inte in, sparar inte och delar inte något genom den här tjänsten. Inmatningen kommer via den krypterade anslutningen mellan dina parkopplade enheter.\n\nFjärrstyrningen är av tills du slår på den, och du kan när som helst stänga av den här eller i Androids tillgänglighetsinställningar.\n\nGodkänner du att Peersus använder tillgänglighets-API:et för fjärrstyrning av den här telefonen?</string>
+    <string name="remote_input_consent_agree">Godkänn</string>
+    <string name="remote_input_consent_decline">Avböj</string>
 </resources>

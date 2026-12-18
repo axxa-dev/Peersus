@@ -25,4 +25,10 @@
         <item quantity="one">Onayını bekleyen dosya sayısı: %1$d. İncelemek için dokun.</item>
         <item quantity="other">Onayını bekleyen dosya sayısı: %1$d. İncelemek için dokun.</item>
     </plurals>
+    <string name="remote_input_label">Peersus uzaktan kumanda</string>
+    <string name="remote_input_description">Peersus\'ta izin verdiğiniz eşleştirilmiş bir cihazın bu telefonda işaretçiyi hareket ettirmesine, dokunmasına, kaydırmasına ve yazmasına izin verir. Yazı yazılan alan dışında ekrandan hiçbir şey okunmaz.</string>
+    <string name="remote_input_consent_title">Uzaktan kontrol Erişilebilirlik API\'sini kullanır</string>
+    <string name="remote_input_consent_body">Peersus, Android\'in Erişilebilirlik API\'sini (AccessibilityService) tek bir özellik için kullanır: bu telefonun uzaktan kontrolü.\n\nKabul edip açarsanız, Peersus\'ta izin verdiğiniz eşleştirilmiş bir cihaz, bu telefonu kontrol ettiği sürece herhangi bir uygulamada işaretçiyi hareket ettirebilir, dokunabilir, kaydırabilir, yazabilir ve Geri ile Ana Ekran\'ı kullanabilir.\n\nHizmetin eriştiği şey: yazı yazılan alanın metni, yalnızca yazılan metni eklemek için. Ekrandaki başka hiçbir şey okunmaz.\n\nPeersus bu hizmet aracılığıyla hiçbir şey toplamaz, saklamaz veya paylaşmaz. Girdiler, eşleştirilmiş cihazlarınız arasındaki şifreli bağlantı üzerinden gelir.\n\nUzaktan kontrol siz açana kadar kapalı kalır ve onu istediğiniz zaman buradan veya Android\'in erişilebilirlik ayarlarından kapatabilirsiniz.\n\nPeersus\'un bu telefonun uzaktan kontrolü için Erişilebilirlik API\'sini kullanmasını kabul ediyor musunuz?</string>
+    <string name="remote_input_consent_agree">Kabul ediyorum</string>
+    <string name="remote_input_consent_decline">Reddediyorum</string>
 </resources>

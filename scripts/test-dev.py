@@ -38,8 +38,11 @@ class Layout(unittest.TestCase):
             self.assertEqual(configured["ANDROID_HOME"], "/sdk")
             self.assertEqual(configured["ANDROID_NDK"], "/sdk/ndk/27.2.12479018")
             self.assertEqual(configured["ANDROID_NDK_HOME"], configured["ANDROID_NDK"])
-            given = build_layout.environment("android", {"ANDROID_HOME": "/other", "ANDROID_NDK": "/mine"}, Path(root))
+            self.assertEqual(configured["ANDROID_JAR"], "/sdk/platforms/android-36/android.jar")
+            given = build_layout.environment(
+                "android", {"ANDROID_HOME": "/other", "ANDROID_NDK": "/mine", "ANDROID_PLATFORM": "android-37"}, Path(root))
             self.assertEqual((given["ANDROID_HOME"], given["ANDROID_NDK"]), ("/other", "/mine"))
+            self.assertEqual(given["ANDROID_JAR"], "/other/platforms/android-37/android.jar")
 
     @patch("build_layout.host_triple", return_value="x86_64-unknown-linux-gnu")
     def test_explicit_roots_and_targets_are_not_silently_replaced(self, host):

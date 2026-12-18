@@ -19,6 +19,8 @@ Settings shows one Binder section with a single Request permission button. The f
 
 Where it lives: `android/app/src/main/java/dev/peersus/app/Privileged.java` (the order), `InputRecoveryCommands.java` (the accessibility commands, the same for every provider: only Peersus's own service, consent checked again before every write, every command bounded in time and size). The Athena API is vendored unchanged in `android/app/src/main/{aidl,java}/ro/athena/api`; its licence is in `android/app/src/main/assets/`.
 
+Before any of this, the person agrees in the application to what the accessibility service does (`InputConsent.java`, the words in `remote_input_consent_*`): the remote input switch asks no provider, and automatic recovery does not run, until they have. See row B1 of `store-policy-google-play.md`.
+
 ## What uses which order today
 
 | Feature | Order | State |

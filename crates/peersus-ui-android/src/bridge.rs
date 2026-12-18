@@ -8,8 +8,7 @@
 //! (`detachFd`), so the number it passes is Rust's alone from then on: it is made into a `File` here, which closes it
 //! when dropped. Were Java to keep it as well, it would be open twice and closed by neither.
 //!
-//! NO PANIC CROSSES. A panic that unwinds into the Java virtual machine ends the process without a message. Both
-//! entry points run their work inside `catch_unwind`, and a failure is a file that is not kept and not a crash.
+//! JNI callbacks use `java::native` or `catch_unwind` so a panic never unwinds into the Java virtual machine.
 #![allow(unsafe_code)]
 
 use crate::java::{
@@ -23,6 +22,9 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, LazyLock, Mutex, OnceLock},
 };
+
+pub(super) static WINDOW_ARRIVALS: LazyLock<Arc<peersus_ui::native::WindowArrivals>> =
+    LazyLock::new(Default::default);
 
 /// What the picker has handed over, which knows the registry the files are kept in. One for the process, because there is
 /// one activity, and because a native method of Java has no other way to find it.
@@ -52,6 +54,12 @@ pub fn shared(held: Held) -> Picked {
 /// decide which registry those are kept in: that is [`shared`]'s alone, made over the owner's.
 pub fn folders() -> FolderPicked {
     FOLDERS.get_or_init(FolderPicked::default).clone()
+}
+
+/// Both a Java completion and a failure to start delivery answer the same queue.
+pub(super) fn delivered(transfer: String, done: bool) {
+    folders().delivered(transfer, done);
+    WINDOW_ARRIVALS.notify();
 }
 
 /// Start the system's folder picker. Returns at once; the answer comes through `folderChosen`.
@@ -267,13 +275,17 @@ pub fn offer_actions_waiting(wanted: impl Fn(&OfferAction) -> bool) -> bool {
 }
 
 fn push_offer_action(action: OfferAction) {
-    if let Ok(mut kept) = OFFER_ACTIONS.lock() {
-        kept.push(action);
-    }
+    let Ok(mut kept) = OFFER_ACTIONS.lock() else {
+        return;
+    };
+    kept.push(action);
+    drop(kept);
     offer_action_arrived().notify_one();
+    WINDOW_ARRIVALS.notify();
 }
 
 /// A button of the notification was pressed: `kind` is "cancel" or "accept", and `transfer` the offer the button was made for.
+// SAFETY: unique export for NotificationActions.offerAnswered; both strings are borrowed for this call.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_NotificationActions_offerAnswered<'local>(
     mut env: NativeEnv<'local>,
@@ -385,10 +397,12 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_managedUpdateChanged(
         6 => State::Installing,
         _ => State::Unavailable,
     };
-    MANAGED_UPDATE_STATE.send_if_modified(|state| {
-        let changed = *state != update;
-        *state = update;
-        changed
+    let _ = catch_unwind(|| {
+        MANAGED_UPDATE_STATE.send_if_modified(|state| {
+            let changed = *state != update;
+            *state = update;
+            changed
+        });
     });
 }
 
@@ -677,14 +691,17 @@ pub fn activity_is_foreground() -> bool {
     state.resumed && state.screen_on
 }
 
+// SAFETY: unique export for MainActivity.windowInFront(boolean); no Java object is kept.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_windowInFront(
     _env: NativeEnv<'_>,
     _class: JClass<'_>,
     front: jboolean,
 ) {
-    IN_FRONT.store(front, std::sync::atomic::Ordering::SeqCst);
-    publish_activity();
+    let _ = catch_unwind(|| {
+        IN_FRONT.store(front, std::sync::atomic::Ordering::SeqCst);
+        publish_activity();
+    });
 }
 
 /// The most announcements kept between two looks of the owner; the oldest gives way.
@@ -699,6 +716,7 @@ static HEARD: Mutex<std::collections::VecDeque<peersus_app::nearby::Reading>> =
 /// One announcement of one of the application's two nearness services that the phone heard: its data, of anyone's
 /// making, the strength it was heard at, and which service's it is (0 the tag's, 1 an offer to pair). Called by
 /// `NearbyRadio` on the system's thread.
+// SAFETY: unique export for NearbyRadio.heard(byte[], int, int); the array is copied within the JNI frame.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_NearbyRadio_heard(
     mut env: NativeEnv<'_>,
@@ -775,6 +793,7 @@ pub fn ask_nearby_permission() -> Result<(), String> {
     call_activity("askNearbyPermission", "()V", &[])
 }
 
+// SAFETY: unique export for TransferService.startOwner(String); only a global service reference escapes.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_TransferService_startOwner(
     mut env: NativeEnv<'_>,
@@ -799,6 +818,7 @@ pub extern "system" fn Java_dev_peersus_app_TransferService_startOwner(
     }
 }
 
+// SAFETY: unique export for TransferService.releaseService(); the receiver is borrowed only for comparison.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_TransferService_releaseService(
     mut env: NativeEnv<'_>,
@@ -822,6 +842,7 @@ pub fn background_timeout() -> &'static tokio::sync::Notify {
     BACKGROUND_TIMEOUT.get_or_init(tokio::sync::Notify::new)
 }
 
+// SAFETY: unique export for the static MainActivity.backgroundTimedOut() callback.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_backgroundTimedOut(
     _env: NativeEnv<'_>,
@@ -845,6 +866,7 @@ pub fn asleep_now() -> bool {
 
 /// The system's word on whether the phone sleeps. Called by the service from the broadcasts of the screen and of the idle mode, on any
 /// thread, with the window open or closed. Only a CHANGE wakes the owner: the same word twice changes nothing.
+// SAFETY: unique export for TransferService.asleepChanged(boolean); no Java object is kept.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_TransferService_asleepChanged(
     _env: NativeEnv<'_>,
@@ -952,21 +974,6 @@ fn ask_activity<R>(ask: impl FnOnce(&mut Frame<'_, '_>, &JObject<'_>) -> Option<
 /// that asks every half second did on any change of activity.
 pub fn dark_mode_now() -> Option<bool> {
     ask_activity(|java, activity| java.call(activity, "darkModeNow", "()Z", &[]).ok())
-}
-
-/// The usable area as a rectangle (left, top, right, bottom, in pixels), from the activity, on any thread; `None` when the activity cannot answer (it is
-/// not known yet, or it is being torn down). Never from the native application state (`AndroidApp::content_rect`), which takes a lock destroyed with the
-/// activity: a thread of its own that asked after it aborted the process.
-pub fn usable_area() -> Option<(i32, i32, i32, i32)> {
-    ask_activity(|java, activity| {
-        let values = java
-            .call::<Option<Vec<i32>>>(activity, "usableAreaRectangle", "()[I", &[])
-            .ok()??;
-        let [left, top, right, bottom, ..] = values[..] else {
-            return None;
-        };
-        Some((left, top, right, bottom))
-    })
 }
 
 /// Open an explicitly pressed web link; never invoked by startup or a network message.
@@ -1187,18 +1194,6 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_sharedText(
     });
 }
 
-/// Presses of the system's Back that reached the activity, counted: the window closes what is open on top at each change.
-static BACK_PRESSES: OnceLock<tokio::sync::watch::Sender<u64>> = OnceLock::new();
-
-fn back_sender() -> &'static tokio::sync::watch::Sender<u64> {
-    BACK_PRESSES.get_or_init(|| tokio::sync::watch::channel(0).0)
-}
-
-/// What the window watches for Back.
-pub fn back_presses() -> tokio::sync::watch::Receiver<u64> {
-    back_sender().subscribe()
-}
-
 /// Back with nothing open in the window: the activity goes behind the others, as the system's own Back would take it away.
 pub fn to_background() {
     let _ = call_activity("toBackground", "()V", &[]);
@@ -1208,18 +1203,6 @@ pub fn to_background() {
 /// second. Nothing happens when the activity cannot be reached.
 pub fn show_hint(text: &str) {
     let _ = call_activity("showHint", "(Ljava/lang/String;)V", &[Arg::Text(text)]);
-}
-
-/// The system's Back reached the activity (its back callback, or `onBackPressed` before Android 13).
-// SAFETY: no other symbol of this name exists in this library; Java's MainActivity declares it with this signature.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_peersus_app_MainActivity_backPressed<'local>(
-    _env: NativeEnv<'local>,
-    _class: JClass<'local>,
-) {
-    let _ = catch_unwind(|| {
-        back_sender().send_modify(|presses| *presses = presses.wrapping_add(1));
-    });
 }
 
 /// What the activity says for `method`: empty when there is no activity, it cannot say, or it has nothing to say.
@@ -1384,6 +1367,7 @@ pub fn open_picker(several: bool) -> Result<(), String> {
 /// Returns its generation; 0 when a picker is already open or an earlier share has not been taken (Java then refuses the share); and -1 when
 /// the program has not made its state yet, which is what a share that STARTS the application finds: Java then looks again a moment later.
 /// The window learns of the files from the same `Picked` it already holds (see `Picked::take_external`), so nothing else is kept here.
+// SAFETY: unique export for MainActivity.openSharedSelection(); only a generation number is returned.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_openSharedSelection<'local>(
     _env: NativeEnv<'local>,
@@ -1391,11 +1375,20 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_openSharedSelection<'lo
 ) -> jlong {
     catch_unwind(AssertUnwindSafe(|| match PICKED.get() {
         None => -1,
-        Some(picked) => picked.opened_externally().unwrap_or(0) as jlong,
+        Some(picked) => match picked.opened_externally() {
+            Some(generation) => {
+                // Send takes the new external selection. Its gather job wakes
+                // the window separately when the final file batch is ready.
+                WINDOW_ARRIVALS.notify();
+                generation as jlong
+            }
+            None => 0,
+        },
     }))
     .unwrap_or(0)
 }
 
+// SAFETY: unique export for MainActivity.pickerGeneration(); the receiver is not retained.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_pickerGeneration<'local>(
     _env: NativeEnv<'local>,
@@ -1409,6 +1402,7 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_pickerGeneration<'local
     .unwrap_or(0)
 }
 
+// SAFETY: unique export for MainActivity.pickerState(long); only primitive values cross JNI.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_pickerState<'local>(
     _env: NativeEnv<'local>,
@@ -1424,6 +1418,7 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_pickerState<'local>(
 }
 
 /// The complete selected count is sent before the worker opens any descriptor.
+// SAFETY: unique export for MainActivity.pickStarted(long, int); no reference leaves this frame.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_pickStarted<'local>(
     _env: NativeEnv<'local>,
@@ -1441,6 +1436,7 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_pickStarted<'local>(
 }
 
 /// One chosen file: an open descriptor that now belongs to Rust, and the name the provider gave it.
+// SAFETY: unique export for MainActivity.pickedFile(long, int, String); the descriptor is transferred, not borrowed.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_pickedFile<'local>(
     mut env: NativeEnv<'local>,
@@ -1462,10 +1458,11 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_pickedFile<'local>(
 }
 
 /// The picker is done, with files or without them.
+// SAFETY: unique export for the instance method MainActivity.pickFinished(long).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_pickFinished<'local>(
     _env: NativeEnv<'local>,
-    _activity: JClass<'local>,
+    _activity: JObject<'local>,
     generation: jlong,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -1476,6 +1473,7 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_pickFinished<'local>(
 }
 
 /// The folder the person chose, as the tree address Java gives, or null if they backed out.
+// SAFETY: unique export for MainActivity.folderChosen(String); the nullable string is copied in the JNI frame.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_folderChosen<'local>(
     mut env: NativeEnv<'local>,
@@ -1530,7 +1528,7 @@ pub extern "system" fn Java_dev_peersus_app_FolderDelivery_delivered<'local>(
             placed.push((transfer.clone(), address));
             placed_arrived().notify_one();
         }
-        folders().delivered(transfer, done);
+        delivered(transfer, done);
     });
 }
 
@@ -1560,8 +1558,7 @@ fn toast(words: &'static str) {
 
 static LANGUAGE_IMPORT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// SAFETY: the Activity detached this descriptor exactly once. Rust owns it from entry, including rejected selections; the
-/// file is read to at most a language file's size and handed to the owner as text, which checks it.
+// SAFETY: unique export for MainActivity.languageChosen(int). A detached descriptor belongs to Rust even on rejection.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_languageChosen(
     _env: NativeEnv<'_>,
@@ -1624,8 +1621,7 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_languageChosen(
     }));
 }
 
-/// SAFETY: the Activity detached this descriptor exactly once. Rust owns it from entry,
-/// including rejected selections; untrusted provider names never become filesystem paths.
+// SAFETY: unique export for MainActivity.pluginChosen(int, String). Rust owns the detached descriptor from entry.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_MainActivity_pluginChosen(
     mut env: NativeEnv<'_>,
@@ -1692,7 +1688,7 @@ pub extern "system" fn Java_dev_peersus_app_MainActivity_pluginChosen(
     });
 }
 
-/// Access encrypted platform storage; all consent is rendered by the common Freya UI.
+/// Access encrypted platform storage; all consent is rendered by the shared interface.
 pub fn extension_credential_access(
     caller: &str,
     origin: &str,

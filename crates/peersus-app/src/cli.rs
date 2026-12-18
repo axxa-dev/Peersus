@@ -134,6 +134,7 @@ impl Preferences {
             window_buttons_side: None,
             settings_visits: None,
             tutorial_seen: None,
+            risk_notice_seen: None,
             two_finger_settings: self.two_finger_settings,
             back_twice_to_leave: self.back_twice_to_leave,
             allow_relay: self.allow_relay,

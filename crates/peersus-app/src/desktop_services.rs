@@ -143,23 +143,23 @@ impl PlatformServices for DesktopServices {
     }
     #[cfg(target_os = "linux")]
     fn reveal_folder(&self, path: PathBuf) -> UiResponse<()> {
+        // The desktop's own opener shows the folder in the person's file manager.
+        Box::pin(hand_to_desktop_opener(
+            path,
+            "The folder could not be opened",
+        ))
+    }
+    #[cfg(target_os = "linux")]
+    fn open_saved_file(&self, path: PathBuf) -> UiResponse<()> {
         Box::pin(async move {
-            // The desktop's own opener shows the folder in the person's file manager and returns once it handed it over.
-            let opened = tokio::time::timeout(
-                std::time::Duration::from_secs(10),
-                tokio::process::Command::new("xdg-open")
-                    .arg(&path)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .kill_on_drop(true)
-                    .status(),
-            )
-            .await;
-            match opened {
-                Ok(Ok(status)) if status.success() => Ok(()),
-                _ => Err("The folder could not be opened"),
+            // Only a file that is still there, itself: never a link left in its place, and never a folder.
+            let there = tokio::fs::symlink_metadata(&path)
+                .await
+                .is_ok_and(|found| found.is_file());
+            if !there {
+                return Err("The file is no longer where it was saved");
             }
+            hand_to_desktop_opener(path, "The file could not be opened").await
         })
     }
     fn save_extension_file(&self, caller: PluginId, name: String) -> UiResponse<std::fs::File> {
@@ -351,6 +351,26 @@ impl Interaction for DesktopInteraction {
     }
 }
 
+/// Hands `path` to the desktop's own opener, which chooses the program, and returns once it took it over.
+#[cfg(target_os = "linux")]
+async fn hand_to_desktop_opener(path: PathBuf, refusal: &'static str) -> Result<(), &'static str> {
+    let opened = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        tokio::process::Command::new("xdg-open")
+            .arg(&path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .status(),
+    )
+    .await;
+    match opened {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        _ => Err(refusal),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,6 +385,26 @@ mod tests {
             args: json!({"context": context}),
         })
         .await
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn only_a_file_that_is_still_there_is_handed_to_the_opener() {
+        let scratch = tempfile::tempdir().unwrap();
+        let host = DesktopServices::new(scratch.path().into(), scratch.path().into());
+        let file = scratch.path().join("report.pdf");
+        std::fs::write(&file, b"received").unwrap();
+        let link = scratch.path().join("link.pdf");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        // Gone, a folder in its place, or a link left where it was: refused before any program is started.
+        for path in [scratch.path().join("gone.pdf"), scratch.path().into(), link] {
+            assert_eq!(
+                host.open_saved_file(path.clone()).await,
+                Err("The file is no longer where it was saved"),
+                "{}",
+                path.display()
+            );
+        }
     }
 
     #[tokio::test]

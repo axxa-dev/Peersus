@@ -48,7 +48,7 @@ reviews:
     instructions: |
       Core holds the product model and knows no concrete extension. Per-device grants and extension settings
       are generic maps keyed by extension ID. `peersus-ui/src/view.rs` holds all display rules and must not
-      depend on the toolkit; Freya rendering only renders `Snapshot` and contributions. Mobile has its own
+      depend on the toolkit; Xen draws the owner's `Snapshot` and extension contributions. Mobile has its own
       layout (safe-area insets), not a shrunken desktop one. `unsafe_code` is forbidden in these crates.
   - path: "crates/peersus-{ui-android,plugin-android}/**"
     instructions: |
