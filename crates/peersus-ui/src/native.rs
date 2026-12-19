@@ -224,7 +224,7 @@ impl Faces {
         static FACE: std::sync::OnceLock<Result<Typeface, &'static str>> =
             std::sync::OnceLock::new();
         let face = FACE
-            .get_or_init(|| Typeface::new(crate::font::BYTES))
+            .get_or_init(|| Typeface::embedded(crate::font::BYTES))
             .clone()
             .map_err(str::to_owned)?;
         let bold = face.clone().weight(700);

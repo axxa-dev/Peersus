@@ -32,13 +32,9 @@ impl Credit {
         }
     }
 
-    /// Its version as it is built: the lockfile's, every one of them when the package is there more than once, or for
-    /// Skia the release the renderer bindings fetch and build. `None` for a credit that is not one package (a family of
-    /// crates, or a library built inside another).
+    /// Its version as it is built: the lockfile's, every one of them when the package is there more than once. `None`
+    /// for a credit that is not one package (a family of crates).
     pub fn version(&self) -> Option<&'static str> {
-        if self.name == "Skia" {
-            return Some(built::SKIA).filter(|version| !version.is_empty());
-        }
         built::VERSIONS
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(self.package()))
@@ -90,8 +86,8 @@ pub(crate) const LICENCES: &[(&str, &str)] = &[
     ("Peersus · Apache-2.0", include_str!("../../../LICENSE")),
     ("Quicksand · OFL-1.1", crate::font::LICENCE),
     (
-        "Skia · BSD-3-Clause",
-        include_str!("../assets/Skia-LICENSE.txt"),
+        "tiny-skia · BSD-3-Clause",
+        include_str!("../assets/tiny-skia-LICENSE.txt"),
     ),
     (
         "Symphonia · MPL-2.0",
@@ -185,26 +181,26 @@ pub const SECTIONS: &[Section] = &[
         title: "RENDERING",
         credits: &[
             credit(
-                "Skia",
-                "Draws the text and shapes of extension canvases in their helper processes.",
-                "BSD-3-Clause",
-                "https://skia.org",
-            ),
-            credit(
-                "FreeType",
-                "Draws letters for extension canvases.",
-                "FTL",
-                "https://freetype.org",
-            ),
-            credit(
                 "tiny-skia",
-                "Rasterises vector shapes in the window.",
+                "Rasterises vector shapes in the window, and the canvas of an extension in its helper process.",
                 "BSD-3-Clause",
                 "https://github.com/RazrFalcon/tiny-skia",
             ),
             credit(
+                "image",
+                "Reads pictures: the profile picture a person chose and the pictures an extension shows.",
+                "MIT OR Apache-2.0",
+                "https://github.com/image-rs/image",
+            ),
+            credit(
+                "zune-jpeg",
+                "Reads a large photo at a fraction of its size, so an extension never holds it whole.",
+                "MIT OR Apache-2.0 OR Zlib",
+                "https://github.com/etemesi254/zune-image",
+            ),
+            credit(
                 "harfrust",
-                "Shapes the text in the window: which glyph each letter becomes and where it sits.",
+                "Shapes the text in the window and on an extension's canvas: which glyph each letter becomes and where it sits.",
                 "MIT",
                 "https://github.com/harfbuzz/harfrust",
             ),
@@ -394,8 +390,7 @@ pub const SECTIONS: &[Section] = &[
 /// about the application as it is built, so each is kept short and checkable.
 pub const NOTICES: &[&str] = &[
     "Symphonia is used under MPL-2.0, unchanged. That licence asks that changes to its own files be shared; none are made.",
-    "FreeType is used under the FreeType Licence (FTL). Portions of this software are copyright The FreeType Project (freetype.org). All rights reserved.",
-    "Skia is used under the BSD 3-Clause licence. Its copyright notice and licence are reproduced above.",
+    "tiny-skia is used under the BSD 3-Clause licence. Its copyright notices and licence are reproduced above.",
     "The sidebar and menu pictures are derived from IconPark (github.com/bytedance/IconPark), Apache-2.0, Copyright 2019-present Bytedance Inc. They were changed: split into layers, with colours replaced so the theme colours them.",
 ];
 
@@ -486,19 +481,12 @@ mod tests {
     #[test]
     fn every_credit_that_is_one_package_shows_the_version_the_lockfile_builds() {
         let lock = include_str!("../../../Cargo.lock");
-        // Not one package: a family of crates, and a library built inside the renderer.
-        let without = ["FreeType", "RustCrypto"];
+        // Not one package: a family of crates.
+        let without = ["RustCrypto"];
         for credit in SECTIONS.iter().flat_map(|section| section.credits) {
             let name = credit.name;
             match credit.version() {
                 None => assert!(without.contains(&name), "{name}: no version"),
-                Some(_) if name == "Skia" => {
-                    let skia = credit.version().unwrap_or_default();
-                    assert!(
-                        skia.starts_with('m'),
-                        "Skia names its release milestone, not {skia}"
-                    );
-                }
                 Some(version) => {
                     // Each version shown is one the lockfile has for exactly this package.
                     let package = credit.package().to_ascii_lowercase();
@@ -579,19 +567,16 @@ mod tests {
     }
 
     #[test]
-    fn freetype_is_credited_under_the_licence_that_is_used_and_not_the_other_one() {
-        // FreeType is offered under its own licence or under the GPL; the application uses the
-        // first, and a page that named the second would be claiming obligations it does not have.
-        let freetype = SECTIONS
+    fn the_rasterizer_is_credited_with_the_notices_its_licence_asks_to_be_reproduced() {
+        // BSD-3-Clause asks a binary to reproduce the copyright notices and the licence: both holders are in the text
+        // the page shows, read from the file and never retyped.
+        let (_, text) = LICENCES
             .iter()
-            .flat_map(|s| s.credits.iter())
-            .find(|credit| credit.name == "FreeType")
-            .expect("FreeType is credited");
-        assert_eq!(freetype.licence, "FTL");
-        assert!(
-            NOTICES.iter().any(|n| n.contains("FreeType")
-                && n.to_lowercase().contains("portions of this software"))
-        );
+            .find(|(title, _)| title.starts_with("tiny-skia"))
+            .expect("the rasterizer's licence is shown");
+        assert!(text.contains("Google Inc.") && text.contains("Yevhenii Reizner"));
+        assert!(text.contains("Redistributions in binary form must reproduce"));
+        assert!(NOTICES.iter().any(|n| n.contains("tiny-skia")));
     }
 
     #[test]
@@ -644,8 +629,7 @@ mod tests {
 
     #[test]
     fn every_crate_that_is_credited_is_really_in_the_build_so_the_list_cannot_drift() {
-        // Credits that are not Rust crates (the C++ drawing library and its font engine), and
-        // groups named for a family of crates rather than one, are checked by their own prefix.
+        // A group named for a family of crates rather than one is checked by one of its members.
         let packages = locked_packages();
         fn lookup(credit: &str) -> &str {
             match credit {
@@ -658,9 +642,6 @@ mod tests {
         }
         for section in SECTIONS {
             for credit in section.credits {
-                if matches!(credit.name, "Skia" | "FreeType") {
-                    continue;
-                }
                 let wanted = lookup(credit.name);
                 assert!(
                     packages.contains(&wanted),
@@ -697,7 +678,8 @@ mod tests {
             ("xen-kit", "Xen"),
             ("xen-vector", "Xen"),
             ("xen-fonts", "Xen"),
-            ("freya-skia-safe", "Skia"),
+            ("xen-draw", "Xen"),
+            ("xen-scene", "Xen"),
             // Byte buffers from the Tokio project (tokio-rs/bytes, MIT), used with its runtime.
             ("bytes", "Tokio"),
         ];
@@ -773,7 +755,6 @@ mod tests {
             ("clap", "reads the command line"),
             ("toml", "reads one of the two manifest spellings"),
             ("url", "parses addresses; invisible to a person"),
-            ("image", "reads the profile picture a person chose"),
             (
                 "arboard",
                 "the clipboard plugin's own access to the system clipboard",

@@ -239,7 +239,7 @@ fn the_tip_of_the_fuse_is_at_the_top_when_whole_and_goes_round_clockwise_as_it_b
 #[test]
 fn the_lit_arc_starts_exactly_where_the_tip_is_and_sweeps_the_share_that_is_left() {
     let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-2 && (a.1 - b.1).abs() < 1e-2;
-    // On a ring of radius 100 about (100, 100), the point a Skia angle (0 at three o'clock, clockwise) is at.
+    // On a ring of radius 100 about (100, 100), the point an arc's angle (0 at three o'clock, clockwise) is at.
     let at = |degrees: f32| {
         let radians = degrees.to_radians();
         (100. + 100. * radians.cos(), 100. + 100. * radians.sin())

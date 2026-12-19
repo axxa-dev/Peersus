@@ -1624,7 +1624,7 @@ mod bench {
         else {
             return Some(ExitCode::FAILURE);
         };
-        let Ok(face) = xen::Typeface::new(crate::font::BYTES) else {
+        let Ok(face) = xen::Typeface::embedded(crate::font::BYTES) else {
             return Some(ExitCode::FAILURE);
         };
         let done = Rc::new(Cell::new(None));

@@ -156,7 +156,6 @@ jobs:
     runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 150
     env:
-      FORCE_SKIA_BUILD: '1'
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

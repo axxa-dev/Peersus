@@ -44,7 +44,6 @@ jobs:
       id-token: write
       attestations: write
     env:
-      FORCE_SKIA_BUILD: '1'
       PEERSUS_PRIVATE_STORE_BUILD: '0'
       PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
       PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
@@ -62,11 +61,6 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$version" --profile minimal
           rustup default "$version"
-      - name: Skia's build tools
-        run: |
-          # Skia is built from source (FORCE_SKIA_BUILD) with the runner's Xcode Clang; ninja comes pinned from PyPI.
-          python3 -m pip install --disable-pip-version-check --break-system-packages ninja==1.13.0
-          echo "$(python3 -c 'import ninja; print(ninja.BIN_DIR)')" >> "$GITHUB_PATH"
       - name: Programs (development build, optimized)
         run: cargo xtask dev-deploy
       - name: Stage Peersus.app and zip it as the release names its files

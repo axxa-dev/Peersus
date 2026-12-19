@@ -14,7 +14,7 @@ Until both change, the work is this document.
 - **The platform boundary exists.** The interface asks a platform for capabilities (safe area, file picker, camera, folder sink, notifications, clipboard, settings) and never names a platform: `crates/peersus-ui/src/link/platform.rs`. Android is the second column of that boundary (`crates/peersus-ui-android`); iOS would be a third.
 - **One process works.** On Android the owner already runs inside the application process (`crates/peersus-ui-android/src/lib.rs`). iOS forbids child processes, so it needs the same shape.
 - **The extension interpreter needs no JIT.** `wasmi` is a pure interpreter (`crates/peersus-plugin-runtime/Cargo.toml`), so it runs under iOS's ban on executable memory.
-- **Rendering and input are separate from the owner.** Xen can prepare a scene and rasterise it in software. A simulator experiment must still present those pixels on a UIKit surface. The Skia bindings in `peersus-render` concern extension canvases, not the first window.
+- **Rendering and input are separate from the owner.** Xen can prepare a scene and rasterise it in software. A simulator experiment must still present those pixels on a UIKit surface. `peersus-render` concerns extension canvases, not the first window.
 - **Xen supplies the platform plumbing.** The engine has its own host per window system (Wayland, X11, Win32, AppKit, Android activity) and no UIKit host yet: an iOS window is a new host in the engine, not an adapter here.
 - **iroh lists iOS as supported.**
 
@@ -83,7 +83,7 @@ Sideloading is the right first route, not only the easy one: App Store review fo
 ## Not known yet
 
 - Whether the Xen host and its dependencies compile for the simulator and can present on UIKit. No iOS build was attempted.
-- Whether the extension renderer's Skia fork builds for iOS, if the extension-isolation decision calls for it. It is not a prerequisite for the first Xen scene.
+- Whether the extension renderer builds for iOS (it is Rust only; not built there yet), if the extension-isolation decision calls for it. It is not a prerequisite for the first Xen scene.
 - Whether a suitable Mac with Xcode, an iOS SDK and a simulator is available.
 - Software-rendering frame rate on a phone.
 - Whether iroh needs iOS-specific handling around suspension beyond what it documents.

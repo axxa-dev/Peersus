@@ -1,4 +1,4 @@
-# Explicit binary repackaging, NOT a reproducible Rust/Skia source derivation.
+# Explicit binary repackaging, NOT a reproducible source derivation.
 # The caller supplies an immutable staged release directory from scripts/stage-linux.py.
 { pkgs, artifactRoot }:
 let

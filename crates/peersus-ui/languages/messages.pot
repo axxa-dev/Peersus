@@ -1309,16 +1309,16 @@ msgstr ""
 msgid "Reads pairing QR codes from camera frames, including at a slant."
 msgstr ""
 
-msgid "Draws the text and shapes of extension canvases in their helper processes."
+msgid "Reads pictures: the profile picture a person chose and the pictures an extension shows."
 msgstr ""
 
-msgid "Draws letters for extension canvases."
+msgid "Reads a large photo at a fraction of its size, so an extension never holds it whole."
 msgstr ""
 
-msgid "Rasterises vector shapes in the window."
+msgid "Rasterises vector shapes in the window, and the canvas of an extension in its helper process."
 msgstr ""
 
-msgid "Shapes the text in the window: which glyph each letter becomes and where it sits."
+msgid "Shapes the text in the window and on an extension's canvas: which glyph each letter becomes and where it sits."
 msgstr ""
 
 msgid "Reads font files: the application's own typeface and the fonts installed on the device, for letters it lacks."

@@ -15,9 +15,9 @@ CI publishes on relevant `main` pushes or a manual run on `main`; a change on `e
 | `peersus-app` | Single owner, commands, local IPC, plugin lifecycle and store policy; brokers a one-use direct worker-to-window canvas connection on desktop and bounds and shares finished rasters on Android | Never rasterizes a plugin's canvas; on desktop the pixels do not pass through the owner |
 | `peersus-api` | Shared identifiers, manifests, contributions, page elements, canvas wire formats, permissions and service messages | Plain data and validation; no hub, process, OS handle or GUI toolkit |
 | `peersus-plugin` | Runs plugins for the application: the hub that routes calls and events, process supervision, control/data framing and platform-provided launchers | Speaks only the `peersus-api` contract; execution is separate from manifest policy |
-| `peersus-plugin-runtime` | WASM interpreter and worker bootstrap with canvas handle and frame transport contracts; separate native helper and C SDK | Runs in the extension's process, not in the application; the light WASM helper does not link Skia |
+| `peersus-plugin-runtime` | WASM interpreter and worker bootstrap with canvas handle and frame transport contracts; separate native helper and C SDK | Runs in the extension's process, not in the application; the light WASM helper does not link the renderer |
 | `peersus-plugin-canvas` | Dedicated WASM worker backend that adds canvas rendering and picture and audio decoding to the runtime | Heavy work stays in the extension's process, separate from the light interpreter and the window |
-| `peersus-render` | Validates `PSD1` drawing commands and rasterizes them with Skia CPU | Linked into the extension's own process (desktop WASM helper, Android isolated WASM worker); neither owner nor window runs it |
+| `peersus-render` | Validates `PSD1` drawing commands and rasterizes them on the CPU with Xen's canvas (`xen-draw`) | Linked into the extension's own process (desktop WASM helper, Android isolated WASM worker); neither owner nor window runs it |
 | `peersus-plugin-android` | Android extension worker entry | Android lifecycle and Binder integration are platform concerns |
 | `peersus-clipboard-platform` | System clipboard owner and change observation | Shared by native extensions and the application's clipboard service; itself not an extension |
 | `peersus-diagnostics` | Structured desktop/Android tracing, bounded desktop log retention, development-only desktop incident reports, and starting/stopping opt-in crash capture (`crash_watch`) | Processes configure their own sinks; trusted WASM workers receive the owner's report directory, and the watchdog observes progress without controlling the process. No crash handler runs inside a program |
@@ -194,10 +194,10 @@ Native extensions run with the desktop user's or Android application's privilege
 
 ### Extension-rendered canvases
 
-The extension computes and renders its own scene. A WASM extension submits a bounded display list to `canvas_present`, which rasterizes it with Skia CPU inside its own helper or Android isolated worker. Native libraries and standalone executables render with their own engine. All three send finished `PSF1` frames; the desktop owner never receives those frames or rasterizes them.
+The extension computes and renders its own scene. A WASM extension submits a bounded display list to `canvas_present`, which rasterizes it on the CPU inside its own helper or Android isolated worker. Native libraries and standalone executables render with their own engine. All three send finished `PSF1` frames; the desktop owner never receives those frames or rasterizes them.
 
 ```text
-WASM extension + its process: PSD1 list → Skia CPU → PSF1 RGBA
+WASM extension + its process: PSD1 list → CPU canvas → PSF1 RGBA
 native library or executable: its own renderer → PSF1 RGBA
 desktop owner: authenticate the claim → authorize a one-use connection to the mounted window
 desktop extension → private local socket → window: validate → Xen surface + described interaction regions

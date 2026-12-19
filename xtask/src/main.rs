@@ -18,7 +18,6 @@ fn run_with(program: &str, args: &[&str], environment: &[(&str, &str)]) -> Resul
     eprintln!("+ {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
-        .env("FORCE_SKIA_BUILD", "1")
         .envs(environment.iter().copied())
         .status()
         .map_err(|error| format!("cannot execute {program}: {error}"))?;

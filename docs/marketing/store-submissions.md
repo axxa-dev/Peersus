@@ -42,12 +42,12 @@ Issue draft:
 
 ## F-Droid (builds from source)
 
-First-time apps go through an RFP issue at https://gitlab.com/fdroid/rfp/-/issues (template filled), or a merge request adding `metadata/ro.peersus.yml` to a fork of fdroiddata that passes `fdroid lint` and `fdroid build` ([CONTRIBUTING](https://gitlab.com/fdroid/fdroiddata/blob/master/CONTRIBUTING.md)). F-Droid rebuilds the app on its servers, so the recipe must build Rust for two Android ABIs, the Xen window and the separate Skia canvas renderer from source and the Gradle app with no prebuilt binaries. Expect the review to take a while; start with the RFP so a packager can judge feasibility.
+First-time apps go through an RFP issue at https://gitlab.com/fdroid/rfp/-/issues (template filled), or a merge request adding `metadata/ro.peersus.yml` to a fork of fdroiddata that passes `fdroid lint` and `fdroid build` ([CONTRIBUTING](https://gitlab.com/fdroid/fdroiddata/blob/master/CONTRIBUTING.md)). F-Droid rebuilds the app on its servers, so the recipe must build Rust for two Android ABIs, the Xen window and the separate canvas renderer from source and the Gradle app with no prebuilt binaries. Expect the review to take a while; start with the RFP so a packager can judge feasibility.
 
 RFP draft:
 
 > **Name:** Peersus · **Package:** `ro.peersus` · **License:** Apache-2.0
 > **Source:** https://github.com/axxa-dev/Peersus · **Issues:** https://github.com/axxa-dev/Peersus/issues
-> **Build:** Rust workspace (MSRV 1.96) via `cargo xtask`, Android NDK 27, Xen UI and source-built Skia for extension canvases, Gradle `community` flavor, no Google services.
+> **Build:** Rust workspace (MSRV 1.96) via `cargo xtask`, Android NDK 27, Xen UI and its CPU canvas for extension canvases, Gradle `community` flavor, no Google services.
 > **Anti-features to consider:** NonFreeNet? no (relay is self-hostable and optional).
 > **Description:** as the IzzyOnDroid draft.

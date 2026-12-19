@@ -25,10 +25,14 @@ peersus-clipboard-platform = { path = "crates/peersus-clipboard-platform" }
 # The Xen engine (https://github.com/axxa-dev/Xen), from crates.io. Its development pre-releases may change the API
 # between any two of them, so every Xen crate names the same one exactly; moving to another is a deliberate change.
 # Without the engine's Wayland title bar: the application paints its own frame on every platform.
-xen = { package = "xen-ui", version = "=0.1.0-dev.2", default-features = false, features = ["bundled-font"] }
-xen-kit = { version = "=0.1.0-dev.2", default-features = false, features = ["bundled-font"] }
-xen-vector = "=0.1.0-dev.2"
-xen-fonts = "=0.1.0-dev.2"
+xen = { package = "xen-ui", version = "=0.1.0-dev.3", default-features = false, features = ["bundled-font"] }
+xen-kit = { version = "=0.1.0-dev.3", default-features = false, features = ["bundled-font"] }
+xen-vector = "=0.1.0-dev.3"
+xen-fonts = "=0.1.0-dev.3"
+# What Xen draws with, without its window host: the canvas of an extension is drawn in the extension's helper
+# process, which must not link a window (on Android the host needs an activity's entry point).
+xen-draw = { version = "=0.1.0-dev.3", default-features = false }
+xen-scene = "=0.1.0-dev.3"
 # The NDK types of Xen's `AndroidApp` (its configuration): the version the activity crate Xen uses was built with.
 ndk = { version = "0.9", default-features = false }
 tracing = "0.1.41"
@@ -105,8 +109,11 @@ peersus-app = { path = "crates/peersus-app" }
 # PNG, and JPEG for the one place that reads a picture a person chose on their own disk (the profile
 # picture). Features add across the whole build, so JPEG is compiled in everywhere; what keeps a
 # plugin from reading it is that the clipboard plugin names the PNG decoder and never asks the data
-# which kind it is, so a picture another device sends is only ever read as PNG. No other format.
+# which kind it is, so a picture another device sends is only ever read as PNG. The canvas helper
+# alone adds WebP, GIF and BMP (`peersus-render`), for a picture an extension decodes in its own process.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
+# The JPEG decoder under `image`, at the version it resolves to.
+zune-jpeg = "=0.5.17"
 # Text only, and without `image-data`: that feature is what makes the library decode whatever
 # picture another application puts on the clipboard, with no limit. A central entry must never
 # turn it back on. NOT BOUNDED all the same: reading text still collects whatever is offered
@@ -132,9 +139,6 @@ rustfft = { version = "=6.4.1", default-features = false }
 # On-demand desktop renderer comparison: OS counters, never an allocator hook.
 cpu-time = "=1.0.0"
 memory-stats = "=1.2.0"
-# The extension canvas helper builds Skia with FreeType from source, without font development
-# headers from the operating system. Set FORCE_SKIA_BUILD=1 so no prebuilt archive is used.
-freya-skia-safe = { version = "=0.105.0-beta.5", features = ["embed-freetype"] }
 # The system file chooser on desktop (through the desktop portal). Used ASYNCHRONOUSLY only: the
 # blocking calls would freeze the window while the dialog is open.
 rfd = "0.18"
@@ -165,8 +169,6 @@ iroh = { path = "vendor/iroh" }
 netwatch = { path = "vendor/netwatch" }
 # The QR reader without the unmaintained chrono (it only timestamped results). See vendor/rxing/PATCHES.md.
 rxing = { path = "vendor/rxing" }
-# The canvas helper must not hang enumerating a Linux system font with no family property.
-freya-skia-bindings = { path = "vendor/freya-skia-bindings" }
 # Preserve existing native credential lookup semantics; omit the unused async backend.
 keyring = { path = "vendor/keyring" }
 
@@ -227,7 +229,15 @@ opt-level = 3
 # windows and the plugin hosts: unoptimized, that alone is most of a core while a layout is dragged.
 [profile.dev.package.serde_json]
 opt-level = 3
-[profile.dev.package.freya-skia-safe]
+# The canvas of an extension is rasterized, and its photos decoded, in the extension's helper: unoptimized, a frame
+# of a map takes most of its time budget.
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.tiny-skia-path]
+opt-level = 3
+[profile.dev.package.xen-draw]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
 opt-level = 3
 # Every message between two devices passes through the encrypted transport and the asynchronous runtime under it.
 # Libraries only, never this project's own code.

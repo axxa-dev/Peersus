@@ -9,7 +9,7 @@ Rust workspace (edition >2024-2026, MSRV 1.96). Dependencies are declared once i
 | `crates/peersus-api` | Contractul comun dintre extensii și aplicație, folosit de ambele: manifest, servicii, contribuții, setări, elementele paginilor (`elements`) și mesaje. Doar date și validare: fără broker, procese, toolkit, sistem de operare, rețea sau concepte de produs. |
 | `crates/peersus-plugin` | Tot ce rulează pluginurile, al aplicației: brokerul (`hub`) care rutează apelurile și evenimentele, supravegherea proceselor, cadrele și conexiunile de date. Vorbește doar contractul din `peersus-api`. |
 | `crates/peersus-plugin-runtime` | Procesul ajutător al unui plugin (`peersus-wasm-host`, gazda nativă): interpretorul WASM cu limite și uneltele pe care aplicația le pune la dispoziția pluginului, rulate în procesul pluginului, nu în aplicație. |
-| `crates/peersus-render` | Sistemul de desen pus la dispoziția pluginurilor (listă de desen → Skia CPU), legat în procesul ajutător al pluginului. Aplicația nu îl rulează pentru un plugin. |
+| `crates/peersus-render` | Sistemul de desen pus la dispoziția pluginurilor (listă de desen → canvasul CPU al Xen, `xen-draw`), legat în procesul ajutător al pluginului. Aplicația nu îl rulează pentru un plugin. |
 | `crates/peersus-core` | Modelul produsului, comenzile, asocierea și setările. Nu cunoaște niciun plugin concret. |
 | `crates/peersus-net` | Identitate, transport criptat, transfer și coduri QR. |
 | `crates/peersus-app` | Responsabil de execuție, CLI, IPC local, blocarea instanței și gazda pluginurilor. |
@@ -138,7 +138,7 @@ Ambii utilizatori aleg independent același număr dintre cele trei afișate; da
 
 - O componentă web view este permisă doar pentru conținut care este într-adevăr web (documentația API publicată și paginile wiki), niciodată ca bază a interfeței.
 
-- Fereastra aplicației nu mai leagă Skia: Xen desenează pe GPU prin `wgpu` (Vulkan sau OpenGL) și are o cale software proprie. Skia rămâne doar în sistemul de desen al pluginurilor (`peersus-render`, în procesul ajutător al pluginului) și este în continuare **construit de la sursă** (`FORCE_SKIA_BUILD=1`), nu preluat din arhiva precompilată neverificată. Legăturile (bindings) își preiau versiunea sursă fixată (pinned) din propriul lor fork; aceasta rămâne o decizie bazată pe încrederea în sursă. Construirea lui pe Linux necesită anteturi (headers) de dezvoltare pentru **C/C++ și grafică** disponibile direct pe gazda de compilare. Mențineți opțiunea `embed-freetype` activată. Nu ocoliți configurarea de compilare din sursă (source-build) doar pentru a reuși compilarea.
+- Nimic din aplicație nu mai leagă Skia. Xen desenează fereastra pe GPU prin `wgpu` (Vulkan sau OpenGL) și are o cale software proprie; sistemul de desen al pluginurilor (`peersus-render`, în procesul ajutător al pluginului) desenează pe CPU cu `xen-draw`, în Rust. Nu există build C++ din sursă, arhive precompilate sau legături (bindings) de întreținut pentru desen; nu reintroduce o bibliotecă grafică nativă pentru conținutul unui plugin.
 
 - Build UI targets on disk, not on a RAM-backed `/tmp`: set `CARGO_TARGET_DIR` to a directory on disk.
 
@@ -176,6 +176,7 @@ Ambii utilizatori aleg independent același număr dintre cele trei afișate; da
 - **Versiuni de dezvoltare.** Aplicația și extensiile rămân la `0.1.0`; numai extensia Test își poate crește versiunea. Identificăm buildurile și hotfixurile prin commit și digestul artefactului, nu prin creșteri automate de versiune.
 - **O extensie, un singur guest.** Orice variantă păstrează aceeași logică și același contract; se verifică arhivele construite, nu doar rețeta. Trimiterea acoperă Linux, Android și macOS cu WASM, singurul format instalat din magazin. Variantele native, dacă autorul le oferă, se instalează manual, fără izolarea interpretorului.
 - **Extensiile nu ajung pe `main`.** Sursa lor urmărită stă pe ramura `extensions`, sub `extension/<nume>/`; fiecare trimitere este o ramură `submission/<id>-<dată>` cu PR către `extensions`. O schimbare făcută în copia locală `plugins/` se duce pe ramura de trimitere a acelei extensii; `plugins/` rămâne ignorat de git.
+- **Un singur PR.** O lucrare are un singur PR. O corectură sau o completare la ea (inclusiv la unealta de măsurare sau la CI de care are nevoie) intră în același PR, niciodată într-un PR nou deschis din proprie inițiativă. O corectură mică ce nu necesită build (text, documentație, configurare, un test) se face cu `git commit --amend`, cu mesaj nou sau păstrând mesajul (`--no-edit`), urmat de push cu lease exact pe ramura PR-ului.
 - **Autorizare.** Commit, push, înlocuirea lui `main`, ștergerea ramurilor și acceptarea unei trimiteri se fac doar la cererea explicită a proprietarului. Etichetele și release-urile le produce CI-ul, nu o mașină de lucru.
 
 # Notă

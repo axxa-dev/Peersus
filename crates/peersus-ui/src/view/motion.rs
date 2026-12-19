@@ -21,7 +21,7 @@ pub fn fuse_tip(left: f32, radius: f32, centre: f32) -> (f32, f32) {
     (centre + radius * turn.sin(), centre - radius * turn.cos())
 }
 
-/// The part of the ring that is still lit, as the two numbers a drawn arc is made from, in degrees as Skia counts them (0 at three o'clock, growing
+/// The part of the ring that is still lit, as the two numbers a drawn arc is made from, in degrees counted as a drawn arc counts them (0 at three o'clock, growing
 /// clockwise): where it starts and how far it goes. The fuse burns clockwise from the top, so what is left runs from the tip (where the burning has
 /// got to) round to the top again: it starts at the tip and sweeps the share `left` of the whole turn. The same place as [`fuse_tip`] puts the tip,
 /// and no other. `None` for a fuse that is gone (nothing to draw) or a number that is not one; a whole fuse sweeps the whole turn.

@@ -387,24 +387,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
-name = "bindgen"
-version = "0.73.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "787ef8ef523575546b106a58213d6e6b06198a05c2f757258c68a74273670cfa"
-dependencies = [
- "bitflags",
- "cexpr",
- "clang-sys",
- "log",
- "proc-macro2",
- "quote",
- "regex",
- "rustc-hash 2.1.5",
- "shlex",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -628,15 +610,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
 
 [[package]]
-name = "cexpr"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6fac387a98bb7c37292057cffc56d62ecb629900026402633ae9160df93a8766"
-dependencies = [
- "nom 7.1.3",
-]
-
-[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -678,17 +651,6 @@ dependencies = [
  "block-buffer 0.12.3",
  "crypto-common 0.2.2",
  "inout 0.2.6",
-]
-
-[[package]]
-name = "clang-sys"
-version = "1.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "157a8ba7b480713b56f4c09fd13fc3e0a22a5dfab8097ba61cbc5feef950788a"
-dependencies = [
- "glob",
- "libc",
- "libloading 0.8.9",
 ]
 
 [[package]]
@@ -781,6 +743,12 @@ checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
  "unicode-width",
 ]
+
+[[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "colorchoice"
@@ -1719,31 +1687,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "freya-skia-bindings"
-version = "0.105.0-beta.5"
-dependencies = [
- "bindgen",
- "cc",
- "flate2",
- "heck",
- "pkg-config",
- "regex",
- "serde_json",
- "tar",
- "toml",
-]
-
-[[package]]
-name = "freya-skia-safe"
-version = "0.105.0-beta.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "952a4d787ff70fe858aaa9f608e485919078269e20c11fbd8b80e4793b1903d5"
-dependencies = [
- "bitflags",
- "freya-skia-bindings",
-]
-
-[[package]]
 name = "fs-set-times"
 version = "0.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2001,6 +1944,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gl_generator"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2010,12 +1963,6 @@ dependencies = [
  "log",
  "xml-rs",
 ]
-
-[[package]]
-name = "glob"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "gloo-timers"
@@ -2449,11 +2396,24 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
 ]
 
 [[package]]
@@ -4520,9 +4480,13 @@ dependencies = [
 name = "peersus-render"
 version = "0.1.0"
 dependencies = [
- "freya-skia-safe",
+ "image",
  "peersus-api",
  "thiserror 2.0.21",
+ "xen-draw",
+ "xen-fonts",
+ "xen-scene",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -4932,6 +4896,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+
+[[package]]
 name = "quick-xml"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5135,18 +5105,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "regex"
-version = "1.13.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
-dependencies = [
- "aho-corasick",
- "memchr",
- "regex-automata",
- "regex-syntax",
 ]
 
 [[package]]
@@ -6327,7 +6285,6 @@ checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
 dependencies = [
  "filetime",
  "libc",
- "xattr",
 ]
 
 [[package]]
@@ -7303,6 +7260,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
 name = "wgpu"
 version = "31.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8181,16 +8144,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "xattr"
-version = "1.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
-dependencies = [
- "libc",
- "rustix",
-]
-
-[[package]]
 name = "xcb"
 version = "1.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8209,9 +8162,9 @@ checksum = "083a6e8d274c0502e7dc9b37f9bc26fdaf666efc9002c38815ea50d19a179aac"
 
 [[package]]
 name = "xen-android-ime"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5be790f2b0e5128610f11e39c5b83ab2a3ad36fffc2ec2102b5f90ca3637bba"
+checksum = "1c677fd68b042ffb75e6538ce42a2f32cc3ad9f85d3de3c098ea7268f4d760a6"
 dependencies = [
  "android-activity",
  "jni 0.22.5",
@@ -8219,9 +8172,9 @@ dependencies = [
 
 [[package]]
 name = "xen-appkit"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19dde59bc58d5d28acf982ab6e3350c21e3d91e48aeee5d41f9b4a829457d4f4"
+checksum = "8766f6f4cd776bc07334bdd81a05e02629f15c5e34d301fae03b783a0f0ca808"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -8231,43 +8184,57 @@ dependencies = [
 ]
 
 [[package]]
-name = "xen-fonts"
-version = "0.1.0-dev.2"
+name = "xen-draw"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "114935b652c13485fb2f39b659031fc8ac854f12b7980305a01a8be1f16faa62"
+checksum = "f0758d09a6657ad7a73ec52041cd2886ed127d8b637138afbe8bb8c7bebf15ca"
+dependencies = [
+ "harfrust",
+ "log",
+ "read-fonts",
+ "tiny-skia",
+ "ttf-noto-sans",
+ "xen-scene",
+]
+
+[[package]]
+name = "xen-fonts"
+version = "0.1.0-dev.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6431112888859ae836d7295b6c4583d04afbfde669a9082ce15b5f7d6e376ed"
 dependencies = [
  "fontconfig",
  "read-fonts",
  "roxmltree",
- "xen-ui",
+ "xen-draw",
+ "xen-scene",
 ]
 
 [[package]]
 name = "xen-kit"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "492743022a3f5584227f9cd0d227f8b2c1b85874975035522f35c9d8107c967b"
+checksum = "79f0de2832e6e3c4ac1ea68ce3a18c1c4711ac2436ea4e5d6d7dba0ac46b20df"
 dependencies = [
  "xen-ui",
 ]
 
 [[package]]
 name = "xen-scene"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be7a6dccef2165dca663ef274f0ad2e74f52fd818ef059685dbdc0a544a8302e"
+checksum = "68798d0c2b666214c70a8115c2da12ea04a42d4f2a89e8c05dab35113d027cc8"
 
 [[package]]
 name = "xen-ui"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dab3e859418ad0506c646044419ff50e71f943c68a2922665840c3574135830d"
+checksum = "e47d7419ebbf19f489bb970aad703f5b46913683b5a5baf3d1481b3030b33a23"
 dependencies = [
  "ab_glyph_rasterizer",
  "android-activity",
  "arboard",
  "bytemuck",
- "harfrust",
  "kbvm",
  "log",
  "ndk",
@@ -8275,8 +8242,6 @@ dependencies = [
  "read-fonts",
  "rustix",
  "softbuffer",
- "tiny-skia",
- "ttf-noto-sans",
  "unicode-segmentation",
  "wayland-client",
  "wayland-cursor",
@@ -8285,6 +8250,7 @@ dependencies = [
  "x11rb 0.14.0",
  "xen-android-ime",
  "xen-appkit",
+ "xen-draw",
  "xen-scene",
  "xen-wayland-handle",
  "xen-win32",
@@ -8293,9 +8259,9 @@ dependencies = [
 
 [[package]]
 name = "xen-vector"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88569323fb6173cc69a658fca25adbf7e43c6019cf18b2315dfc8934ed4ea7d2"
+checksum = "663e219146a842c554a5233d54bd8a83117ccf05559c8fba07993ca12db99816"
 dependencies = [
  "usvg",
  "xen-scene",
@@ -8303,9 +8269,9 @@ dependencies = [
 
 [[package]]
 name = "xen-wayland-handle"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8995bc64ca9b648eb351bac79383f01a3e082fc650ed8e4d824d3171a039334"
+checksum = "43892b2f7142ec236c5139ff96e30e8c725cae0f9eba2efa7374d5e0d4897d2b"
 dependencies = [
  "raw-window-handle",
  "wayland-backend",
@@ -8314,9 +8280,9 @@ dependencies = [
 
 [[package]]
 name = "xen-win32"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f71399150c478130dc4dad29a452acd19420f2546b689448ec1bca9882bc9e7f"
+checksum = "7e3b847cffd13e1a44ab4484e03f7d417d000c7484f9a8293f7536c69319fc5e"
 dependencies = [
  "raw-window-handle",
  "windows-sys 0.101.0",
@@ -8324,9 +8290,9 @@ dependencies = [
 
 [[package]]
 name = "xen-x11-handle"
-version = "0.1.0-dev.2"
+version = "0.1.0-dev.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd7d7595947649cbea12778d95e4d55d0b9a4e5a15b1955530910a1e5ba1efb5"
+checksum = "f27f9c232298989c73bc0fc8d7f950cee14116a728cb3fa77e67586df2ed5242"
 dependencies = [
  "raw-window-handle",
  "x11rb 0.14.0",

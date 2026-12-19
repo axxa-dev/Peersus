@@ -106,7 +106,6 @@ def stage(destination):
     # Fresh output only: never traverse build output, backups, home or user state.
     destination.mkdir(parents=True, exist_ok=False)
     aliases = ROOT / ALIAS_DIR
-    skia = ROOT / "vendor/freya-skia-bindings/skia"
 
     def validate_path(path):
         if path.is_symlink():
@@ -118,10 +117,7 @@ def stage(destination):
         skip = []
         for entry in entries:
             path = Path(folder) / entry
-            # The bindings fetch this ignored checkout when building inside the SDK.
-            if path == skia:
-                skip.append(entry)
-            elif path.parent == aliases and entry in ALIASES:
+            if path.parent == aliases and entry in ALIASES:
                 if path.is_dir() or (path.is_symlink() and (path.readlink().is_absolute()
                                                            or path.resolve() != ROOT / ALIASES[entry])):
                     raise SystemExit(f"invalid artwork alias: {path.relative_to(ROOT)}")
@@ -163,16 +159,6 @@ def vendor_crates(source):
         written.write("\n" + replacement)
 
 
-def skia_sources():
-    """Skia, its DEPS and gn at the commits packaging/skia-sources.json pins (scripts/skia-sources.py)."""
-    printed = subprocess.run([sys.executable, str(ROOT / "scripts/skia-sources.py"), "flatpak"],
-                             cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE).stdout
-    sources = json.loads(printed)
-    gn = [entry for entry in sources if entry["dest"] == "gn"]
-    skia = [entry for entry in sources if entry["dest"] != "gn"]
-    return skia, [{**entry, "dest": "."} for entry in gn]
-
-
 def flatpak():
     check()
     # No prebuilt distro binary crosses into this runtime: compile in the SDK ABI.
@@ -183,32 +169,22 @@ def flatpak():
     source = workspace / "source"
     stage(source)
     vendor_crates(source)
-    skia, gn = skia_sources()
     commands = flatpak_commands()
     # The build's identity crosses into the sandbox, which sees none of the host's environment.
     identity = {name: os.environ[name] for name in ("PEERSUS_BUILD_NUMBER", "PEERSUS_UPDATE_CHANNEL") if os.environ.get(name)}
-    last_commit = ('printf "#define LAST_COMMIT_POSITION_NUM 0\\n#define LAST_COMMIT_POSITION \\"pinned\\"\\n" '
-                   "> out/last_commit_position.h")
     manifest = {
         "app-id": ID, "runtime": "org.freedesktop.Platform", "runtime-version": "26.08",
-        "sdk": "org.freedesktop.Sdk", "sdk-extensions": ["org.freedesktop.Sdk.Extension.rust-stable", "org.freedesktop.Sdk.Extension.llvm22"],
+        "sdk": "org.freedesktop.Sdk", "sdk-extensions": ["org.freedesktop.Sdk.Extension.rust-stable"],
         "command": "peersus", "build-options": {
-            "append-path": "/usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm22/bin",
-            # Every source is in the manifest, pinned: the build runs with no network. Skia is built from the pinned checkout
-            # (`SKIA_SOURCE_DIR`), so the bindings neither download it nor sync its dependencies, and with the gn built below.
-            "env": {"CARGO_NET_OFFLINE": "true", "LIBCLANG_PATH": "/usr/lib/sdk/llvm22/lib",
-                    "SKIA_SOURCE_DIR": "/run/build/peersus/skia", "SKIA_GN_COMMAND": "/app/tools/gn", **identity}},
+            "append-path": "/usr/lib/sdk/rust-stable/bin",
+            # Every source is in the manifest, pinned: the build runs with no network.
+            "env": {"CARGO_NET_OFFLINE": "true", **identity}},
         "finish-args": ["--share=network", "--share=ipc", "--socket=wayland", "--socket=fallback-x11", "--device=dri", "--talk-name=org.freedesktop.secrets"],
-        # The build tool Skia is configured with, from source; it is removed from the finished application.
-        "cleanup": ["/tools"],
         # Freedesktop 26.08 supplies /usr/bin/zenity for rfd Linux message dialogs.
         # Verify it in the actual build sandbox instead of assuming host availability.
         "modules": [
-            {"name": "gn", "buildsystem": "simple", "sources": gn,
-             "build-commands": ["python3 build/gen.py --no-last-commit-position", last_commit, "ninja -C out gn",
-                                "install -Dm755 out/gn /app/tools/gn"]},
             {"name": "peersus", "buildsystem": "simple", "build-commands": commands,
-             "sources": [{"type": "dir", "path": str(source)}, *skia]},
+             "sources": [{"type": "dir", "path": str(source)}]},
         ],
     }
     manifest_path = workspace / f"{ID}.json"

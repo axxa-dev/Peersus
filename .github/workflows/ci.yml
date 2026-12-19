@@ -47,11 +47,9 @@ jobs:
     needs: runner
     name: Linux compilation and automated tests (not desktop runtime)
     runs-on: ${{ needs.runner.outputs.heavy }}
-    # A cold run with source-built Skia takes about 40 minutes.
     timeout-minutes: 120
     env:
-      FORCE_SKIA_BUILD: '1'
-      # Keep source-built Skia and workspace test artifacts within runner disk limits.
+      # Keep workspace test artifacts within runner disk limits.
       # Debug assertions, overflow checks and all quality gates remain enabled.
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -66,7 +64,7 @@ jobs:
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
           rustup target add wasm32-unknown-unknown
-      # Dependencies (source-built Skia among them) and gate tools from the last build of main, keyed on the toolchain
+      # Dependencies and gate tools from the last build of main, keyed on the toolchain
       # and Cargo.lock. Only main writes the cache: a PR reads it and never replaces it, so untrusted code cannot plant
       # what main's next run would use. A miss is an ordinary cold build.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -103,7 +101,6 @@ jobs:
     runs-on: ${{ needs.runner.outputs.heavy }}
     timeout-minutes: 300
     env:
-      FORCE_SKIA_BUILD: '1'
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

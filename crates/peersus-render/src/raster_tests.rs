@@ -80,7 +80,7 @@ fn release_returns_the_raster_buffer_and_the_next_frame_still_renders() {
 
     renderer.release();
     assert_eq!(renderer.pixels.capacity(), 0);
-    assert!(renderer.fonts.is_none());
+    assert!(renderer.text.is_none());
 
     let bytes = render_fixture(&mut renderer, DisplayList::parse(&frame).unwrap()).unwrap();
     assert_eq!(bytes.len(), 32 * 24 * 4);
@@ -185,13 +185,15 @@ fn refuses_byte_dimension_operation_and_stack_limits() {
 
 #[test]
 fn uses_system_fallback_when_quicksand_lacks_glyphs() {
-    use skia_safe::{FontMgr, FontStyle};
-
-    let system = FontMgr::new();
+    let system = xen_fonts::Fonts::system().into_fallback();
     if ['北', '京'].into_iter().any(|ch| {
-        system
-            .match_family_style_character("sans-serif", FontStyle::normal(), &[], ch as i32)
-            .is_none_or(|face| face.unichar_to_glyph(ch as i32) == 0)
+        // A walk that is not finished yet is asked again; it ends with a face or with none.
+        std::iter::repeat_with(|| system(ch))
+            .find_map(|answer| match answer {
+                std::task::Poll::Ready(face) => Some(face.is_none()),
+                std::task::Poll::Pending => None,
+            })
+            .unwrap_or(true)
     }) {
         return; // An OS image without a CJK font cannot exercise its fallback.
     }
