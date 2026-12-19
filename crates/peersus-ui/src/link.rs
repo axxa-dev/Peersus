@@ -1,9 +1,8 @@
 //! The window's connection to the owner (`peersus`), which holds the network, the saved state and
 //! the plugins. The window renders its `Snapshot` and sends it `Command`s; it owns nothing else.
 //!
-//! The toolkit runs futures on its own event loop, which is not a tokio runtime, and the
-//! owner's client needs one. So this program owns an executor and hands the client's work to it;
-//! what comes back arrives as the next snapshot, the only thing the screens are drawn from.
+//! The window owns the Tokio executor its client needs. The owner publishes snapshots;
+//! the event loop follows them and redraws only when something changes.
 use peersus_app::{ipc, runtime::Client};
 use peersus_core::model::{Command, FileDestination, StagedText, TransferText};
 #[cfg(not(target_os = "android"))]
@@ -170,12 +169,6 @@ pub(crate) enum SecretActionReply {
 }
 
 impl Link {
-    /// What the owner showed last (the headless window's `owner_snapshot`).
-    #[cfg(feature = "headless")]
-    pub(crate) fn snapshot(&self) -> std::sync::Arc<peersus_core::model::Snapshot> {
-        self.client.snapshot()
-    }
-
     /// Send one command and forget the answer: effects, failures and permission warnings
     /// arrive in the owner's snapshots.
     pub fn send(&self, command: Command) {
@@ -251,7 +244,7 @@ impl Link {
     /// told to (`peersus stop`, a signal it honours), so the application was closed and the window closes with it;
     /// `Some(false)` in any other way, which is an owner to start again. The owner says which on the window's lease
     /// (`ipc::TOLD`), so it is known for an owner this window did not start as well. `None` for anything that is not
-    /// a window attached to an owner by [`Session::open`] (a demo, a panel, a test), and when asked a second time:
+    /// a window attached to an owner by [`Session::open_with`] (a demo, a panel, a test), and when asked a second time:
     /// nothing is known, and nothing is to be done.
     #[cfg(not(target_os = "android"))]
     pub fn owner_ending(&self) -> impl std::future::Future<Output = Option<bool>> + 'static {

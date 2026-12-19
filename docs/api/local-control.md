@@ -59,7 +59,7 @@ Rust consumers should use the existing IPC client and `cli::Control` adapter ins
 
 ## Graphics preference
 
-`settings.renderer` is the preference for the next window, not a claim about the live graphics driver. `patch-settings` takes `renderer: "auto" | "vulkan" | "opengl" | "software"` inside `patch`; the CLI uses the same values (`peersus --renderer software settings --save`). Default `auto` tries the native backends in platform order. The window reports the one that actually started in Settings → Appearance; the comparison and its results are local to that window, not part of the owner snapshot.
+`settings.renderer` is the saved preference, not the live driver. `patch-settings` takes `renderer: "auto" | "metal" | "vulkan" | "opengl" | "software"` inside `patch`; the CLI uses the same values (`peersus --renderer software settings --save`). The main window reads the initial value and requests a Xen renderer change when a new snapshot changes it. Automatic tries Metal first on macOS, followed by the usual Vulkan, OpenGL and software order; a manual choice starts at that backend and can fall through to later ones. **Settings → Appearance → Graphics renderer** reports the active backend and any fallback. Desktop comparison results stay in the window, not in the owner snapshot.
 
 ## Desktop window bar
 

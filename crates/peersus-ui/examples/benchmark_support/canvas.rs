@@ -1,17 +1,7 @@
 //! Drive the real desktop window, owner and isolated WASM helper with the same wheel input
 //! over a sparse and a dense guest scene. No application-side drawing or test-only frame source.
 use super::map_zoom::{AnyResult, Cpu, until, worker_pid};
-use freya::{
-    elements::image::ImageElement,
-    prelude::{
-        platform::{MouseEventName, PlatformEvent, WheelEventName},
-        *,
-    },
-};
-use freya_winit::{
-    plugins::{FreyaPlugin, PluginEvent, PluginHandle},
-    renderer::{RendererAppMessage, RendererMessage},
-};
+use super::window::{self, Point, Window};
 use peersus_api::{
     contributions::Scope,
     manifest::{EXECUTION_ABI_VERSION, Execution, Manifest},
@@ -34,9 +24,7 @@ use peersus_net::{
 };
 use peersus_plugin::module::{DesktopModules, ModuleFactory, ModuleLauncher};
 use serde_json::{Value, json};
-use skia_safe::{AlphaType, ColorType, ImageInfo};
 use std::{
-    any::Any,
     fs, io,
     path::{Path, PathBuf},
     process::{Child, Command as Process, Stdio},
@@ -48,9 +36,8 @@ use std::{
 const PLUGIN: &str = "canvas-bench";
 const SOCKET: &str = "owner.sock";
 const TARGET_HZ: u64 = 60;
-const WHEEL_DELTA: f64 = 3.;
+const WHEEL_DELTA: f32 = 3.;
 const WAIT: Duration = Duration::from_secs(20);
-type Point = (f64, f64);
 
 fn runtime() -> io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread()
@@ -145,6 +132,7 @@ async fn own(
         device_name: "Resource benchmark".into(),
         theme: Theme::Dark,
         reduced_motion: true,
+        tutorial_seen: true,
         extension_pages_together: true,
         plugins: [(plugin.clone(), toggles)].into(),
         ..Default::default()
@@ -284,10 +272,6 @@ impl Scene {
         }
     }
 
-    fn from_image(element: &ImageElement) -> Option<Self> {
-        Self::from_pixels(element.image_handle.image.peek_pixels()?.bytes()?)
-    }
-
     fn index(self) -> usize {
         usize::from(self == Self::Dense)
     }
@@ -303,63 +287,10 @@ impl Scene {
     }
 }
 
-struct Window {
-    handle: PluginHandle,
-    id: freya::winit::window::WindowId,
-    driver: &'static str,
-    size: (u32, u32),
-    scale: f64,
-}
-
-impl Window {
-    fn mouse(&self, name: MouseEventName, point: Point, clicked: bool) {
-        self.handle.send_platform_event(
-            PlatformEvent::Mouse {
-                name,
-                cursor: point.into(),
-                button: clicked.then_some(MouseButton::Left),
-            },
-            self.id,
-        );
-    }
-
-    fn click(&self, point: Point) {
-        self.mouse(MouseEventName::MouseMove, point, false);
-        self.mouse(MouseEventName::MouseDown, point, true);
-        self.mouse(MouseEventName::MouseUp, point, true);
-    }
-
-    fn wheel(&self, point: Point, step: usize) {
-        let dy = if step.is_multiple_of(2) {
-            -WHEEL_DELTA
-        } else {
-            WHEEL_DELTA
-        };
-        self.handle.send_platform_event(
-            PlatformEvent::Wheel {
-                name: WheelEventName::Wheel,
-                scroll: (0., dy * self.scale).into(),
-                cursor: point.into(),
-                delta: WheelDelta::Pixel,
-                source: WheelSource::Wheel,
-                phase: TouchPhase::Moved,
-            },
-            self.id,
-        );
-    }
-
-    fn close(&self) {
-        self.handle
-            .send_renderer_message(RendererMessage::App(RendererAppMessage::Command(
-                AppCommand::Exit,
-            )));
-    }
-}
-
 #[derive(Default)]
 struct Seen {
     presented: bool,
-    id: Option<u32>,
+    id: Option<usize>,
     centres: [Option<Point>; 2],
     canvas: Option<(Point, (u32, u32))>,
     count: [u64; 2],
@@ -367,120 +298,73 @@ struct Seen {
 }
 
 struct Probe {
-    window: Option<mpsc::Sender<Window>>,
+    frame: Option<(usize, Scene, Point, (u32, u32))>,
     seen: Arc<Mutex<Seen>>,
     screenshot: Option<PathBuf>,
     canvas: bool,
 }
 
-impl FreyaPlugin for Probe {
-    fn plugin_id(&self) -> &'static str {
-        "peersus-canvas-bench"
+impl window::Probe for Probe {
+    fn observe<A: Copy>(&mut self, scene: &xen::Scene<A>, size: (u32, u32)) {
+        if !self.canvas {
+            return;
+        }
+        self.frame = None;
+        let mut seen = self.seen.lock().unwrap();
+        if seen.centres.iter().any(Option::is_none) {
+            for choice in [Scene::Light, Scene::Dense] {
+                seen.centres[choice.index()] = window::button(scene, choice.label());
+            }
+        }
+        for item in &scene.primitives {
+            let xen::Primitive::Surface { surface, clip, .. } = item else {
+                continue;
+            };
+            let Some(choice) = Scene::from_pixels(surface.bytes()) else {
+                continue;
+            };
+            self.frame = Some((
+                surface.version(),
+                choice,
+                window::centre(*clip),
+                surface.size(),
+            ));
+            if choice == Scene::Dense
+                && let Some(path) = self.screenshot.take()
+            {
+                seen.screenshot =
+                    Some(capture(scene, &path, size).map_err(|error| error.to_string()));
+            }
+            break;
+        }
     }
 
-    fn on_event(&mut self, event: &mut PluginEvent<'_>, handle: PluginHandle) {
-        match event {
-            PluginEvent::WindowCreated {
-                window,
-                graphics_driver,
-                ..
-            } => {
-                if let Some(ready) = self.window.take() {
-                    let size = window.surface_size();
-                    let _ = ready.send(Window {
-                        handle,
-                        id: window.id(),
-                        driver: graphics_driver,
-                        size: (size.width, size.height),
-                        scale: window.scale_factor(),
-                    });
-                }
+    fn frame_finished(&mut self) {
+        let mut seen = self.seen.lock().unwrap();
+        seen.presented = true;
+        if let Some((id, choice, point, size)) = self.frame.take() {
+            seen.canvas = Some((point, size));
+            if seen.id.replace(id) != Some(id) {
+                seen.count[choice.index()] += 1;
             }
-            PluginEvent::AfterPresenting { tree, .. } => {
-                let mut seen = self.seen.lock().unwrap();
-                seen.presented = true;
-                if !self.canvas {
-                    return;
-                }
-                let centre = |id| {
-                    let area = tree.layout.get(id)?.visible_area();
-                    (area.width() > 0. && area.height() > 0.).then(|| {
-                        (
-                            f64::from(area.min_x() + area.width() / 2.),
-                            f64::from(area.min_y() + area.height() / 2.),
-                        )
-                    })
-                };
-                if seen.centres.iter().any(Option::is_none) {
-                    for (id, element) in &tree.elements {
-                        if let Some(label) = Label::try_downcast(element.as_ref()) {
-                            for scene in [Scene::Light, Scene::Dense] {
-                                if label.text == scene.label() {
-                                    seen.centres[scene.index()] = centre(id);
-                                }
-                            }
-                        }
-                    }
-                }
-                for (id, element) in &tree.elements {
-                    let Some(image) = (element.as_ref() as &dyn Any).downcast_ref::<ImageElement>()
-                    else {
-                        continue;
-                    };
-                    let Some(scene) = Scene::from_image(image) else {
-                        continue;
-                    };
-                    let Some(point) = centre(id) else {
-                        continue;
-                    };
-                    let picture = &image.image_handle.image;
-                    seen.canvas = Some((point, (picture.width() as u32, picture.height() as u32)));
-                    let id = picture.unique_id();
-                    if seen.id.replace(id) != Some(id) {
-                        seen.count[scene.index()] += 1;
-                    }
-                    break;
-                }
-            }
-            PluginEvent::AfterRender {
-                window,
-                canvas,
-                tree,
-                ..
-            } if self.screenshot.is_some() => {
-                let dense = tree.elements.values().any(|element| {
-                    (element.as_ref() as &dyn Any)
-                        .downcast_ref::<ImageElement>()
-                        .and_then(Scene::from_image)
-                        == Some(Scene::Dense)
-                });
-                if dense && let Some(path) = self.screenshot.take() {
-                    let size = window.surface_size();
-                    let result = capture(canvas, &path, size.width, size.height)
-                        .map_err(|error| error.to_string());
-                    self.seen.lock().unwrap().screenshot = Some(result);
-                }
-            }
-            _ => {}
         }
     }
 }
 
-fn capture(canvas: &skia_safe::Canvas, path: &Path, width: u32, height: u32) -> AnyResult<()> {
+/// The same scene as the measured frame, rasterised once by Xen's CPU renderer for review.
+/// No display-server pixels are read, and this work precedes the measured intervals.
+fn capture<A>(scene: &xen::Scene<A>, path: &Path, (width, height): (u32, u32)) -> AnyResult<()> {
     if width == 0 || height == 0 || width > 4096 || height > 4096 {
         return Err("invalid capture size".into());
     }
-    let info = ImageInfo::new(
-        (width as i32, height as i32),
-        ColorType::RGBA8888,
-        AlphaType::Unpremul,
-        None,
-    );
-    let stride = width as usize * 4;
-    let mut pixels = vec![0; stride * height as usize];
-    if !canvas.read_pixels(&info, &mut pixels, stride, (0, 0)) {
-        return Err("window raster could not be read back".into());
-    }
+    let mut raster = xen::Raster::new();
+    raster.prepare(scene, scene.ui_scale * scene.system_scale);
+    let mut rgb = vec![0; width as usize * height as usize];
+    raster.software(&mut rgb, width, height);
+    let pixels: Vec<_> = rgb
+        .into_iter()
+        .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, 255])
+        .collect();
     if !pixels
         .chunks_exact(4)
         .any(|rgba| Scene::from_pixels(rgba) == Some(Scene::Dense))
@@ -497,6 +381,15 @@ const CPU_NAMES: [&str; 4] = [
     "owner_process",
     "wasm_helper",
 ];
+
+fn turn(window: &Window, point: Point, step: usize) {
+    let dy = if step.is_multiple_of(2) {
+        WHEEL_DELTA
+    } else {
+        -WHEEL_DELTA
+    };
+    window.wheel(point, dy, true);
+}
 
 fn phase(
     window: &Window,
@@ -524,7 +417,7 @@ fn phase(
             let deadline = start + Duration::from_nanos(slot * 1_000_000_000 / TARGET_HZ);
             thread::sleep(deadline.saturating_duration_since(Instant::now()));
             if Instant::now().saturating_duration_since(deadline) < Duration::from_millis(16) {
-                window.wheel(point, inputs);
+                turn(window, point, inputs);
                 inputs += 1;
             }
         }
@@ -570,15 +463,9 @@ fn drive(
             },
         )
     })?;
-    // A different ImageHandle (not just a preview transform) proves the press + move ran in the guest.
+    // A changed surface version, not a local preview transform, proves that the guest saw the drag.
     let id = seen.lock().unwrap().id;
-    window.mouse(MouseEventName::MouseDown, point, true);
-    window.mouse(
-        MouseEventName::MouseMove,
-        (point.0 + 14., point.1 + 7.),
-        true,
-    );
-    window.mouse(MouseEventName::MouseUp, (point.0 + 14., point.1 + 7.), true);
+    window.drag(point, (point.0 + 14., point.1 + 7.));
     until("a new canvas after dragging", || {
         Ok((seen.lock().unwrap().id != id).then_some(()))
     })?;
@@ -603,7 +490,7 @@ fn drive(
             Ok((seen.lock().unwrap().count[scene.index()] > before).then_some(()))
         })?;
         for step in 0..6 {
-            window.wheel(point, step);
+            turn(window, point, step);
             thread::sleep(Duration::from_millis(21));
         }
         // Wait out the warm-up's rolling budget so the same number of frames may enter both intervals.
@@ -746,23 +633,21 @@ pub(super) fn run(mode: &str, args: &[String]) -> AnyResult<()> {
     let startup = owner.startup;
     let seen = Arc::new(Mutex::new(Seen::default()));
     let (ready, opened) = mpsc::channel();
-    let config = peersus_ui::config_at(owner.socket(), Default::default())?.with_plugin(Probe {
-        window: Some(ready),
+    let probe = Probe {
+        frame: None,
         seen: seen.clone(),
         screenshot,
         canvas,
-    });
+    };
     let observer = thread::spawn(move || -> AnyResult<_> {
         let window = opened.recv_timeout(WAIT)?;
-        let report = if canvas {
+        if canvas {
             drive(&window, &seen, pid, &target, seconds)
         } else {
             measure_extension(&seen, pid, &target, seconds, startup)
-        };
-        window.close();
-        report
+        }
     });
-    launch(config);
+    window::run(owner.socket(), ready, probe)?;
     let report = observer
         .join()
         .map_err(|_| "canvas measurement thread panicked")?;

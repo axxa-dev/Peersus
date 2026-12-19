@@ -33,12 +33,9 @@ mod nearby;
 mod notifications;
 mod plugins;
 mod store;
-mod text_input;
 mod tls_init;
 mod update;
 
-use freya::winit::platform::android::{EventLoopBuilderExtAndroid, activity::AndroidApp};
-use freya::{prelude::*, winit::event_loop::EventLoop};
 use iroh::SecretKey;
 use peersus_app::{ipc, lifetime::Presence, runtime::Runtime};
 use peersus_net::{
@@ -49,6 +46,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
+use xen::AndroidApp;
 
 /// The private folder plugin sockets and store scratch live in: made for this user only, apart from every file of the
 /// application. A short name, since a socket path is limited in length.
@@ -517,7 +515,7 @@ async fn protect_transfers(client: peersus_app::runtime::Client, staging: PathBu
                         operation = "deliver-file",
                         "Android platform operation failed"
                     );
-                    folders.delivered(handoff.transfer.clone(), false);
+                    bridge::delivered(handoff.transfer, false);
                 }
             }
             // A transfer that ended without arriving goes nowhere: the folder remembered for it is let go of.
@@ -648,12 +646,8 @@ fn outside_cards_json(snapshot: &peersus_core::model::Snapshot) -> String {
     serde_json::Value::Array(cards).to_string()
 }
 
-/// What the system calls when the activity starts. The only entry; the one place this crate is told
-/// anything by the platform.
-// The one `unsafe` in the crate. The system finds this function by its exact name in the shared library, so
-// the name must not be mangled; Rust makes that attribute `unsafe` because a duplicate of the same name in
-// another library would be resolved by the linker without any check. SAFETY: this library exports no other
-// symbol of this name, and the host loads only this library for the activity.
+/// Android starts one Xen window per activity, attached to the process-owned runtime.
+// SAFETY: this is the only android_main symbol in the activity's native library.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub fn android_main(app: AndroidApp) {
@@ -669,7 +663,7 @@ pub fn android_main(app: AndroidApp) {
         return;
     };
     // So that the picker can be opened later from any thread: the activity, and the virtual machine it lives in.
-    // SAFETY: both pointers are the ones this very `AndroidApp` was started with, and live as long as the process.
+    // SAFETY: AndroidApp owns both pointers during the call. The bridge takes its own global reference.
     match unsafe { bridge::remember_activity(app.vm_as_ptr(), app.activity_as_ptr()) } {
         // A clipboard request made before this moment was refused for want of an activity, and a guest that was refused its
         // first request waits for a change notice that nothing could cause. Telling it now wakes it to look again: the signal
@@ -692,38 +686,6 @@ pub fn android_main(app: AndroidApp) {
     };
     let picked = bridge::shared(owner.held.clone());
     let socket = owner.socket.clone();
-    // The interface is told where the owner listens. It does not look for it, and nothing about the
-    // process's environment is changed to make it find one.
-    let mut builder = EventLoop::builder();
-    builder.with_android_app(app.clone());
-    let event_loop = match builder.build() {
-        Ok(event_loop) => event_loop,
-        Err(_) => {
-            tracing::error!(
-                code = "event-loop-unavailable",
-                "Android UI initialization failed"
-            );
-            return;
-        }
-    };
-    // Where the system says the usable area is, asked afresh each time: it is empty until the window has been laid out and it changes when the bars or
-    // the keyboard come and go. The interface turns it into margins at the window's own scale; nothing about the bars is written down here.
-    //
-    // NEVER from `app.content_rect()`: this is asked from a thread of its own, and that call takes a lock inside the native glue which is destroyed with
-    // the activity, so a thread that asked after (or while) the activity went away aborted the process. The activity answers through the bridge, and when
-    // it cannot (it is being torn down) the last answer stands, so a passing failure never moves the layout.
-    let safe_area: peersus_ui::link::SafeAreaSource = {
-        let last = std::sync::Arc::new(std::sync::Mutex::new((0, 0, 0, 0)));
-        std::sync::Arc::new(move || {
-            let Ok(mut remembered) = last.lock() else {
-                return (0, 0, 0, 0);
-            };
-            if let Some(now) = bridge::usable_area() {
-                *remembered = now;
-            }
-            *remembered
-        })
-    };
     // The platform's own file picker. The toolkit has no dialog here, and a chosen file is not a path: it comes back
     // as an open file, kept by number in the registry the owner takes from, and sent from where it is.
     let file_picker = peersus_ui::link::FilePicker {
@@ -771,7 +733,7 @@ pub fn android_main(app: AndroidApp) {
                     operation = "deliver-file",
                     "Android platform operation failed"
                 );
-                bridge::folders().delivered(handoff.transfer.clone(), false);
+                bridge::delivered(handoff.transfer.clone(), false);
             }
         }),
         saved: std::sync::Arc::new(bridge::saved_folder),
@@ -800,7 +762,7 @@ pub fn android_main(app: AndroidApp) {
     // the window exists, is the configuration the application was given; after that the bridge answers, and when it cannot (the activity is being
     // torn down) the last answer stands, so a passing failure never flips the theme.
     let dark: peersus_ui::link::DarkSource = {
-        use freya::winit::platform::android::activity::ndk::configuration::UiModeNight;
+        use ndk::configuration::UiModeNight;
         let first = match app.config().ui_mode_night() {
             UiModeNight::Yes => Some(true),
             UiModeNight::No => Some(false),
@@ -919,7 +881,8 @@ pub fn android_main(app: AndroidApp) {
     let platform = peersus_ui::link::Platform {
         licences,
         activity: Some(bridge::foreground_activity()),
-        safe_area: Some(safe_area),
+        // Xen already composes inside the content rectangle padded by XenActivity.
+        safe_area: None,
         file_picker: Some(file_picker),
         camera: Some(camera),
         folder_sink: Some(folder_sink),
@@ -1021,32 +984,20 @@ pub fn android_main(app: AndroidApp) {
         opened_with: bridge::take_store_link(),
         // The system's Back closes what is open on top of the window; with nothing open, the activity goes behind the others.
         back: Some(peersus_ui::link::BackControl {
-            presses: bridge::back_presses(),
             leave: std::sync::Arc::new(bridge::to_background),
             hint: std::sync::Arc::new(bridge::show_hint),
         }),
     };
-    match peersus_ui::config_with_local_canvas(socket, platform, &owner.client) {
-        Ok(config) => {
-            // The process-level owner keeps its executor alive across activity transitions.
-            // Keep text editing on the bounded foreground JNI bridge. Launch installs this
-            // provider after the toolkit default, in the window thread's global contexts.
-            launch(
-                config
-                    .with_global_context(freya::clipboard::Clipboard::create(Box::new(
-                        input_clipboard::provider(),
-                    )))
-                    .with_global_context(text_input::pressed_again())
-                    .with_global_context(text_input::editor_observer())
-                    .with_global_context(text_input::editor_requests())
-                    .with_plugin(freya_android::AndroidPlugin::new(app))
-                    .with_plugin(text_input::TextInputPlugin)
-                    .with_event_loop(event_loop),
-            );
-        }
-        Err(_) => tracing::error!(
-            code = "ui-config-unavailable",
-            "Android UI initialization failed"
-        ),
+    xen::clipboard::provide(Some(Arc::new(input_clipboard::provider())));
+    if peersus_ui::native::run_activity(
+        app,
+        socket,
+        platform,
+        &owner.client,
+        bridge::WINDOW_ARRIVALS.clone(),
+    )
+    .is_err()
+    {
+        tracing::error!(code = "window-failed", "Android UI failed");
     }
 }

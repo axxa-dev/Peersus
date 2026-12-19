@@ -1,4 +1,4 @@
-//! Platform preference missing from winit on Linux. No polling processes or UI-thread I/O.
+//! The desktop's theme preference on Linux, which the window system does not report. No polling processes or UI-thread I/O.
 use tokio::sync::watch;
 
 pub fn watch(executor: &tokio::runtime::Handle) -> watch::Receiver<Option<bool>> {

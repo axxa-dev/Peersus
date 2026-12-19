@@ -1,5 +1,4 @@
 //! The transparent in-app brand mark. The operating system's launcher uses separate plated artwork.
-use freya::{elements::image::ImageHandle, engine::prelude::AlphaType, prelude::*};
 
 /// The mark for a dark or light surface, without the launcher plate.
 const PNG: &[u8] = include_bytes!("../../../assets/icon/peersus-transparent-dark-preview.png");
@@ -43,25 +42,8 @@ pub fn for_light(ground: (u8, u8, u8)) -> bool {
 /// to three pixels a point. The file is 512 pixels a side; kept whole, every place that drew the mark held a mebibyte of it.
 const KEPT_SIDE: u32 = 256;
 
-thread_local! {
-    /// The mark decoded for a dark ground and for a light one: once for the window, whoever draws it.
-    static PICTURES: std::cell::RefCell<[Option<ImageHandle>; 2]> =
-        const { std::cell::RefCell::new([None, None]) };
-}
-
-/// The icon for a light ground or a dark one, or `None` if the file cannot be decoded. Decoded once, at [`KEPT_SIDE`], and shared:
-/// whoever draws the mark at a size that changes keeps this and asks [`drawn`] for each size.
-pub fn picture(for_light: bool) -> Option<ImageHandle> {
-    PICTURES.with(|kept| {
-        let slot = &mut kept.borrow_mut()[usize::from(for_light)];
-        if slot.is_none() {
-            *slot = decoded(for_light);
-        }
-        slot.clone()
-    })
-}
-
-fn decoded(for_light: bool) -> Option<ImageHandle> {
+/// The mark's pixels for a header of that ground, straight alpha, as a square of the returned side: what the window draws.
+pub(crate) fn mark_pixels(for_light: bool) -> Option<(u32, Vec<u8>)> {
     let bytes = if for_light { PNG_LIGHT } else { PNG };
     let picture = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
         .ok()?
@@ -78,23 +60,7 @@ fn decoded(for_light: bool) -> Option<ImageHandle> {
     } else {
         picture
     };
-    let side = picture.width();
-    // The picture has transparent corners, so its colours are not premultiplied by the decoder.
-    ImageHandle::from_rgba(
-        side,
-        side,
-        Bytes::from(picture.into_raw()),
-        AlphaType::Unpremul,
-    )
-}
-
-/// A decoded icon as an element `size` pixels square.
-pub fn drawn(picture: ImageHandle, size: f32) -> Element {
-    image(picture)
-        .sampling_mode(SamplingMode::Trilinear)
-        .width(Size::px(size))
-        .height(Size::px(size))
-        .into()
+    Some((picture.width(), picture.into_raw()))
 }
 
 #[cfg(test)]
@@ -118,34 +84,29 @@ mod tests {
     #[test]
     fn the_header_mark_leaves_the_plate_area_transparent_in_both_themes() {
         for for_light in [false, true] {
-            let mark = picture(for_light).expect("the header mark must decode");
-            let width = mark.image.width() as usize;
-            let height = mark.image.height() as usize;
+            let (side, mark) = mark_pixels(for_light).expect("the header mark must decode");
+            let width = side as usize;
             // A band of the row through the middle inside the launcher plate but outside the brand mark, which begins at about
             // an eighth of the width. The plate is opaque; the artwork itself is clear there but for a faint soft edge (alpha
             // under 40 in the file, a row below the middle), which a picture kept at half the file's size blends in.
             for x in width / 32..width / 10 {
-                let alpha = mark.bytes[(height / 2 * width + x) * 4 + 3];
+                let alpha = mark[(width / 2 * width + x) * 4 + 3];
                 assert!(
                     alpha < 48,
                     "launcher plate leaked into the header at {x}: {alpha}"
                 );
             }
-            assert!(mark.bytes.chunks_exact(4).any(|pixel| pixel[3] == 255));
+            assert!(mark.chunks_exact(4).any(|pixel| pixel[3] == 255));
         }
     }
 
     #[test]
-    fn the_mark_is_decoded_once_for_each_ground_and_kept_no_larger_than_it_is_drawn() {
-        let light = picture(true).expect("the mark must decode");
-        assert!(
-            light == picture(true).expect("the mark must decode"),
-            "a second place that draws the mark decoded it again"
-        );
-        assert!(light != picture(false).expect("the mark must decode"));
-        assert!(
-            light.image.width() as u32 <= KEPT_SIDE && light.image.height() as u32 <= KEPT_SIDE
-        );
+    fn the_decoded_mark_is_bounded_on_both_grounds() {
+        for light in [true, false] {
+            let (side, rgba) = mark_pixels(light).expect("the mark must decode");
+            assert!(side <= KEPT_SIDE);
+            assert_eq!(rgba.len(), (side * side * 4) as usize);
+        }
     }
 
     #[test]

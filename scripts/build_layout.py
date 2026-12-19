@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DESKTOP_ICON = Path("share/icons/hicolor/scalable/apps/dev.axxa.Peersus.svg")
 # The NDK the Android build is made with: the one the artifact workflow installs (`.github/workflows/artifacts.yml`).
 ANDROID_NDK = "ndk/27.2.12479018"
-ANDROID_NAMES = ("ANDROID_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK", "ANDROID_PLATFORM", "ANDROID_BUILD_TOOLS_VERSION")
+ANDROID_NAMES = ("ANDROID_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK", "ANDROID_PLATFORM", "ANDROID_BUILD_TOOLS_VERSION",
+                 "ANDROID_JAR")
 
 @lru_cache(maxsize=1)
 def host_triple():
@@ -49,6 +50,9 @@ def environment(surface, original=None, root=ROOT):
         result.setdefault("ANDROID_NDK", result["ANDROID_NDK_HOME"])
         result.setdefault("ANDROID_PLATFORM", "android-36")
         result.setdefault("ANDROID_BUILD_TOOLS_VERSION", "36.0.0")
+        # Build scripts that compile Java look for android.jar; cargo-ndk 4 hands them the minimum platform instead of the
+        # compiled one, so the file is named outright, as the artifact workflow does.
+        result.setdefault("ANDROID_JAR", str(Path(sdk) / "platforms" / result["ANDROID_PLATFORM"] / "android.jar"))
     return result
 
 

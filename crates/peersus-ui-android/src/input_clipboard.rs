@@ -1,185 +1,120 @@
-//! The system clipboard for the toolkit's own text editing (copy, cut, paste in every input).
-//!
-//! Keep input edits on the bounded, plain-text foreground bridge. The toolkit's Android provider
-//! does not impose those limits. This is separate from the extension clipboard: editing text is
-//! an explicit action and needs none of the consent an extension needs to read in the background.
-//!
-//! What it never does: log or keep what it reads, read anything but one plain-text item, or read while the activity cannot
-//! be asked (the answer is then an error, which the editor shows as nothing pasted).
-use crate::java::Arg;
-use freya::clipboard::{
-    ClipboardError, ClipboardFuture, ClipboardProvider, DataFormat, DataValue, TransferData,
-};
-use std::future::ready;
-
-/// The largest text a paste or a copy moves. The same bound as the extension clipboard, so one limit protects both.
-pub const MAX_BYTES: usize = crate::extension_clipboard::MAX_BYTES;
-
-/// Why a clipboard operation did not happen. Never carries the text.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Refused {
-    /// The text is larger than [`MAX_BYTES`].
-    TooLarge,
-    /// The platform could not be asked.
-    Unavailable,
-}
-
-/// What the platform said a paste found. `None` is an empty or non-text clipboard, which is nothing to paste, not an error.
-fn bounded(found: Option<String>) -> Result<String, Refused> {
-    match found {
-        None => Ok(String::new()),
-        Some(text) if text.len() > MAX_BYTES => Err(Refused::TooLarge),
-        Some(text) => Ok(text),
-    }
-}
-
-/// Text to be copied, refused before it reaches the platform when it is too large.
-fn admitted(text: &str) -> Result<&str, Refused> {
-    if text.len() > MAX_BYTES {
-        Err(Refused::TooLarge)
-    } else {
-        Ok(text)
-    }
-}
+//! Xen's explicit copy and paste operations use only the foreground activity, never the
+//! extension clipboard or its background access. Both paths share the same UTF-8 byte limit.
+use crate::{extension_clipboard::MAX_BYTES, java::Arg};
+use xen::clipboard::Provider;
 
 /// The platform's side, behind a trait so that the policy above is tried without a phone.
-trait Platform {
-    fn read(&self) -> Result<Option<String>, Refused>;
-    fn write(&self, text: &str) -> Result<(), Refused>;
+trait Platform: Send + Sync {
+    fn read(&self) -> Option<String>;
+    fn write(&self, text: &str) -> bool;
 }
 
 struct Activity;
 impl Platform for Activity {
-    fn read(&self) -> Result<Option<String>, Refused> {
-        crate::bridge::call_activity_string("inputClipboardRead").map_err(|_| Refused::Unavailable)
+    fn read(&self) -> Option<String> {
+        crate::bridge::call_activity_string("inputClipboardRead")
+            .ok()
+            .flatten()
     }
-    fn write(&self, text: &str) -> Result<(), Refused> {
+    fn write(&self, text: &str) -> bool {
         crate::bridge::call_activity(
             "inputClipboardWrite",
             "(Ljava/lang/String;)V",
             &[Arg::Text(text)],
         )
-        .map_err(|_| Refused::Unavailable)
+        .is_ok()
     }
 }
 
-/// The policy over any platform: what a paste may return and what a copy may send. Private; tried without a phone.
-struct Provider<P: Platform>(P);
+struct Foreground<P>(P);
 
-impl<P: Platform> Provider<P> {
-    fn read_text(&self) -> Result<String, Refused> {
-        bounded(self.0.read()?)
+impl<P: Platform> Provider for Foreground<P> {
+    fn read(&self) -> Option<String> {
+        self.0.read().filter(|text| text.len() <= MAX_BYTES)
     }
 
-    fn write_text(&self, contents: &str) -> Result<(), Refused> {
-        self.0.write(admitted(contents)?)
-    }
-}
-
-impl<P: Platform> ClipboardProvider for Provider<P> {
-    fn get(&self, format: DataFormat) -> ClipboardFuture<DataValue> {
-        let result = if format == DataFormat::Text {
-            self.read_text()
-                .map(DataValue::Text)
-                .map_err(|_| ClipboardError::FailedToRead)
-        } else {
-            Err(ClipboardError::UnsupportedFormat)
-        };
-        Box::pin(ready(result))
-    }
-
-    fn set(&self, data: TransferData) -> ClipboardFuture<()> {
-        let result = match data.formats.as_slice() {
-            [(DataFormat::Text, DataValue::Text(text))] => self
-                .write_text(text)
-                .map_err(|_| ClipboardError::FailedToSet),
-            _ => Err(ClipboardError::UnsupportedFormat),
-        };
-        Box::pin(ready(result))
+    fn write(&self, text: &str) -> bool {
+        text.len() <= MAX_BYTES && self.0.write(text)
     }
 }
 
-pub(super) fn provider() -> impl ClipboardProvider {
-    Provider(Activity)
+pub(super) fn provider() -> impl Provider {
+    Foreground(Activity)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::sync::Mutex;
 
     #[derive(Default)]
     struct Phone {
-        clip: RefCell<Option<String>>,
+        clip: Mutex<Option<String>>,
         fail: bool,
     }
     impl Platform for Phone {
-        fn read(&self) -> Result<Option<String>, Refused> {
+        fn read(&self) -> Option<String> {
             if self.fail {
-                Err(Refused::Unavailable)
-            } else {
-                Ok(self.clip.borrow().clone())
+                return None;
             }
+            self.clip.lock().unwrap().clone()
         }
-        fn write(&self, text: &str) -> Result<(), Refused> {
+        fn write(&self, text: &str) -> bool {
             if self.fail {
-                return Err(Refused::Unavailable);
+                return false;
             }
-            self.clip.replace(Some(text.to_owned()));
-            Ok(())
+            *self.clip.lock().unwrap() = Some(text.to_owned());
+            true
         }
     }
 
     #[test]
     fn a_copy_comes_back_whole_as_a_paste_including_text_beyond_ascii() {
-        let clipboard = Provider(Phone::default());
-        clipboard.write_text("é🙂 λ🌍").unwrap();
-        assert_eq!(clipboard.read_text().unwrap(), "é🙂 λ🌍");
+        let clipboard = Foreground(Phone::default());
+        assert!(clipboard.write("é🙂 λ🌍"));
+        assert_eq!(clipboard.read().as_deref(), Some("é🙂 λ🌍"));
     }
 
     #[test]
-    fn an_empty_or_non_text_clipboard_pastes_nothing_and_is_not_an_error() {
-        let clipboard = Provider(Phone::default());
-        assert_eq!(clipboard.read_text().unwrap(), "");
+    fn an_empty_or_non_text_clipboard_pastes_nothing() {
+        let clipboard = Foreground(Phone::default());
+        assert_eq!(clipboard.read(), None);
     }
 
     #[test]
     fn a_paste_larger_than_the_bound_is_refused_not_cut() {
-        let clipboard = Provider(Phone {
-            clip: RefCell::new(Some("a".repeat(MAX_BYTES + 1))),
+        let clipboard = Foreground(Phone {
+            clip: Mutex::new(Some("é".repeat(MAX_BYTES / 2 + 1))),
             ..Phone::default()
         });
-        assert_eq!(clipboard.read_text(), Err(Refused::TooLarge));
+        assert_eq!(clipboard.read(), None);
     }
 
     #[test]
     fn a_copy_larger_than_the_bound_never_reaches_the_platform() {
-        let clipboard = Provider(Phone {
-            clip: RefCell::new(Some("kept".to_owned())),
+        let clipboard = Foreground(Phone {
+            clip: Mutex::new(Some("kept".to_owned())),
             ..Phone::default()
         });
-        assert_eq!(
-            clipboard.write_text(&"a".repeat(MAX_BYTES + 1)),
-            Err(Refused::TooLarge)
-        );
-        assert_eq!(clipboard.read_text().unwrap(), "kept");
+        assert!(!clipboard.write(&"a".repeat(MAX_BYTES + 1)));
+        assert_eq!(clipboard.read().as_deref(), Some("kept"));
     }
 
     #[test]
     fn a_text_exactly_at_the_bound_is_allowed_both_ways() {
-        let clipboard = Provider(Phone::default());
-        let text = "a".repeat(MAX_BYTES);
-        clipboard.write_text(&text).unwrap();
-        assert_eq!(clipboard.read_text().unwrap(), text);
+        let clipboard = Foreground(Phone::default());
+        let text = "é".repeat(MAX_BYTES / 2);
+        assert!(clipboard.write(&text));
+        assert_eq!(clipboard.read(), Some(text));
     }
 
     #[test]
-    fn an_unavailable_platform_is_an_error_so_that_nothing_is_pasted_silently() {
-        let clipboard = Provider(Phone {
+    fn an_unavailable_platform_neither_reads_nor_claims_to_have_copied() {
+        let clipboard = Foreground(Phone {
             fail: true,
             ..Phone::default()
         });
-        assert_eq!(clipboard.read_text(), Err(Refused::Unavailable));
-        assert_eq!(clipboard.write_text("x"), Err(Refused::Unavailable));
+        assert_eq!(clipboard.read(), None);
+        assert!(!clipboard.write("x"));
     }
 }

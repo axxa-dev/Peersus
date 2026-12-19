@@ -10,8 +10,6 @@
 //! colour ever being written in a file: `<name>-tint.svg` is the main shape and takes the person's accent, `<name>-soft.svg`
 //! a second shape, and `<name>-cut.svg` the strokes drawn inside the shapes (white in the source), in the colour of the line.
 
-use freya::prelude::*;
-
 use crate::view::SettingsTab;
 
 /// Every picture the application has, by name, as the bytes of its SVG file.
@@ -271,122 +269,11 @@ pub fn known_or_generic(name: Option<&str>) -> &'static str {
         .map_or("plugins", |(known, _)| known)
 }
 
-/// A picture drawn `size` pixels square in `colour`.
-pub fn draw(picture: impl Into<ImageSource>, size: f32, colour: (u8, u8, u8)) -> Element {
-    SvgViewer::new(picture)
-        .color(colour)
-        .width(Size::px(size))
-        .height(Size::px(size))
-        .into()
-}
-
-/// A picture drawn `size` pixels square in layers: the main shape in `accent`, a second shape in `soft`, over them the strokes inside the
-/// shapes in `detail`, and over all of it the outline in `line`. A picture with no layers is drawn as its outline alone.
-///
-/// The layers are put together into ONE picture, each with its colour written in, and drawn by one viewer. Drawn as separate viewers
-/// stacked over each other, each layer was rasterised and cached on its own, and a layer could be missing while the others showed (a
-/// keyboard with no keys); one picture is all there or not at all, and costs one raster instead of up to four.
-pub fn draw_duo(
-    name: &str,
-    size: f32,
-    line: (u8, u8, u8),
-    detail: (u8, u8, u8),
-    accent: (u8, u8, u8),
-    soft: (u8, u8, u8),
-) -> Element {
-    SvgViewer::new(composed(name, [accent, soft, detail, line]))
-        .width(Size::px(size))
-        .height(Size::px(size))
-        .into()
-}
-
-/// The layers of `name` (shape, second shape, detail, outline) as one SVG, each in its colour of `colours`, in that order. Kept for
-/// the pictures and colours drawn so far, so that a frame does not build the same text again: a handful of pictures in a few colours.
-fn composed(name: &str, colours: [(u8, u8, u8); 4]) -> Bytes {
-    use std::{cell::RefCell, collections::HashMap};
-    /// Where the picture's outline is (a static of this file, one per picture) and its colours.
-    type Key = (usize, [(u8, u8, u8); 4]);
-    thread_local! {
-        static MADE: RefCell<HashMap<Key, Bytes>> = RefCell::default();
-    }
-    let outline = named(name);
-    let key = (outline.as_ptr() as usize, colours);
-    MADE.with_borrow_mut(|made| {
-        if let Some(bytes) = made.get(&key) {
-            return bytes.clone();
-        }
-        // An animated colour makes a new entry every frame: what was made is forgotten past a bound rather than kept for ever.
-        if made.len() >= 512 {
-            made.clear();
-        }
-        let layers = layers_of(name);
-        let mut svg = String::from(opening(outline));
-        for (layer, (r, g, b)) in [layers.tint, layers.soft, layers.cut, Some(outline)]
-            .into_iter()
-            .zip(colours)
-        {
-            if let Some(layer) = layer {
-                svg.push_str(
-                    &body(layer).replace("currentColor", &format!("#{r:02x}{g:02x}{b:02x}")),
-                );
-            }
-        }
-        svg.push_str("</svg>");
-        let bytes = Bytes::from(svg);
-        made.insert(key, bytes.clone());
-        bytes
-    })
-}
-
-/// The `<svg …>` tag a picture opens with: what holds its view box and default paint, the same for every layer of one picture.
-fn opening(svg: &[u8]) -> &str {
-    let text = std::str::from_utf8(svg).unwrap_or_default();
-    text.find('>').map_or("", |end| &text[..=end])
-}
-
-/// What a picture draws, between its opening tag and its closing one.
-fn body(svg: &[u8]) -> &str {
-    let text = std::str::from_utf8(svg).unwrap_or_default();
-    match (text.find('>'), text.rfind("</svg>")) {
-        (Some(start), Some(end)) if start < end => &text[start + 1..end],
-        _ => "",
-    }
-}
-
 /// The second shape's colour: the accent lightened toward white, so the second shape is lighter than the main one on a dark page and
 /// on a light one alike. A mix toward the text colour would darken it on a light page, where the text is nearly black.
 pub fn soft_of(accent: (u8, u8, u8)) -> (u8, u8, u8) {
     let mix = |a: u8| (f32::from(a) + (255. - f32::from(a)) * 0.5).round() as u8;
     (mix(accent.0), mix(accent.1), mix(accent.2))
-}
-
-/// A layered picture in the colours of `palette`: the line in `ink`, and the main shape in the accent the person chose, as strong as
-/// `strength` (0 to 1) of the way from the page to the accent. This is the one place that decides which colour a layer takes, so that
-/// the sidebar, the menu and the bars never differ. The line is always one that can be told from the shape under it (see `picture_on`).
-pub fn picture_at(
-    name: &str,
-    size: f32,
-    palette: &crate::theme::Palette,
-    ink: (u8, u8, u8),
-    strength: f32,
-) -> Element {
-    picture_on(
-        name,
-        size,
-        dim(palette.send, palette.background, strength),
-        ink,
-        palette.background,
-    )
-}
-
-/// A layered picture at full strength: the accent as chosen.
-pub fn picture(
-    name: &str,
-    size: f32,
-    palette: &crate::theme::Palette,
-    ink: (u8, u8, u8),
-) -> Element {
-    picture_at(name, size, palette, ink, 1.)
 }
 
 /// `colour` moved from `page` toward itself, `strength` of the way (0 is the page, 1 is the colour).
@@ -440,38 +327,15 @@ pub fn detail_on(ink: (u8, u8, u8), fill: (u8, u8, u8)) -> (u8, u8, u8) {
     }
 }
 
-/// A layered picture with its main shape in `fill`, on a `page`: the outline in `ink` (kept to something the page shows), and the detail
-/// inside the shapes in a colour the fill shows. The two touch different things, so they are two colours; one colour for both is what made
-/// an outline vanish on the page when it was chosen to read on the shape, and a detail vanish on the shape when it was chosen for the page.
-pub fn picture_on(
-    name: &str,
-    size: f32,
-    fill: (u8, u8, u8),
-    ink: (u8, u8, u8),
-    page: (u8, u8, u8),
-) -> Element {
-    let line = line_on_page(ink, page);
-    draw_duo(name, size, line, detail_on(line, fill), fill, soft_of(fill))
-}
-
 /// The size of a picture beside a name in a list.
 pub const LIST: f32 = 22.;
 /// The size of a picture alone in a narrow bar.
 pub const BAR: f32 = 24.;
-/// The size of a picture on a round control in the header.
-pub const HEADER: f32 = 18.;
 /// The size of the mark on a window button. The marks are drawn on a 26-unit grid laid over the whole disc; their files show only
 /// the 14-unit square at its centre, so drawn at this size each mark sits on the disc exactly where the grid puts it.
-pub const WINDOW: f32 = 14. * crate::HEADER_ROUND / 26.;
-/// The size of the picture on the Settings button: it is a picture of several parts and not one stroke, so it needs more of the disc
-/// than the single mark of a window button to be read, about two thirds of it.
-pub const HEADER_MARK: f32 = 22.;
+pub const WINDOW: f32 = 14. * 32. / 26.;
 /// The size of the magnifier on the round search button of Settings: large enough to be found at a glance and hit with a thumb.
 pub const SEARCH: f32 = 22.;
-/// The size of the bell on the round button of the list of what the application kept.
-pub const BELL: f32 = 20.;
-/// The size of the arrow that shows the way back out of Settings, on its disc.
-pub const HINT: f32 = 28.;
 
 /// The machine-translation mark beside a language name.
 pub const LANGUAGE_MARK: f32 = 16.;
@@ -554,38 +418,6 @@ mod tests {
                         "{name}-{which}: not on the grid of its line"
                     );
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn a_layered_picture_is_one_svg_with_every_layer_in_its_own_colour() {
-        let colours = [(1, 2, 3), (4, 5, 6), (7, 8, 9), (10, 11, 12)];
-        for name in LAYERED {
-            let layers = layers_of(name);
-            // Every layer opens as its line does, so its content means the same inside the line's tag.
-            for bytes in [layers.tint, layers.soft, layers.cut].into_iter().flatten() {
-                assert_eq!(
-                    opening(bytes),
-                    opening(named(name)),
-                    "{name}: a layer opens otherwise"
-                );
-            }
-            let svg = String::from_utf8(composed(name, colours).to_vec()).unwrap();
-            assert!(
-                !svg.contains("currentColor"),
-                "{name}: a colour was left to the viewer"
-            );
-            assert_eq!(svg.matches("<svg").count(), 1, "{name}");
-            assert!(svg.ends_with("</svg>"), "{name}");
-            for (layer, hex) in [
-                (layers.tint, "#010203"),
-                (layers.soft, "#040506"),
-                (layers.cut, "#070809"),
-                (Some(named(name)), "#0a0b0c"),
-            ] {
-                let drawn = layer.is_some_and(|bytes| body(bytes).contains("currentColor"));
-                assert_eq!(svg.contains(hex), drawn, "{name}: {hex}");
             }
         }
     }
@@ -689,14 +521,6 @@ mod tests {
     }
 
     #[test]
-    fn pictures_are_smaller_in_the_header_than_beside_a_name_and_a_bar_holds_one() {
-        const { assert!(HEADER < LIST) };
-        const { assert!(LIST <= BAR) };
-        // A picture alone in the narrow bar fits it with room around.
-        const { assert!(BAR + 2. * 12. <= crate::view::Sidebar::NARROW) };
-    }
-
-    #[test]
     fn the_mark_on_a_round_control_can_be_read_whatever_colour_the_disc_is() {
         // The accents a person can choose, and the colours of the three window buttons, on both themes.
         for palette in [crate::theme::DARK, crate::theme::LIGHT] {
@@ -710,15 +534,6 @@ mod tests {
                 assert!(ratio >= 4.5, "the mark gives only {ratio} on {disc:?}");
             }
         }
-    }
-
-    #[test]
-    fn the_settings_button_is_no_smaller_than_the_window_buttons_beside_it() {
-        // Same disc for all four, and the picture of Settings fills at least as much of it as a window mark does.
-        const { assert!(HEADER_MARK > WINDOW) };
-        const { assert!(HEADER_MARK <= 0.75 * crate::HEADER_ROUND) };
-        // The mark of Settings is the largest picture on a round control: it is the one made of several parts.
-        const { assert!(HEADER_MARK >= HEADER) };
     }
 
     #[test]

@@ -31,6 +31,8 @@ android {
         community { dimension = 'distribution' }
     }
     sourceSets {
+        // The engine's activity class, staged from the resolved `xen-ui` package by `cargo xtask` before every package build.
+        main.java.srcDir(rootProject.file('../target/android/xen-java'))
         main.jniLibs.srcDirs = []
         debug.jniLibs.srcDirs = []
         release.jniLibs.srcDirs = []
@@ -224,8 +226,13 @@ def verifyRemoteInputEpoch = tasks.register('verifyRemoteInputEpoch', JavaExec) 
     mainClass = 'dev.peersus.app.RemoteInputEpochTest'
     classpath = verifyStoreTransport.get().classpath
 }
+def verifyInputConsent = tasks.register('verifyInputConsent', JavaExec) {
+    dependsOn('compileCommunityDebugUnitTestJavaWithJavac')
+    mainClass = 'dev.peersus.app.InputConsentTest'
+    classpath = verifyStoreTransport.get().classpath
+}
 verifyStoreTransport.configure {
-    dependsOn(verifyInputRecovery, verifyProviderReconnect, verifyExtensionAuthorization, verifyRemoteInputEpoch)
+    dependsOn(verifyInputRecovery, verifyProviderReconnect, verifyExtensionAuthorization, verifyRemoteInputEpoch, verifyInputConsent)
 }
 tasks.named('check').configure { dependsOn(verifyStoreTransport) }
 

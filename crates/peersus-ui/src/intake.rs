@@ -163,11 +163,6 @@ impl Summary {
     }
 }
 
-/// English compatibility entry point for callers without interface language state.
-pub fn words(intake: &Intake) -> Option<String> {
-    Summary::from(intake).words_in(crate::i18n::Language::ENGLISH)
-}
-
 /// The files a person pasted: the list of files that a file manager put on the clipboard, and
 /// nothing else. A file manager puts them there as `text/uri-list`, which the clipboard reader
 /// gives as a list of paths on every platform; text is a different thing and is never read as a
@@ -176,16 +171,6 @@ pub fn words(intake: &Intake) -> Option<String> {
 /// not a convenience that can be allowed.
 pub fn pasted(files: Option<Vec<PathBuf>>) -> Vec<PathBuf> {
     files.unwrap_or_default()
-}
-
-/// Whether a key press is the command to paste: V with control (Windows and Linux) or with the
-/// command key (macOS). Shift does not matter; Alt turns it into another command, so it does not
-/// count.
-pub fn is_paste(code: freya::prelude::Code, modifiers: freya::prelude::Modifiers) -> bool {
-    use freya::prelude::Modifiers;
-    let control_or_command =
-        modifiers.contains(Modifiers::CONTROL) || modifiers.contains(Modifiers::META);
-    code == freya::prelude::Code::KeyV && control_or_command && !modifiers.contains(Modifiers::ALT)
 }
 
 #[cfg(test)]
@@ -264,13 +249,18 @@ mod tests {
     fn nothing_offered_is_nothing_taken_and_nothing_to_say() {
         let intake = accept_with(Vec::<PathBuf>::new(), by_name);
         assert!(intake.is_empty());
-        assert_eq!(words(&intake), None);
+        assert_eq!(
+            Summary::from(&intake).words_in(crate::i18n::Language::ENGLISH),
+            None
+        );
     }
 
     #[test]
     fn the_sentence_counts_what_was_left_out_and_never_lists_names() {
         let intake = accept_with([p("/a/"), p("/b/"), p("/gone"), p("/ok")], by_name);
-        let said = words(&intake).expect("something was left out");
+        let said = Summary::from(&intake)
+            .words_in(crate::i18n::Language::ENGLISH)
+            .expect("something was left out");
         assert_eq!(said, "Left out: 2 are not a file, 1 could not be read.");
         assert!(!said.contains("/a/"), "a name would be in the message");
     }
@@ -278,7 +268,10 @@ mod tests {
     #[test]
     fn a_path_offered_twice_alone_is_not_worth_a_message() {
         let intake = accept_with([p("/a"), p("/a")], by_name);
-        assert_eq!(words(&intake), None);
+        assert_eq!(
+            Summary::from(&intake).words_in(crate::i18n::Language::ENGLISH),
+            None
+        );
     }
 
     #[test]
@@ -290,18 +283,6 @@ mod tests {
         assert_eq!(pasted(Some(vec![p("/a"), p("/b")])), [p("/a"), p("/b")]);
         assert_eq!(pasted(Some(vec![])), Vec::<PathBuf>::new());
         assert_eq!(pasted(None), Vec::<PathBuf>::new());
-    }
-
-    #[test]
-    fn a_paste_is_the_v_key_with_control_or_with_the_command_key_and_nothing_else() {
-        use freya::prelude::{Code, Modifiers};
-        assert!(is_paste(Code::KeyV, Modifiers::CONTROL));
-        assert!(is_paste(Code::KeyV, Modifiers::META));
-        // V alone is a letter being typed; another key with control is another command.
-        assert!(!is_paste(Code::KeyV, Modifiers::empty()));
-        assert!(!is_paste(Code::KeyC, Modifiers::CONTROL));
-        // Control and shift together is the terminal's paste, and Alt makes it another command.
-        assert!(!is_paste(Code::KeyV, Modifiers::CONTROL | Modifiers::ALT));
     }
 
     #[test]

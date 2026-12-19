@@ -1,66 +1,21 @@
-//! The demo window measuring itself: a `--demo-probe=SECONDS` run (see [`crate::demo`]).
-//!
-//! The window is the real one — the same event loop, window system, graphics driver and
-//! frame pacing a person gets — on the demo's synthetic snapshot. The toolkit tells a plugin
-//! when each stage of a frame starts and ends; this one notes the times and nothing else. Once
-//! the first frame is on the screen it measures for the seconds asked, writes one JSON report
-//! and asks the window to close.
-//!
-//! What a report is evidence of, and what it is not:
-//!
-//! * It IS the time to the first presented frame, the cost of each later frame by stage, and
-//!   what the process used while idle or replaying: CPU time, resident memory, context
-//!   switches and disk bytes, as the operating system counts them for this process.
-//! * It is NOT a product run: no owner process, socket, extension, network or disk state
-//!   takes part. The heap is counted only when the program installed a counting allocator and
-//!   said so ([`count_heap`]; the `demo_window` example does, the product program never), and
-//!   then it is the Rust heap: what the renderer and the graphics drivers allocate themselves
-//!   is in the resident figures and not in the heap's. The process counters are read on Linux
-//!   only; elsewhere they are absent from the report, not zero. A report compares revisions on
-//!   one machine and one display server; it says nothing of another device.
-//! * A `whole_frame` is one redraw: the layout when the tree changed (a frame of an unchanged
-//!   tree has none), the render and the present, ending when the frame is on the screen.
-//!   `update_tree` is the work between frames that decides whether one is needed, and is not
-//!   inside it; the accessibility tree the toolkit updates after presenting is not measured.
-//! * `frames_per_second` is how often the window chose to redraw. A display server that does
-//!   not pace frames (the private in-memory one) lets a running animation redraw as fast as
-//!   the CPU allows: there the number is an upper bound and shows THAT something redraws,
-//!   while on a paced display the same animation redraws at the refresh rate.
-//!
-//! Development only, behind the `demo` feature. The report holds numbers, the name of the
-//! graphics driver and of the GPU, and nothing of the person's.
-
-use freya::prelude::{AppCommand, TouchPhase, WheelDelta, WheelSource};
-use freya_core::integration::{PlatformEvent, WheelEventName};
-use freya_winit::{
-    plugins::{FreyaPlugin, PluginEvent, PluginHandle},
-    renderer::{RendererAppMessage, RendererMessage},
-    winit::window::WindowId,
-};
+//! Workload and measurements shared by the Xen demo window and the benchmark programs.
+//! The first frame is counted separately. Later samples time scene composition (including
+//! layout), rasterisation and presentation together, and the whole frame, in microseconds.
+//! A finished draw is not a display scan-out time. The heap counter, installed only by
+//! examples, counts Rust allocations, not driver allocations or total process memory.
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
+use xen::{Backend, Scene, Scroll, WindowCommand};
 
 /// The longest a probe may be asked to measure for: ten minutes shows a slow leak, and a
 /// mistaken number cannot leave a window open for a day.
 pub const MAX_SECONDS: usize = 600;
-/// How long a window that never presents a frame is waited for before the run is given up
-/// as failed: no display, or a driver that could not start.
-const FIRST_FRAME_PATIENCE: Duration = Duration::from_secs(60);
-/// How often the waiting thread looks whether the first frame has come.
-const LOOK_EVERY: Duration = Duration::from_millis(10);
-/// How long the window is given to close once asked, before the process is ended anyway.
-const END_PATIENCE: Duration = Duration::from_secs(5);
-/// How many samples a stage keeps at most; past it they are counted and not kept, so that a
-/// long run cannot grow the very memory it reports.
-const MAX_SAMPLES: usize = 100_000;
-/// The wheel of a `--demo-probe-scroll` run: a notch as the toolkit hears one from a mouse, this often, down for
-/// [`WHEEL_TURNS`] and then up for as long, so that the page keeps moving and never rests at an end of it.
-const WHEEL_NOTCH: f64 = 53.0;
-const WHEEL_EVERY: Duration = Duration::from_millis(66);
-const WHEEL_TURNS: Duration = Duration::from_millis(1200);
 
 /// What one probe run was told (see [`crate::demo::parse`]).
 pub struct Run {
@@ -71,14 +26,6 @@ pub struct Run {
     pub(crate) replay_hz: usize,
     /// Turn a wheel over the middle of the window for the whole run (`--demo-probe-scroll`): what scrolling a page costs.
     pub(crate) scroll: bool,
-}
-
-static STARTED: OnceLock<Instant> = OnceLock::new();
-
-/// Note the moment the program began. A program that wants its start-up measured from its
-/// first statement calls this there; without it the clock starts when the arguments are read.
-pub fn mark_start() {
-    STARTED.get_or_init(Instant::now);
 }
 
 /// What a counting allocator says of the Rust heap, in bytes.
@@ -122,6 +69,18 @@ pub fn stats(samples: &mut [f64]) -> serde_json::Value {
         "min_us": least,
         "max_us": most,
     })
+}
+
+/// How many samples a stage keeps at most; past it they are counted and not kept, so that a
+/// long run cannot grow the very memory it reports.
+const MAX_SAMPLES: usize = 100_000;
+
+static STARTED: OnceLock<Instant> = OnceLock::new();
+
+/// Note the moment the program began. A program that wants its start-up measured from its
+/// first statement calls this there; without it the clock starts when the arguments are read.
+pub fn mark_start() {
+    STARTED.get_or_init(Instant::now);
 }
 
 /// What the operating system counts for this process, now. Each is absent where the platform
@@ -177,6 +136,7 @@ fn counters() -> Counters {
 fn counters() -> Counters {
     Counters {
         heap: heap(),
+        resident_kib: memory_stats::memory_stats().map(|m| (m.physical_mem / 1024) as u64),
         ..Counters::default()
     }
 }
@@ -192,11 +152,6 @@ struct Stage {
 impl Stage {
     fn begin(&mut self) {
         self.began = Some(Instant::now());
-    }
-
-    /// Begin unless already begun: for a stage that more than one event can open.
-    fn begin_once(&mut self) {
-        self.began.get_or_insert_with(Instant::now);
     }
 
     /// End the stage now and keep its time; `None` when it was never begun.
@@ -232,137 +187,152 @@ struct First {
     counters: Counters,
 }
 
-/// Everything the plugin has seen, shared with the thread that writes the report.
 #[derive(Default)]
 struct Seen {
-    driver: Option<&'static str>,
-    gpu: Option<String>,
-    window_after: Option<Duration>,
-    /// The way to ask the window's event loop to end, kept from the window's creation.
-    handle: Option<PluginHandle>,
-    /// The window and its middle in device pixels, where the wheel of a scrolling run is turned.
-    window: Option<(WindowId, (f64, f64))>,
+    driver: Option<Backend>,
     first: Option<First>,
-    update: Stage,
-    layout: Stage,
     render: Stage,
     present: Stage,
     frame: Stage,
-    /// Frames presented in the second half of the run: what the window still draws once
-    /// whatever opening it set off has had half the run to end.
     settled_frames: u64,
 }
 
-/// The toolkit plugin of a probe run.
+/// The event-loop thread owns the probe, including the clock used to inject scroll input.
 pub(crate) struct Probe {
+    run: Run,
     started: Instant,
-    /// How long after the first frame the settled half begins.
-    settles_after: Duration,
-    seen: Arc<Mutex<Seen>>,
-}
-
-/// A stage that panicked mid-update leaves numbers that are still numbers: the report is
-/// written all the same.
-fn locked(seen: &Mutex<Seen>) -> MutexGuard<'_, Seen> {
-    seen.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Turn a wheel over the middle of the window until `until`, as a hand would: the notches go to the window as the
-/// events of a mouse wheel, so what is measured is the scroll view's own animation and every frame it draws.
-fn turn_wheel(seen: &Mutex<Seen>, until: Instant) {
-    let began = Instant::now();
-    while Instant::now() < until {
-        let target = {
-            let seen = locked(seen);
-            seen.handle.clone().zip(seen.window)
-        };
-        if let Some((handle, (window_id, middle))) = target {
-            let down = (began.elapsed().as_millis() / WHEEL_TURNS.as_millis()).is_multiple_of(2);
-            handle.send_platform_event(
-                PlatformEvent::Wheel {
-                    name: WheelEventName::Wheel,
-                    scroll: (0., if down { -WHEEL_NOTCH } else { WHEEL_NOTCH }).into(),
-                    cursor: middle.into(),
-                    delta: WheelDelta::Line,
-                    source: WheelSource::Wheel,
-                    phase: TouchPhase::Moved,
-                },
-                window_id,
-            );
-        }
-        std::thread::sleep(WHEEL_EVERY.min(until.saturating_duration_since(Instant::now())));
-    }
+    wheel: Instant,
+    seen: Seen,
+    ended: bool,
+    unwritten: Arc<AtomicBool>,
+    #[cfg(not(target_os = "linux"))]
+    cpu: cpu_time::ProcessTime,
 }
 
 impl Probe {
-    /// Start measuring: the plugin to hand the toolkit, with the thread that will write the
-    /// report and end the process already waiting.
-    pub(crate) fn begin(run: Run) -> Result<Self, String> {
-        let from_main = STARTED.get().is_some();
-        let settles_after = Duration::from_secs(run.seconds) / 2;
-        let started = *STARTED.get_or_init(Instant::now);
-        let seen = Arc::new(Mutex::new(Seen::default()));
-        let shared = Arc::clone(&seen);
-        std::thread::Builder::new()
-            .name("probe".to_owned())
-            .spawn(move || {
-                let opened = Instant::now();
-                let first_at = loop {
-                    std::thread::sleep(LOOK_EVERY);
-                    if let Some(first) = &locked(&shared).first {
-                        break Some(first.at);
-                    }
-                    if opened.elapsed() > FIRST_FRAME_PATIENCE {
-                        break None;
-                    }
-                };
-                if let Some(at) = first_at {
-                    let until = at + Duration::from_secs(run.seconds);
-                    if run.scroll {
-                        turn_wheel(&shared, until);
+    pub(crate) fn new(run: Run, started: Instant) -> Self {
+        Self {
+            run,
+            started: STARTED.get().copied().unwrap_or(started),
+            wheel: Instant::now(),
+            seen: Seen::default(),
+            ended: false,
+            unwritten: Arc::default(),
+            #[cfg(not(target_os = "linux"))]
+            cpu: cpu_time::ProcessTime::now(),
+        }
+    }
+
+    pub(crate) fn begin_frame(&mut self) {
+        self.seen.frame.begin();
+        self.seen.render.begin();
+    }
+
+    pub(crate) fn finish_frame(&mut self) {
+        if self.ended {
+            return;
+        }
+        self.seen.present.end();
+        let Some(frame_us) = self.seen.frame.end() else {
+            return;
+        };
+        if let Some(first) = &self.seen.first {
+            if first.at.elapsed().as_secs_f64() >= self.run.seconds as f64 / 2. {
+                self.seen.settled_frames += 1;
+            }
+        } else {
+            let at = Instant::now();
+            self.seen.first = Some(First {
+                at,
+                since_start: at.saturating_duration_since(self.started),
+                frame_us,
+                counters: self.counters(),
+            });
+            self.seen.frame.forget();
+            self.seen.render.forget();
+            self.seen.present.forget();
+        }
+    }
+
+    fn counters(&self) -> Counters {
+        #[cfg(target_os = "linux")]
+        {
+            counters()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Counters {
+                cpu: Some(self.cpu.elapsed()),
+                ..counters()
+            }
+        }
+    }
+
+    pub(crate) fn draw<A: Copy>(
+        &mut self,
+        scene: &mut Scene<A>,
+        command: &mut Option<WindowCommand>,
+        renderer: Option<&xen::RendererStatus>,
+    ) -> Option<Scroll> {
+        self.seen.driver = renderer.map(|status| status.active);
+        let Some(first) = &self.seen.first else {
+            scene.request_frame_in(Duration::ZERO);
+            return None;
+        };
+        let mut scroll = None;
+        let elapsed = first.at.elapsed();
+        let duration = Duration::from_secs(self.run.seconds);
+        if elapsed < duration {
+            // Only completed steady-state frames belong in the stage distributions.
+            // The first and the closing frame are both outside that interval.
+            self.seen.render.end();
+            self.seen.present.begin();
+            scene.request_frame_in(duration - elapsed);
+            if self.run.scroll {
+                let now = Instant::now();
+                if now >= self.wheel {
+                    let by = if (elapsed.as_millis() / 1200).is_multiple_of(2) {
+                        53.
                     } else {
-                        std::thread::sleep(until.saturating_duration_since(Instant::now()));
-                    }
+                        -53.
+                    };
+                    scroll = Some(Scroll::Pixels(by));
+                    self.wheel = now + Duration::from_millis(66);
                 }
-                let report = report(&run, from_main, &mut locked(&shared), counters());
-                let written = match &run.out {
-                    Some(path) => std::fs::write(path, format!("{report:#}\n")),
-                    None => {
-                        println!("{report:#}");
-                        Ok(())
-                    }
-                };
-                if let Err(error) = &written {
-                    eprintln!("The probe's report could not be written: {}", error.kind());
-                }
-                let failed = first_at.is_none() || written.is_err();
-                // The window is asked to end as a person closing it would end it. Ending the
-                // process from this thread instead would run its exit handlers under a
-                // frame that is still being drawn.
-                //
-                // The handle is taken in a statement of its own: the lock must be let go
-                // before the wait below. Held through it, the window's next frame waits on
-                // this lock inside the plugin and the loop that was asked to end cannot.
-                let handle = locked(&shared).handle.take();
-                if let (false, Some(handle)) = (failed, handle) {
-                    handle.send_renderer_message(RendererMessage::App(
-                        RendererAppMessage::Command(AppCommand::Exit),
-                    ));
-                    std::thread::sleep(END_PATIENCE);
-                    // The process ends when the loop does, so this is reached only when the
-                    // window did not end when asked. That is a finding, said and not hidden.
-                    eprintln!("The probe's window did not end when asked; the process is ended");
-                    std::process::exit(2);
-                }
-                // No window to ask, or a failed run.
-                std::process::exit(i32::from(failed));
-            })
-            .map_err(|_| "Cannot start the probe's thread".to_owned())?;
-        Ok(Self {
-            started,
-            settles_after,
-            seen,
-        })
+                scene.request_frame_in(self.wheel.saturating_duration_since(now));
+            }
+        } else if !self.ended {
+            self.write_report();
+            *command = Some(WindowCommand::Close);
+        }
+        scroll
+    }
+
+    /// Read after the window has closed: a run whose report could not be written must not end as a success.
+    pub(crate) fn unwritten(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.unwritten)
+    }
+
+    fn write_report(&mut self) {
+        self.ended = true;
+        let end = self.counters();
+        let report = report(&self.run, STARTED.get().is_some(), &mut self.seen, end);
+        if let Some(path) = &self.run.out {
+            if std::fs::write(path, report.to_string()).is_err() {
+                self.unwritten.store(true, Ordering::Release);
+            }
+        } else {
+            println!("{report}");
+        }
+    }
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        // A failed display or renderer must not leave the caller with a stale success report.
+        if !self.ended && self.seen.first.is_none() {
+            self.write_report();
+        }
     }
 }
 
@@ -381,9 +351,7 @@ fn report(run: &Run, from_main: bool, seen: &mut Seen, end: Counters) -> serde_j
         "seconds_asked": run.seconds,
     });
     let window = serde_json::json!({
-        "graphics_driver": seen.driver,
-        "gpu": seen.gpu,
-        "created_ms": seen.window_after.map(|after| after.as_secs_f64() * 1000.0),
+        "graphics_driver": seen.driver.map(|backend| format!("{backend:?}")),
     });
     let build = if cfg!(debug_assertions) {
         "debug"
@@ -467,15 +435,14 @@ fn report(run: &Run, from_main: bool, seen: &mut Seen, end: Counters) -> serde_j
             "threads": end.threads,
         },
         "frame_stages": {
-            "update_tree": seen.update.report(),
-            "layout": seen.layout.report(),
             "render": seen.render.report(),
             "present": seen.present.report(),
             "whole_frame": seen.frame.report(),
         },
         "not_measured": [
+            "separate layout, graphics driver, window creation and display scan-out times",
             if end.heap.is_some() {
-                "memory the renderer and the graphics drivers allocate themselves (it is in the resident figures, not the heap's)"
+                "memory outside the Rust allocator"
             } else {
                 "the heap: this program installed no counting allocator"
             },
@@ -486,102 +453,38 @@ fn report(run: &Run, from_main: bool, seen: &mut Seen, end: Counters) -> serde_j
     })
 }
 
-impl FreyaPlugin for Probe {
-    fn plugin_id(&self) -> &'static str {
-        "peersus-demo-probe"
-    }
-
-    fn on_event(&mut self, event: &mut PluginEvent, handle: PluginHandle) {
-        let mut guard = locked(&self.seen);
-        // The fields are borrowed apart below, which a guard does not allow and its inside does.
-        let seen = &mut *guard;
-        match event {
-            PluginEvent::WindowCreated {
-                window,
-                graphics_driver,
-                gpu_name,
-                ..
-            } => {
-                seen.driver = Some(graphics_driver);
-                seen.gpu = gpu_name.map(str::to_owned);
-                seen.window_after = Some(self.started.elapsed());
-                seen.handle = Some(handle);
-                let size = window.surface_size();
-                seen.window = Some((
-                    window.id(),
-                    (f64::from(size.width) / 2., f64::from(size.height) / 2.),
-                ));
-            }
-            PluginEvent::GraphicsDriverChanged {
-                graphics_driver,
-                gpu_name,
-                ..
-            } => {
-                seen.driver = Some(graphics_driver);
-                seen.gpu = gpu_name.map(str::to_owned);
-            }
-            PluginEvent::StartedUpdatingTree { .. } => seen.update.begin(),
-            PluginEvent::FinishedUpdatingTree { .. } => {
-                seen.update.end();
-            }
-            PluginEvent::StartedMeasuringLayout { .. } => {
-                seen.frame.begin_once();
-                seen.layout.begin();
-            }
-            PluginEvent::FinishedMeasuringLayout { .. } => {
-                seen.layout.end();
-            }
-            PluginEvent::BeforeRender { window, .. } => {
-                // The size of the window as it is drawn: at its creation a window may have none yet.
-                let size = window.surface_size();
-                seen.window = Some((
-                    window.id(),
-                    (f64::from(size.width) / 2., f64::from(size.height) / 2.),
-                ));
-                seen.frame.begin_once();
-                seen.render.begin();
-            }
-            PluginEvent::AfterRender { .. } => {
-                seen.render.end();
-            }
-            PluginEvent::BeforePresenting { .. } => seen.present.begin(),
-            // A frame is layout, render and present: it ends when it is on the screen. What
-            // the toolkit does after that in the same turn (the accessibility tree) is not
-            // part of it, and is not measured.
-            PluginEvent::AfterPresenting { .. } => {
-                seen.present.end();
-                let frame_us = seen.frame.end();
-                if let (Some(first), Some(_)) = (&seen.first, frame_us) {
-                    if first.at.elapsed() >= self.settles_after {
-                        seen.settled_frames += 1;
-                    }
-                } else if let Some(frame_us) = frame_us {
-                    // What came before belongs to start-up; the steady numbers begin clean.
-                    for stage in [
-                        &mut seen.update,
-                        &mut seen.layout,
-                        &mut seen.render,
-                        &mut seen.present,
-                        &mut seen.frame,
-                    ] {
-                        stage.forget();
-                    }
-                    seen.first = Some(First {
-                        at: Instant::now(),
-                        since_start: self.started.elapsed(),
-                        frame_us,
-                        counters: counters(),
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_that_cannot_be_written_closes_the_window_and_fails_the_run() {
+        let missing =
+            std::env::temp_dir().join(format!("peersus-probe-missing-{}", std::process::id()));
+        for (out, unwritten) in [
+            (missing.join("report.json"), true),
+            (missing.with_extension("json"), false),
+        ] {
+            let run = Run {
+                seconds: 0,
+                out: Some(out.clone()),
+                peers: 0,
+                transfers: 0,
+                replay_hz: 0,
+                scroll: false,
+            };
+            let mut probe = Probe::new(run, Instant::now());
+            let flag = probe.unwritten();
+            probe.begin_frame();
+            probe.finish_frame();
+            let mut command = None;
+            probe.draw(&mut Scene::<()>::default(), &mut command, None);
+            assert_eq!(command, Some(WindowCommand::Close));
+            assert_eq!(flag.load(Ordering::Acquire), unwritten);
+            assert_eq!(out.exists(), !unwritten);
+            let _ = std::fs::remove_file(&out);
+        }
+    }
 
     #[test]
     fn stats_say_the_middle_the_tail_and_the_ends_and_nothing_of_no_samples() {

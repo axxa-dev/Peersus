@@ -396,14 +396,10 @@ pub struct SharedText {
 }
 bridge_identity!(SharedText, take);
 
-/// Present on a platform with a system Back (Android): `presses` changes at each press the activity's back callback took, and
-/// `leave` is what Back does when nothing in the window is open to close (the activity goes behind the others, as the system's own
-/// Back). `hint` shows a short line the platform's own way (Android's toast): what a first Back on the first screen says when
-/// leaving takes a second. A Back key reaching the window is a press too: a system gives one press as the callback, as a key, or
-/// both (the window acts on it once, see `view::same_back_press`).
+/// System Back arrives through the scene. The platform supplies the effect of leaving
+/// the application and the hint shown when leaving requires a second press.
 #[derive(Clone)]
 pub struct BackControl {
-    pub presses: tokio::sync::watch::Receiver<u64>,
     pub leave: Arc<dyn Fn() + Send + Sync>,
     pub hint: Arc<dyn Fn(&str) + Send + Sync>,
 }

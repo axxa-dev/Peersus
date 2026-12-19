@@ -2,7 +2,7 @@
 
 **Stage: public source, active development, no supported public release.** The application and non-Test extensions remain at 0.1.0. A version number alone does not identify a development build: use the source revision and artifact digest.
 
-**Historical record: E-151–E-162, 2026-11-19 to 2026-11-25.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
+**Historical record: E-151–E-163, 2026-11-19 to 2026-12-17.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
 
 ## E-151 — 2026-11-19 · Application UI and PR evidence
 
@@ -152,3 +152,44 @@ For this scene, Vulkan used 8.4% less render-thread CPU; OpenGL ES had a 0.49 ms
 - **Window buttons as Heresia's:** marks drawn on the same 26-unit grid (stroke 1.9, round ends), a Restore mark while maximised (asked again on every native resize), and names for screen readers. Headless and library tests pass; not yet seen by a person.
 - **No extension ships with the application:** the search for packages beside the program, the window's "Install bundled" offer, the owner's refusals about bundled plugins, the Android launch without a module (it called a Java method that does not exist) and the packaging that copied `crates/*/plugin.json` into `share/peersus/plugins` are gone; the staging test checks that no such folder is made.
 - **Gate:** `cargo clippy --workspace --all-targets -D warnings` (desktop crates) clean; library tests of core, net, diagnostics, diag, app and ui (headless: 825) pass; `./dev.sh android` builds the APK; `cargo deny` licenses/bans/sources ok. `cargo audit` fails only on the yanked `wasmi` 2.0.2, as before this change.
+
+## E-163 — 2026-12-17 · The window on Xen, compared with the window on Freya
+
+The whole window (desktop and Android) moved from Freya 0.6 to the Xen engine; Freya and Torin left the dependency graph. Both builds of the same application were measured on the same day and machines, in alternating runs (A, B, A, B, A, B), so drift falls on both. Ranges are the observed minimum and maximum of three runs; a single number is the median.
+
+**What was measured, and what was not.** Desktop numbers are the CPU time of the window process only (`utime + stime`), not of the X server, the compositor or the GPU driver's kernel work; memory is the window process's PSS. Phone numbers are CPU ticks (100 per second) of the window process, PSS from `dumpsys meminfo`, and frame timing from SurfaceFlinger's latency records. No power was measured.
+
+| Desktop window (release, 1200×780) | Freya | Xen |
+|---|---:|---:|
+| No GPU (Xvfb): 5 s of pointer movement over a page where nothing reacts | 1770–2170 ms | 40 ms |
+| No GPU: 300 wheel steps | 1830–2460 ms | 60–70 ms |
+| No GPU: memory, threads | 118–140 MB, 30 | 53–72 MB, 6 |
+| GPU (Vulkan, X11 inside a headless gamescope): pointer movement | 60–70 ms | 50–60 ms |
+| GPU: 300 wheel steps | 120–130 ms | 20–60 ms |
+| GPU: memory, threads | 57–59 MB, 17 | 41–49 MB, 8 |
+| 5 s idle, either mode | 0–80 ms | 0 ms |
+
+| Opening and drawing one screen without a display (software, 30 opens) | Freya | Xen |
+|---|---:|---:|
+| Send, Receive, Peers, Transfers, Settings | 83–91 ms | 1.9–3.8 ms |
+| Heap kept at the end of the run / peak | 0.8 / 6.2 MB | 3.1 / 7.9 MB |
+
+| Test phone (Android 16, 120 Hz, GPU), debuggable APK with optimized Rust | Freya | Xen |
+|---|---:|---:|
+| Cold start (`am start -W`) | 434 ms (371–489) | 365 ms (356–376) |
+| 20 s idle, window process | 117 ticks | 117 ticks |
+| 20 swipes on Send | 322 ticks | 177 ticks |
+| 20 swipes on Settings | 404 ticks | 377 ticks |
+| Requested frame until it is on the screen | 44.0 ms | 29.1 ms |
+| Frames that waited more than 34 ms, of 190 | 187–190 | 1–6 |
+| Window PSS at rest → after the scrolling | 143 → 186 MB | 133 → 164 MB |
+| All of the application's processes afterwards | 422 MB | 383 MB |
+| Threads in the window process | 66 | 47–48 |
+
+- **Where Xen lost, and what was done.** Before the last engine change, pointer movement on the desktop GPU cost Xen 130–140 ms against Freya's 60–70 ms: the host presented a GPU frame for every movement although no pixel changed. Xen now keeps the previous presentation for an unchanged frame on Linux X11 (its decision D-0039); the table above is after that change. On Wayland, Android, Windows and macOS an unchanged frame is still presented.
+- **Where the two are equal.** Idle CPU on the phone: the cost at rest is the owner's publishing threads, not the toolkit. View-model and serialization times are the same code.
+- **What Xen pays.** It keeps more heap alive for bounded caches (shaped text, glyph masks, scaled pictures); the kept heap oscillates between about 2.0 and 3.6 MB over 400 screen openings and does not grow.
+- **Function restored during the comparison.** The first Xen build had no scrollbars; they were added to the engine as one component and adopted at every scrolled region, with the Settings group marks on the track. The numbers above include them.
+- **Verified:** strict gate (`./check.sh`) on the final tree: 3128 + 9 + 1224 tests, clippy, audit; the real window on Software, OpenGL and Vulkan (`scripts/test-ui-smoke.py`); fifteen end-to-end tests with two real owners behind headless windows; the phone build seen running on the test phone.
+- **Not verified:** `scripts/memory-gate.py --check` (it needs a deployed build, and a deploy restarts the running application that shares the project folder); the macOS window was built and starts but was not seen (the guest's screen was locked); Windows was not built; a physical desktop GPU with a compositor other than gamescope; Wayland GPU numbers; power.
+- **Raw files:** `target/perf-baseline/` (`desktop-{freya,xen}E-{sw,gpu}-N.txt`, `android-{freya,xen}J-N.txt`, `.freyaB-bench-N.txt`, `.xenB-bench-N.txt`) with the scripts that produced them (`desktop-ab.sh`, `android-ab.sh`); the folder is not tracked.

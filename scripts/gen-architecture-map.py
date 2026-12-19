@@ -405,7 +405,7 @@ def code_view(g):
                 doc = (ARCH, 'Transfers and relay configuration')
             elif name == 'peersus-app' and logical[0] in ('ipc','lifetime','local_pipe'):
                 doc = ('docs/api/local-control.md','Connection and identity')
-            elif name == 'peersus-ui' and logical[0] in ('canvas_view','follow','render_budget'):
+            elif name == 'peersus-ui' and (logical[:2] == ('native','canvas') or logical[0] in ('follow','render_budget')):
                 doc = (ARCH, 'Extension-rendered canvases')
             mid = g.node(f'module:{name}:{path}', namepath, 'Module file', path, view='code', doc=doc,
                          note='Source file under the crate module tree. Reference edges are lexical, not compiler resolution.')
@@ -802,13 +802,13 @@ def system(g):
 
 def walkthrough(g):
     steps = [
-        ('pick','Choose a file and a paired peer','Sender window',UI+'send_page.rs','.send_picked(',
+        ('pick','Choose a file and a paired peer','Sender window',UI+'native/send/owner.rs','link.send_gathered(destinations, false',
          'The person selects what to send and to whom. The guest broker is not involved in this native transfer.'),
         ('handoff','Queue the selected handle','Sender owner',APP+'runtime.rs','Command::QueueHeld {',
          'The owner admits the handoff and queues the held file for this destination. Queued does not mean received.'),
         ('offer','Send the typed offer','Peer connection',NET+'file_session.rs','pub async fn send(',
          'The authenticated session opens a file stream carrying an offer. The payload waits for acceptance.'),
-        ('decision','Ask the receiver','Receiver window',UI+'receive_page.rs','fn accept(',
+        ('decision','Ask the receiver','Receiver window',UI+'native/receive/offer.rs','fn accept(',
          'The receiver can accept and choose where it lands, decline or let the offer time out. That is separate from pairing.'),
         ('refused','Stop before sending data','Receiver decision',NET+'file_session.rs','let Some(destination) = answered',
          'Refusal, cancellation or an expired decision stops this offer before payload transfer.'),
@@ -895,9 +895,9 @@ CRATE_CARDS = {
 MODULE_NOTES = {
     UI+'link.rs': 'Passes window actions to the owner and reads the state it sends back.',
     UI+'link/session.rs': 'Finds an existing desktop owner or starts one for the window.',
-    UI+'send_page.rs': 'Lets the person choose what to send and which paired device should get it.',
-    UI+'receive_page.rs': 'Lets the person accept or decline an offer and pick where to save it.',
-    UI+'canvas_view.rs': 'Displays finished extension pixels and forwards the person’s input.',
+    UI+'native/send/owner.rs': 'Passes the selected files and recipients to the owner.',
+    UI+'native/receive/offer.rs': 'Lets the person accept or decline an offer and pick where to save it.',
+    UI+'native/canvas.rs': 'Receives finished extension frames and holds the visible surfaces for the window.',
     UI+'agreement_flow.rs': 'Controls how the window presents the licence and notice before installation.',
     UI+'view.rs': 'Decides what the shared window should show from the state it has received.',
     APP+'runtime.rs': 'Applies commands, runs the application, and publishes its state.',

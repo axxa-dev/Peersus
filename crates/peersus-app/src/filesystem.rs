@@ -160,6 +160,7 @@ pub(crate) struct Caller {
 pub(crate) struct Lane {
     pub(crate) caller: Caller,
     pub(crate) peer: PeerId,
+    #[cfg(target_os = "linux")]
     pub(crate) connection: usize,
     pub(crate) inbound: bool,
     pub(crate) guard: Option<Permission>,

@@ -15,6 +15,37 @@ or mark of a derived product (Apache License 2.0, section 6).
 Third-party components keep their own licences and notices; they are listed in
 the application, under Settings, About.
 
-The two-option pull selector is adapted from Athena's slime_switch.rs by the
-same authors (Apache License 2.0). Changes include the page contract, theme,
-gesture handling, bounded labels and optional counts and badges.
+The interface uses XEN, Copyright 2026 axxa.dev (DarkPhilosophy), under the
+Apache License, Version 2.0. Its two-option pull selector adapts the Peersus
+control derived from Athena's slime_switch.rs by the same authors (Apache
+License 2.0). Changes include the page contract, theme, gesture handling,
+bounded labels, optional counts and badges, and the Xen Goo renderer.
+
+Adapted software in XEN:
+
+gpui-pre (ibisjp), 57937dff6419bb3b3e380f73f0b2e7061a585360, Apache-2.0:
+geometry.rs Bounds::intersect and scene.rs primitive clipping adapted to a
+flat logical rectangle and ordered command buffer.
+
+gpui-mobile (itsbalamurali), 391d8b5bf9803020cf6eba09c5d0758d21fd17f5,
+Apache-2.0 option: frame_pacer.rs clock scheduling adapted to a single-owner
+event loop, with explicit animation deadlines.
+
+Upstream copyright and license notice retained for the GPUI-derived code:
+Copyright 2022 - 2025 Zed Industries, Inc.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+XEN's bundled fonts: Noto Sans (Google), through the ttf-noto-sans crate
+0.1.2 (gifnksm/ttf-noto-sans, MIT OR Apache-2.0). Its Regular and Bold font
+files are distributed by that crate with an Apache-2.0 license file.

@@ -5,23 +5,13 @@
 #[path = "map_zoom_fixture.rs"]
 mod fixture;
 
-use freya::elements::image::ImageElement;
-use freya::prelude::{
-    name::EventName,
-    platform::{MouseEventName, PlatformEvent, WheelEventName},
-    *,
-};
-use freya_winit::{
-    plugins::{FreyaPlugin, PluginEvent, PluginHandle},
-    renderer::{RendererAppMessage, RendererMessage},
-};
+use super::window::{self, Point, Window};
 use peersus_api::elements::Node;
 use peersus_app::{cli::Control, ipc::LocalControl};
 use peersus_ui::probe::{heap, stats};
 use rustix::time::{ClockId, clock_gettime};
 use serde_json::{Value, json};
 use std::{
-    any::Any,
     fs::{self, File},
     io,
     os::unix::fs::FileExt,
@@ -35,20 +25,10 @@ use std::{
 pub(super) type AnyResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const WAIT: Duration = Duration::from_secs(20);
 const CYCLE: usize = 6;
-const WHEEL_LINE: f64 = 53.; // Freya's Winit conversion for one line, at scale 1.
 const TITLES: [&str; 3] = ["Location", "Options", "Locate this device"];
-const STAGES: [&str; 8] = [
-    "tree",
-    "layout",
-    "render",
-    "present",
-    "input",
-    "tasks",
-    "accessibility",
-    "frame",
-];
-
-type Point = (f64, f64);
+// Xen composes the scene in render; presentation also includes rasterisation. Only time
+// real host boundaries, not fictitious separate widget/layout or accessibility stages.
+const STAGES: [&str; 4] = ["render", "present", "input", "frame"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Span {
@@ -267,57 +247,9 @@ pub(super) fn worker_pid(owner: u32, executable: &Path) -> io::Result<Option<u32
     Ok(None)
 }
 
-struct Window {
-    handle: PluginHandle,
-    id: freya::winit::window::WindowId,
-    driver: &'static str,
-    size: (u32, u32),
-    scale: f64,
-}
-
-impl Window {
-    fn click(&self, point: Point) {
-        for name in [
-            MouseEventName::MouseMove,
-            MouseEventName::MouseDown,
-            MouseEventName::MouseUp,
-        ] {
-            self.handle.send_platform_event(
-                PlatformEvent::Mouse {
-                    name,
-                    cursor: point.into(),
-                    button: (name != MouseEventName::MouseMove).then_some(MouseButton::Left),
-                },
-                self.id,
-            );
-        }
-    }
-
-    fn wheel(&self, point: Point, step: usize) {
-        let dy = if step % CYCLE < CYCLE / 2 {
-            -WHEEL_LINE
-        } else {
-            WHEEL_LINE
-        };
-        self.handle.send_platform_event(
-            PlatformEvent::Wheel {
-                name: WheelEventName::Wheel,
-                scroll: (0., dy * self.scale).into(),
-                cursor: point.into(),
-                delta: WheelDelta::Line,
-                source: WheelSource::Wheel,
-                phase: TouchPhase::Moved,
-            },
-            self.id,
-        );
-    }
-
-    fn close(&self) {
-        self.handle
-            .send_renderer_message(RendererMessage::App(RendererAppMessage::Command(
-                AppCommand::Exit,
-            )));
-    }
+fn turn(window: &Window, point: Point, step: usize) {
+    let notches = if step % CYCLE < CYCLE / 2 { 1. } else { -1. };
+    window.wheel(point, notches, false);
 }
 
 struct Stage {
@@ -357,119 +289,63 @@ impl Stage {
 struct Watch {
     labels: [Option<Point>; TITLES.len()],
     viewport: Option<(Point, Point)>,
-    image_id: Option<u32>,
+    image_id: Option<usize>,
     composited: usize,
     stages: Option<[Stage; STAGES.len()]>,
 }
 
 struct Probe {
-    ready: Option<mpsc::Sender<Window>>,
+    surface: Option<usize>,
     watch: Arc<Mutex<Watch>>,
 }
 
-impl FreyaPlugin for Probe {
-    fn plugin_id(&self) -> &'static str {
-        "peersus-map-zoom"
+impl window::Probe for Probe {
+    fn frame_started(&mut self) {
+        if let Some(stages) = &mut self.watch.lock().unwrap().stages {
+            stages[3].begin();
+            stages[0].begin();
+        }
     }
 
-    fn on_event(&mut self, event: &mut PluginEvent<'_>, handle: PluginHandle) {
-        use PluginEvent::*;
-        if let WindowCreated {
-            window,
-            graphics_driver,
-            ..
-        } = event
-            && let Some(ready) = self.ready.take()
-        {
-            let size = window.surface_size();
-            let _ = ready.send(Window {
-                handle,
-                id: window.id(),
-                driver: graphics_driver,
-                size: (size.width, size.height),
-                scale: window.scale_factor(),
-            });
-        }
+    fn observe<A: Copy>(&mut self, scene: &xen::Scene<A>, _: (u32, u32)) {
         let mut watch = self.watch.lock().unwrap();
-        if let AfterPresenting { tree, .. } = event {
-            let center = |id| {
-                let area = tree.layout.get(id)?.area;
-                (area.width() > 0. && area.height() > 0.).then_some((
-                    (
-                        f64::from(area.min_x() + area.width() / 2.),
-                        f64::from(area.min_y() + area.height() / 2.),
-                    ),
-                    (f64::from(area.width()), f64::from(area.height())),
-                ))
-            };
-            if watch.stages.is_none() {
-                watch.labels = [None; TITLES.len()];
-                for (id, element) in &tree.elements {
-                    if let Some(label) = Label::try_downcast(element.as_ref())
-                        && let Some(index) = TITLES.iter().position(|title| label.text == *title)
-                        && let Some((point, _)) = center(id)
-                    {
-                        watch.labels[index] = Some(point);
-                    }
-                }
-                watch.viewport = tree.listeners.get(&EventName::Wheel).and_then(|wheel| {
-                    let sized = tree.listeners.get(&EventName::Sized)?;
-                    wheel
-                        .iter()
-                        .filter(|id| sized.contains(id))
-                        .filter_map(center)
-                        .max_by(|(_, a), (_, b)| (a.0 * a.1).total_cmp(&(b.0 * b.1)))
-                });
-            }
-            if let Some((point, size)) = watch.viewport {
-                for (id, element) in &tree.elements {
-                    let Some(image) = (element.as_ref() as &dyn Any).downcast_ref::<ImageElement>()
-                    else {
-                        continue;
-                    };
-                    if center(id) == Some((point, size)) {
-                        let unique = image.image_handle.image.unique_id();
-                        if watch.image_id.replace(unique) != Some(unique) {
-                            watch.composited += 1;
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-        let Some(stages) = &mut watch.stages else {
-            return;
-        };
-        let (stage, begin) = match event {
-            StartedUpdatingTree { .. } => (0, true),
-            FinishedUpdatingTree { .. } => (0, false),
-            StartedMeasuringLayout { .. } => {
-                stages[7].begin();
-                (1, true)
-            }
-            FinishedMeasuringLayout { .. } => (1, false),
-            BeforeRender { .. } => {
-                stages[7].begin();
-                (2, true)
-            }
-            AfterRender { .. } => (2, false),
-            BeforePresenting { .. } => (3, true),
-            AfterPresenting { .. } => {
-                stages[7].end();
-                (3, false)
-            }
-            StartedMeasuringEvents { .. } => (4, true),
-            FinishedMeasuringEvents { .. } => (4, false),
-            StartedPollingTasks { .. } => (5, true),
-            FinishedPollingTasks { .. } => (5, false),
-            BeforeAccessibility { .. } => (6, true),
-            AfterAccessibility { .. } => (6, false),
-            _ => return,
-        };
-        if begin {
-            stages[stage].begin()
+        if let Some(stages) = &mut watch.stages {
+            stages[0].end();
+            stages[1].begin();
         } else {
-            stages[stage].end()
+            watch.labels = TITLES.map(|name| window::button(scene, name));
+        }
+        self.surface = scene.primitives.iter().find_map(|primitive| {
+            let xen::Primitive::Surface { surface, clip, .. } = primitive else {
+                return None;
+            };
+            let point = window::centre(*clip);
+            scene.wheel_target(point.0, point.1)?;
+            watch.viewport = Some((point, (clip.w, clip.h)));
+            Some(surface.version())
+        });
+    }
+
+    fn frame_finished(&mut self) {
+        let mut watch = self.watch.lock().unwrap();
+        if let Some(id) = self.surface.take()
+            && watch.image_id.replace(id) != Some(id)
+        {
+            watch.composited += 1;
+        }
+        if let Some(stages) = &mut watch.stages {
+            stages[1].end();
+            stages[3].end();
+        }
+    }
+
+    fn input(&mut self, start: bool) {
+        if let Some(stages) = &mut self.watch.lock().unwrap().stages {
+            if start {
+                stages[2].begin();
+            } else {
+                stages[2].end();
+            }
         }
     }
 }
@@ -601,7 +477,7 @@ fn phase(
     let mut previous_heap = heap_start;
     for step in 0..run.steps {
         if let Some(point) = zoom {
-            window.wheel(point, step);
+            turn(window, point, step);
         }
         deadline += run.interval;
         pause_until(deadline);
@@ -665,7 +541,7 @@ fn drive(
     canvas(&rt, &client, ready)?;
     // Fill the same caches both halves will use and let the local tile pipeline settle.
     for step in 0..CYCLE {
-        window.wheel(point, step);
+        turn(window, point, step);
         thread::sleep(run.interval);
     }
     thread::sleep(Duration::from_secs(1));
@@ -712,18 +588,16 @@ pub(super) fn run(mode: &str, args: &[String]) -> AnyResult<()> {
     let socket = owner.socket();
     let watch = Arc::new(Mutex::new(Watch::default()));
     let (ready, opened) = mpsc::channel();
-    let config = peersus_ui::config_at(socket.clone(), Default::default())?.with_plugin(Probe {
-        ready: Some(ready),
+    let probe = Probe {
+        surface: None,
         watch: Arc::clone(&watch),
-    });
+    };
     let (owner_pid, steps, interval, span) = (owner.child.id(), run.steps, run.interval, run.span);
     let driver = thread::spawn(move || -> AnyResult<_> {
         let window = opened.recv_timeout(WAIT)?;
-        let result = drive(&run, &window, &watch, owner_pid, socket);
-        window.close();
-        result
+        drive(&run, &window, &watch, owner_pid, socket)
     });
-    launch(config);
+    window::run(owner.socket(), ready, probe)?;
     let measured = driver.join().map_err(|_| "benchmark driver panicked")?;
     let progress = owner.stop()?;
     let (fixture, idle, zoom) = measured?;
@@ -745,8 +619,8 @@ pub(super) fn run(mode: &str, args: &[String]) -> AnyResult<()> {
         "{:#}",
         json!({
             "tool":"map_zoom", "span":span.name(), "steps":steps, "interval_ms":interval.as_millis(),
-            "wheel_line_px":WHEEL_LINE, "cycle":CYCLE, "fixture":fixture, "idle":idle, "zoom":zoom,
-            "not_measured":["Skia C++ heap", "interpreter fuel (test-only hook)", "real tile network and GPS"],
+            "wheel_line_px":53., "cycle":CYCLE, "fixture":fixture, "idle":idle, "zoom":zoom,
+            "not_measured":["separate layout and raster stages", "interpreter fuel (test-only hook)", "real tile network and GPS"],
         })
     );
     Ok(())

@@ -6,8 +6,8 @@ another Mac's Gatekeeper refuses it. It runs with macOS's own tools (`sips`, `ic
 
 Usage: stage-macos.py [--profile release|debug] [--environment KEY=VALUE ...]
 
-`--environment` puts a variable in the bundle's `LSEnvironment`, for a machine that needs one to run at all: a virtual
-machine has no Metal device and needs `FREYA_RENDERER=software`. A bundle for a real Mac takes none.
+`--environment` puts an explicitly requested variable in the bundle's `LSEnvironment`.
+An ordinary bundle needs none: Xen selects a renderer when the window opens.
 """
 import argparse
 import os

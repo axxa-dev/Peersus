@@ -17,6 +17,40 @@ fn history_line(item: &Progress) -> String {
     history_line_in(Language::ENGLISH, item)
 }
 
+/// What a device's page names of its history, newest first, and how many more there are.
+fn history_of<'a>(peer: &str, transfers: &'a [Progress]) -> (Vec<&'a Progress>, usize) {
+    histories(transfers).remove(peer).unwrap_or_default()
+}
+
+/// The cards for what is on show, in English.
+fn notification_cards(
+    posted: &[peersus_core::model::PostedNotification],
+    plugins: &[PluginInfo],
+) -> Vec<NotificationCard> {
+    notification_cards_in(Language::ENGLISH, posted, plugins)
+}
+
+/// The clock under a circle, in the words of `language`.
+fn circle_time_in(
+    language: Language,
+    circle: &CodeCircle,
+    drawn: u64,
+    transfers: &[Progress],
+    now: u64,
+) -> Option<String> {
+    circle_seconds_left(circle, drawn, transfers, now).map(|left| countdown_in(language, left))
+}
+
+/// The transfers `query` and `filter` admit, in the order of the record.
+fn find_transfers<'a>(
+    transfers: &'a [Progress],
+    query: &str,
+    filter: TransferFilter,
+) -> Vec<&'a Progress> {
+    let matches = transfer_matcher(query, filter);
+    transfers.iter().filter(|item| matches(item)).collect()
+}
+
 /// The Settings search as the page asks it, with nothing an installation adds.
 fn search_settings(
     query: &str,
@@ -423,11 +457,9 @@ fn history() -> Vec<Progress> {
 
 /// What the Transfers tab shows, composed as the page composes it: the search and filter choose, then the one list orders.
 fn tab(items: &[Progress], query: &str, filter: TransferFilter) -> Vec<String> {
-    let found: Vec<Progress> = find_transfers(items, query, filter)
-        .into_iter()
-        .cloned()
-        .collect();
-    transfer_list(&found).map(|item| item.id.clone()).collect()
+    let parts = sections(items, query, filter, usize::MAX);
+    let shown = parts.going.iter().chain(&parts.history);
+    shown.map(|item| item.id.clone()).collect()
 }
 
 #[test]
@@ -1339,7 +1371,7 @@ fn only_an_incoming_offer_still_waiting_can_be_accepted() {
     assert!(!make(true, TransferState::Failed { reason: "x".into() }).acceptable());
 }
 
-fn peer(name: &str, online: bool) -> Peer {
+pub(crate) fn peer(name: &str, online: bool) -> Peer {
     Peer {
         id: PeerId(format!("id-{name}")),
         name: name.into(),
@@ -1354,7 +1386,7 @@ fn peer(name: &str, online: bool) -> Peer {
 }
 /// A snapshot with nothing in it: the one place a test builds a whole `Snapshot` by hand, so a field
 /// added to it is added here and nowhere else.
-fn empty_snapshot() -> Snapshot {
+pub(crate) fn empty_snapshot() -> Snapshot {
     Snapshot {
         settings: Default::default(),
         peers: vec![],
@@ -1390,7 +1422,7 @@ fn empty_snapshot() -> Snapshot {
         diagnostics: Default::default(),
     }
 }
-fn snapshot_with(peers: Vec<Peer>, transfers: Vec<Transfer>) -> Snapshot {
+pub(crate) fn snapshot_with(peers: Vec<Peer>, transfers: Vec<Transfer>) -> Snapshot {
     Snapshot {
         peers,
         transfers,
@@ -4266,7 +4298,8 @@ fn the_history_of_a_device_is_what_was_with_that_identity_newest_first_and_not_w
         with("c", "peer-1", "Phone", Phase::Done),
     ];
     let names = |peer: &str| {
-        history_with(peer, &list)
+        history_of(peer, &list)
+            .0
             .iter()
             .map(|item| item.id.clone())
             .collect::<Vec<_>>()
@@ -4291,11 +4324,11 @@ fn a_device_has_no_history_of_its_own_once_the_list_forgets_what_was_with_it() {
         with("a", "peer-1", "Phone", Phase::Done),
         with("b", "peer-1", "Phone", Phase::Failed("x".into())),
     ];
-    assert_eq!(history_with("peer-1", &before).len(), 2);
+    assert_eq!(history_of("peer-1", &before).0.len(), 2);
     assert_eq!(unpaired_with_history(&[], &before).len(), 1);
     let after: Vec<Progress> = Vec::new();
     assert!(
-        history_with("peer-1", &after).is_empty(),
+        history_of("peer-1", &after).0.is_empty(),
         "a device kept a history the list had forgotten"
     );
     assert!(
@@ -4311,7 +4344,8 @@ fn what_is_still_going_with_a_device_is_not_a_line_of_its_history() {
         with("b", "peer-1", "Phone", Phase::Moving),
         with("c", "peer-1", "Phone", Phase::Waiting),
     ];
-    let ids: Vec<_> = history_with("peer-1", &list)
+    let ids: Vec<_> = history_of("peer-1", &list)
+        .0
         .iter()
         .map(|item| item.id.clone())
         .collect();
@@ -4325,7 +4359,7 @@ fn a_device_page_names_its_latest_five_and_says_how_many_more_there_are() {
     let many: Vec<Progress> = (0..8)
         .map(|n| with(&format!("t{n}"), "peer-1", "Phone", Phase::Done))
         .collect();
-    let (shown, more) = history_shown("peer-1", &many);
+    let (shown, more) = history_of("peer-1", &many);
     let ids: Vec<_> = shown.iter().map(|item| item.id.clone()).collect();
     assert_eq!(
         ids,
@@ -4333,12 +4367,18 @@ fn a_device_page_names_its_latest_five_and_says_how_many_more_there_are() {
         "the latest were not the ones named, newest first"
     );
     assert_eq!(more, 3);
-    let (few, none) = history_shown("peer-1", &many[..2]);
+    let (few, none) = history_of("peer-1", &many[..2]);
     assert_eq!(
         (few.len(), none),
         (2, 0),
         "a device with fewer than the cap was cut or said it had more"
     );
+    // One pass for every device: another device's exchanges take no place from this one's and add nothing to its count.
+    let mut mixed = many.clone();
+    mixed.insert(3, with("other", "peer-2", "Phone", Phase::Done));
+    let all = histories(&mixed);
+    assert_eq!((all["peer-1"].0.len(), all["peer-1"].1), (5, 3));
+    assert_eq!((all["peer-2"].0.len(), all["peer-2"].1), (1, 0));
 }
 
 #[test]

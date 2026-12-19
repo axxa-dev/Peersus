@@ -106,20 +106,6 @@ impl Reply for Option<String> {
     }
 }
 
-/// An `int[]`: `None` is null.
-impl Reply for Option<Vec<i32>> {
-    fn read(env: &mut Env<'_>, value: JValueOwned<'_>) -> Result<Self, Error> {
-        let object = value.l()?;
-        if object.is_null() {
-            return Ok(None);
-        }
-        let array = env.cast_local::<JIntArray>(object)?;
-        let mut values = vec![0; array.len(env)?];
-        array.get_region(env, 0, &mut values)?;
-        Ok(Some(values))
-    }
-}
-
 /// A `byte[]` that is a secret, at most `MOST` long (anything else, and null, is a failure). It is copied out and the array
 /// in Java is overwritten with zeros at once; the copy is zeroed when dropped.
 pub(crate) struct Secret<const MOST: usize>(pub(crate) Zeroizing<Vec<u8>>);

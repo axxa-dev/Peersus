@@ -110,6 +110,12 @@ public final class RemoteInput extends AccessibilityService {
 
     /** Replay a batch of input. Null when it was replayed, otherwise why it was not, in the application's own words. */
     public static String inject(Context context, String batch) {
+        // A service turned on in Android's settings alone is not used: the person agrees in the application first.
+        if (!InputRecoveryProvider.agreed(context)) {
+            if ("[]".equals(batch)) return null;
+            tell(context, InputRecoveryProvider.UNAGREED);
+            return InputRecoveryProvider.UNAGREED;
+        }
         RemoteInput service = running;
         if (service == null) {
             if ("[]".equals(batch)) return null;
