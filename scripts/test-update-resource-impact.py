@@ -36,6 +36,25 @@ class PullRequestBody(unittest.TestCase):
         with self.assertRaises(ValueError):
             comment.replace_section(almost_full, 'report')
 
+    def test_the_description_keeps_the_verdict_and_stage_division_and_points_to_sampled_values(self):
+        fold = '<details><summary>{}</summary>\n\n{}\n</details>\n\n'
+        report = ('## Resource impact: REGRESSION — 1 blocking, 0 review\n\n'
+                  '### Frame stages divided differently\n\n'
+                  '- `window_quiet.frame_stages`: baseline `layout`, `whole_frame`; after `whole_frame`.\n\n'
+                  + fold.format('Frame stage values not compared (2)', '| layout | 18.0 µs | N/A |')
+                  + fold.format('Not comparable (1)', '| GPU time | N/A | N/A |')
+                  + fold.format('Every compared number (9)', '| cpu | 400 | 180 |')
+                  + fold.format('How it was measured, and the limits', 'Three runs a side.'))
+        short = comment.condensed(report)
+        self.assertTrue(short.startswith('## Resource impact: REGRESSION — 1 blocking'))
+        self.assertIn('- `window_quiet.frame_stages`: baseline `layout`, `whole_frame`; after `whole_frame`.', short)
+        for gone in ('Frame stage values not compared', '| layout |', 'Every compared number', '| cpu |'):
+            self.assertNotIn(gone, short)
+        self.assertEqual(short.count(comment.POINTER.strip()), 1)
+        self.assertIn('Not comparable (1)', short)
+        self.assertIn('How it was measured, and the limits', short)
+        self.assertEqual(comment.condensed('## Resource impact: PASS\n'), '## Resource impact: PASS\n')
+
     def test_only_a_current_open_pr_has_its_description_patched_once(self):
         head, base = 'a' * 40, 'b' * 40
         pr = {'head': {'sha': head}, 'base': {'sha': base}, 'state': 'open', 'body': 'Original'}

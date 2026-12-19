@@ -14,6 +14,17 @@ import sys
 START = '<!-- peersus-benchmark:start -->'
 END = '<!-- peersus-benchmark:end -->'
 LIMIT = 65_536
+POINTER = '\nSee the benchmark job summary for all sampled metrics.\n'
+# Folds of sampled values that the job summary and run artifact keep in full. The PR keeps the
+# verdict, the per-program table, what crossed a limit and which frame stages were not compared.
+VALUE_FOLDS = re.compile(
+    r'\n<details><summary>(?:Every compared number|Frame stage values not compared) .*?</details>\n', re.S)
+
+
+def condensed(report):
+    """The report for the PR description: its folds of sampled values become one pointer."""
+    pointer = iter([POINTER])
+    return VALUE_FOLDS.sub(lambda _: next(pointer, '\n'), report)
 
 
 def replace_section(author, report):
@@ -82,11 +93,9 @@ def main():
             api('--method', 'PATCH', route, '--input', '-', stdin=json.dumps({'body': updated}))
 
         report = args.report.read_text()
-        # The top summary and per-program table go in the PR; the full table is in the
+        # The top summary and per-program table go in the PR; the full tables are in the
         # job summary and run artifact. Avoid exceeding GitHub's limit with detail rows.
-        details = re.search(r'\n<details><summary>Every compared number .*?</details>\n', report, flags=re.S)
-        if details:
-            report = report[:details.start()] + '\nSee the benchmark job summary for all sampled metrics.\n' + report[details.end():]
+        report = condensed(report)
         # Written once per run, after every check of the measured commit finished; say for which
         # commit, so a section left from an earlier push is not read as the current head's result.
         report = (f'_Final result for commit `{args.head[:7]}`, written once after all of its quality gates finished. '
