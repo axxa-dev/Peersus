@@ -194,7 +194,33 @@ fn continuation_is_stale_after_the_directory_changes() {
     else {
         panic!("expected a continuation")
     };
-    fs::rename(shared.join("item-0"), shared.join("renamed")).unwrap();
+    // A change is seen by the directory's own timestamps, which the kernel takes from a coarse clock: a rename in the
+    // same tick as the last creation leaves them as they were. Change it again until the clock has moved.
+    let stamp = |path: &std::path::Path| {
+        use std::os::unix::fs::MetadataExt;
+        let found = fs::metadata(path).unwrap();
+        (
+            found.mtime(),
+            found.mtime_nsec(),
+            found.ctime(),
+            found.ctime_nsec(),
+        )
+    };
+    let listed = stamp(&shared);
+    let (mut from, mut to) = (shared.join("item-0"), shared.join("renamed"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        fs::rename(&from, &to).unwrap();
+        if stamp(&shared) != listed {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the directory's timestamps never moved"
+        );
+        std::mem::swap(&mut from, &mut to);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     assert_eq!(
         reader
             .read_operation(Op::ReadDir {

@@ -2,12 +2,15 @@
 //!
 //! A metric needs every scheduled sample on both sides. Compare the best sample per side and
 //! show the spread and the verdict against the thresholds below. A universally unavailable
-//! counter (for example GPU time on the software renderer) is shown, not compared.
+//! counter (for example GPU time on the software renderer) is shown, not compared. The stages
+//! of a frame are compared only between revisions that divide a frame into the same stages;
+//! the whole frame always is.
 //!
 //! A verdict is about the numbers the measuring programs produce on synthetic local data, on
 //! the machine that ran both sides. It is not a device or acceptance result.
 
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 /// What one number, and a whole comparison, comes to. Ordered: the worst of many is their sum.
@@ -398,6 +401,10 @@ pub struct Comparison {
     pub rows: Vec<Row>,
     /// Incomplete metrics are shown with their sample counts, never silently dropped or compared with zero.
     incomplete: Vec<(String, [usize; 2], [Option<f64>; 2])>,
+    /// Each `frame_stages` the two sides divide differently, with the stages of each side.
+    divided: Vec<(String, [Vec<String>; 2])>,
+    /// The stages of those frames: shown with their samples, neither compared nor missing.
+    apart: Vec<(String, [usize; 2], [Option<f64>; 2])>,
     /// How many runs each side has.
     runs: (usize, usize),
     failures: Vec<String>,
@@ -406,6 +413,55 @@ pub struct Comparison {
 fn optional(path: &str) -> bool {
     matches!(name_of(path), "gpu_ms" | "gpu_memory_kib")
         || (path.starts_with("canvas.idle.") && name_of(path) == "cpu_ms_per_presented_frame")
+}
+
+/// The stage a frame is divided into that is the same interval of work whatever the division.
+const WHOLE_FRAME: &str = "whole_frame";
+
+/// The stages each `frame_stages` object of the runs of one side names, by the object's path.
+fn stage_names(runs: &[Value]) -> BTreeMap<String, BTreeSet<String>> {
+    fn walk(value: &Value, path: &str, into: &mut BTreeMap<String, BTreeSet<String>>) {
+        let Value::Object(fields) = value else {
+            return;
+        };
+        for (name, value) in fields {
+            let path = if path.is_empty() {
+                name.clone()
+            } else {
+                format!("{path}.{name}")
+            };
+            match value {
+                Value::Object(stages) if name == "frame_stages" => {
+                    into.entry(path).or_default().extend(stages.keys().cloned());
+                }
+                _ => walk(value, &path, into),
+            }
+        }
+    }
+    let mut names = BTreeMap::new();
+    for run in runs {
+        walk(run, "", &mut names);
+    }
+    names
+}
+
+/// The frames the two sides divide into different stages (a toolkit's stages are its own: one
+/// that keeps a tree times its update and layout apart, one that composes every frame cannot),
+/// with each side's stages. A side without the frame names none.
+fn divided_differently(base: &[Value], head: &[Value]) -> Vec<(String, [Vec<String>; 2])> {
+    let [base, head] = [stage_names(base), stage_names(head)];
+    let frames: BTreeSet<&String> = base.keys().chain(head.keys()).collect();
+    let none = BTreeSet::new();
+    frames
+        .into_iter()
+        .filter_map(|frame| {
+            let [before, after] = [&base, &head].map(|side| side.get(frame).unwrap_or(&none));
+            (before != after).then(|| {
+                let list = |stages: &BTreeSet<String>| stages.iter().cloned().collect();
+                (frame.clone(), [list(before), list(after)])
+            })
+        })
+        .collect()
 }
 
 impl Comparison {
@@ -427,7 +483,9 @@ impl Comparison {
                 }
             }
         }
+        let divided = divided_differently(base, head);
         let mut incomplete = Vec::new();
+        let mut apart = Vec::new();
         let rows = samples
             .into_iter()
             .filter_map(|(path, [earlier, later])| {
@@ -439,19 +497,26 @@ impl Comparison {
                         ..
                     })
                 );
+                let best = |samples: &[f64]| {
+                    (!samples.is_empty()).then(|| side(samples, higher_is_better).0)
+                };
+                let counts = [earlier.len(), later.len()];
+                // A stage of a frame the two sides divide differently is not the same interval
+                // of work on each: shown, neither compared nor missing. The whole frame is.
+                if divided.iter().any(|(frame, _)| {
+                    path.strip_prefix(frame.as_str())
+                        .and_then(|rest| rest.strip_prefix('.'))
+                        .is_some_and(|rest| rest.split('.').next() != Some(WHOLE_FRAME))
+                }) {
+                    apart.push((path, counts, [best(&earlier), best(&later)]));
+                    return None;
+                }
                 if earlier.len() != base.len()
                     || later.len() != head.len()
                     || earlier.is_empty()
                     || later.is_empty()
                 {
-                    let best = |samples: &[f64]| {
-                        (!samples.is_empty()).then(|| side(samples, higher_is_better).0)
-                    };
-                    incomplete.push((
-                        path,
-                        [earlier.len(), later.len()],
-                        [best(&earlier), best(&later)],
-                    ));
+                    incomplete.push((path, counts, [best(&earlier), best(&later)]));
                     return None;
                 }
                 let (base, base_spread) = side(&earlier, higher_is_better);
@@ -472,6 +537,8 @@ impl Comparison {
         Self {
             rows,
             incomplete,
+            divided,
+            apart,
             runs: (base.len(), head.len()),
             failures: Vec::new(),
         }
@@ -574,6 +641,13 @@ impl Comparison {
                 row.change_shown(),
                 row.noise_shown(),
                 row.verdict.map_or("", Verdict::word),
+            ));
+        }
+        for (frame, [base, head]) in &self.divided {
+            lines.push(format!(
+                "Stages not compared: {frame} is divided into [{}] (baseline) and [{}] (after); {WHOLE_FRAME} is compared",
+                base.join(", "),
+                head.join(", ")
             ));
         }
         for failure in &self.failures {
@@ -790,6 +864,44 @@ impl Comparison {
                 &body,
             );
         }
+        if !self.divided.is_empty() {
+            let names = |stages: &[String]| match stages {
+                [] => "none".to_owned(),
+                stages => stages
+                    .iter()
+                    .map(|stage| format!("`{stage}`"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            };
+            let mut body = String::new();
+            for (frame, [base, head]) in &self.divided {
+                let _ = writeln!(
+                    body,
+                    "- `{frame}`: baseline {}; after {}.",
+                    names(base),
+                    names(head)
+                );
+            }
+            let _ = write!(
+                body,
+                "\nThe two revisions divide a frame into different stages, so a stage of one is not the same interval of work as the stage of that name in the other. Only `{WHOLE_FRAME}` is compared between them; the other stages are shown here and decide nothing.\n\n\
+                 | Metric | Baseline | After | Samples (base / after) |\n|---|---:|---:|---|\n"
+            );
+            for (path, counts, values) in &self.apart {
+                let [base, head] =
+                    values.map(|value| value.map_or_else(|| "N/A".into(), |v| shown(path, v)));
+                let _ = writeln!(
+                    body,
+                    "| `{path}` | {base} | {head} | {}/{} · {}/{} |",
+                    counts[0], self.runs.0, counts[1], self.runs.1
+                );
+            }
+            fold(
+                &mut text,
+                format!("Frame stages divided differently ({})", self.apart.len()),
+                &body,
+            );
+        }
         fold(
             &mut text,
             format!("Every compared number ({})", every.len()),
@@ -963,6 +1075,91 @@ mod tests {
                 .summary()
                 .starts_with("INCONCLUSIVE")
         );
+    }
+
+    #[test]
+    fn stages_of_a_frame_divided_differently_are_shown_and_only_the_whole_frame_is_compared() {
+        let stage =
+            |median: f64| json!({"count": 100, "median_us": median, "p95_us": median * 2.0});
+        // A toolkit that keeps a tree times its update and layout apart; one that composes every
+        // frame has a composition stage, and its rasterising is inside its present.
+        let kept = json!({"window_quiet": {"process": {"cpu_ms": 400}, "frame_stages": {
+            "update_tree": stage(0.2), "layout": stage(18.0), "render": stage(1600.0),
+            "present": stage(1.4), "whole_frame": stage(1700.0),
+        }}});
+        let composed = json!({"window_quiet": {"process": {"cpu_ms": 180}, "frame_stages": {
+            "render": stage(27.0), "present": stage(512.0), "whole_frame": stage(550.0),
+        }}});
+        let result = Comparison::of(&[kept.clone(), kept.clone()], &[composed.clone(), composed]);
+        // Nothing is missing and nothing is past a limit: a present that also rasterises is not
+        // the interval of work the other side calls its present.
+        assert!(result.summary().starts_with("PASS"), "{}", result.summary());
+        assert_eq!(
+            row(&result, "window_quiet.frame_stages.whole_frame.median_us").verdict,
+            Some(Verdict::Ok)
+        );
+        assert!(
+            result
+                .rows
+                .iter()
+                .all(|row| !row.path.contains(".frame_stages.")
+                    || row.path.contains(".whole_frame."))
+        );
+        // Update, layout, render and present, each by its median and its 95th percentile.
+        assert_eq!(result.apart.len(), 8);
+        let report = result.markdown();
+        assert!(report.contains(
+            "- `window_quiet.frame_stages`: baseline `layout`, `present`, `render`, `update_tree`, `whole_frame`; after `present`, `render`, `whole_frame`."
+        ));
+        assert!(report.contains(
+            "| `window_quiet.frame_stages.present.median_us` | 1.4 µs | 512.0 µs | 2/2 · 2/2 |"
+        ));
+        assert!(result.lines().iter().any(|line| line.starts_with(
+            "Stages not compared: window_quiet.frame_stages is divided into [layout, present, render, update_tree, whole_frame] (baseline) and [present, render, whole_frame] (after)"
+        )));
+        // The whole frame is still judged: one that costs far more is refused.
+        let slower = json!({"window_quiet": {"process": {"cpu_ms": 180}, "frame_stages": {
+            "render": stage(27.0), "present": stage(512.0), "whole_frame": stage(4000.0),
+        }}});
+        assert_eq!(
+            Comparison::of(std::slice::from_ref(&kept), &[slower]).verdict(),
+            Verdict::Reject
+        );
+        // A window that gave no frame at all is still missing its whole frame.
+        let none = json!({"window_quiet": {"process": {"cpu_ms": 180}}});
+        assert!(
+            Comparison::of(&[kept], &[none])
+                .summary()
+                .starts_with("INCONCLUSIVE")
+        );
+    }
+
+    #[test]
+    fn a_frame_divided_the_same_way_compares_every_stage_and_misses_a_lost_one() {
+        let run = |present: Option<f64>| {
+            let mut stages = json!({
+                "render": {"median_us": 100.0},
+                "whole_frame": {"median_us": 120.0},
+            });
+            if let Some(present) = present {
+                stages["present"] = json!({"median_us": present});
+            }
+            json!({"window_quiet": {"frame_stages": stages}})
+        };
+        let same = Comparison::of(&[run(Some(10.0))], &[run(Some(40.0))]);
+        assert!(same.divided.is_empty());
+        assert_eq!(
+            row(&same, "window_quiet.frame_stages.present.median_us").verdict,
+            Some(Verdict::Reject)
+        );
+        // One run of the change lost a stage the other run of it has: the division is the same,
+        // so the stage is missing a sample, not divided otherwise.
+        let lost = Comparison::of(
+            &[run(Some(10.0)), run(Some(11.0))],
+            &[run(Some(10.0)), run(None)],
+        );
+        assert!(lost.divided.is_empty());
+        assert!(lost.summary().starts_with("INCONCLUSIVE"));
     }
 
     #[test]
