@@ -423,8 +423,8 @@ fn optional(path: &str) -> bool {
 /// The stage a frame is divided into that is the same interval of work whatever the division.
 const WHOLE_FRAME: &str = "whole_frame";
 
-/// The stages each `frame_stages` object of the runs of one side names, by the object's path.
-fn stage_names(runs: &[Value]) -> BTreeMap<String, BTreeSet<String>> {
+/// The stages each `frame_stages` object of one run names, by the object's path.
+fn stage_names(run: &Value) -> BTreeMap<String, BTreeSet<String>> {
     fn walk(value: &Value, path: &str, into: &mut BTreeMap<String, BTreeSet<String>>) {
         let Value::Object(fields) = value else {
             return;
@@ -437,34 +437,46 @@ fn stage_names(runs: &[Value]) -> BTreeMap<String, BTreeSet<String>> {
             };
             match value {
                 Value::Object(stages) if name == "frame_stages" => {
-                    into.entry(path).or_default().extend(stages.keys().cloned());
+                    into.insert(path, stages.keys().cloned().collect());
                 }
                 _ => walk(value, &path, into),
             }
         }
     }
     let mut names = BTreeMap::new();
-    for run in runs {
-        walk(run, "", &mut names);
-    }
+    walk(run, "", &mut names);
     names
 }
 
 /// The frames the two sides divide into different stages (a toolkit's stages are its own: one
 /// that keeps a tree times its update and layout apart, one that composes every frame cannot),
-/// with each side's stages. A side without the frame names none.
+/// with each side's stages. A side's division is what every one of its runs names, a run without
+/// the frame naming none; a side whose runs disagree, or that has no run, divides nothing, and
+/// its stages stay compared (a stage some runs lack is then incomplete).
 fn divided_differently(base: &[Value], head: &[Value]) -> Vec<(String, [Vec<String>; 2])> {
-    let [base, head] = [stage_names(base), stage_names(head)];
-    let frames: BTreeSet<&String> = base.keys().chain(head.keys()).collect();
+    let [base, head] = [base, head].map(|runs| runs.iter().map(stage_names).collect::<Vec<_>>());
+    let frames: BTreeSet<&String> = base
+        .iter()
+        .chain(&head)
+        .flat_map(|run| run.keys())
+        .collect();
     let none = BTreeSet::new();
+    // What every run of a side names for `frame`, or nothing when its runs disagree or it has none.
+    let division = |runs: &[BTreeMap<String, BTreeSet<String>>], frame: &String| {
+        let mut named = runs.iter().map(|run| run.get(frame).unwrap_or(&none));
+        let first = named.next()?;
+        named
+            .all(|stages| stages == first)
+            .then(|| first.iter().cloned().collect::<Vec<String>>())
+    };
     frames
         .into_iter()
         .filter_map(|frame| {
-            let [before, after] = [&base, &head].map(|side| side.get(frame).unwrap_or(&none));
-            (before != after).then(|| {
-                let list = |stages: &BTreeSet<String>| stages.iter().cloned().collect();
-                (frame.clone(), [list(before), list(after)])
-            })
+            let (Some(before), Some(after)) = (division(&base, frame), division(&head, frame))
+            else {
+                return None;
+            };
+            (before != after).then(|| (frame.clone(), [before, after]))
         })
         .collect()
 }
@@ -1178,6 +1190,27 @@ mod tests {
         );
         assert!(lost.divided.is_empty());
         assert!(lost.summary().starts_with("INCONCLUSIVE"));
+        // One run of the change names a stage its other run and the base do not: inconsistent
+        // runs are not a different division, so that stage is incomplete and the rest compared.
+        let mut extra = run(Some(40.0));
+        extra["window_quiet"]["frame_stages"]["layout"] = json!({"median_us": 5.0});
+        let odd = Comparison::of(
+            &[run(Some(10.0)), run(Some(11.0))],
+            &[extra, run(Some(40.0))],
+        );
+        assert!(odd.divided.is_empty() && odd.apart.is_empty());
+        assert_eq!(
+            odd.incomplete
+                .iter()
+                .map(|(path, counts, _)| (path.as_str(), *counts))
+                .collect::<Vec<_>>(),
+            [("window_quiet.frame_stages.layout.median_us", [0, 1])]
+        );
+        assert_eq!(
+            row(&odd, "window_quiet.frame_stages.present.median_us").verdict,
+            Some(Verdict::Reject)
+        );
+        assert!(odd.summary().starts_with("INCONCLUSIVE"));
     }
 
     #[test]
