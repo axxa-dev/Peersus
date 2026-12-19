@@ -29,6 +29,7 @@ use crate::{
     settings_index::Target,
     view::{SearchPill, SettingsTab, Sidebar, View},
 };
+pub(super) use device::{Percent, nearby_trouble_words};
 use peersus_core::{
     config::{CustomTheme, SettingsPatch},
     model::Command,
@@ -303,6 +304,7 @@ impl State {
 
     pub(super) fn platform(&mut self, platform: &link::Platform) {
         self.platform = platform.clone();
+        self.device.platform_changed();
         self.search.invalidate();
         self.languages.platform(platform);
         self.about.platform(platform);
@@ -1095,7 +1097,7 @@ impl Frame<'_> {
     }
 
     fn choice_width(&self, label: &str) -> f32 {
-        self.width(label, 15. * self.scene.text_scale, false) + 2. * 24.
+        self.width(label, 15., false) + 2. * 24.
     }
 
     /// The desktop selector wraps its labels; each option keeps its own width.
@@ -2845,6 +2847,44 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_metal_preference_is_not_mislabeled_as_automatic() {
+        let mut host = showing(SettingsTab::Appearance, (1200, 780));
+        scroll(&mut host, Scroll::Pixels(380.));
+        assert_eq!(
+            host.find(Role::Tab, "Metal").is_some(),
+            cfg!(target_os = "macos")
+        );
+        change_view(&mut host, |v| {
+            v.settings.renderer = peersus_core::config::Renderer::Metal;
+        });
+        assert!(shows(&host, "Saved preference: Metal"));
+        assert_choice(&host, &["Automatic", "Metal"], "Metal");
+    }
+
+    #[test]
+    fn the_renderer_picker_offers_only_compiled_backends_and_keeps_a_foreign_preference() {
+        use crate::renderer_settings::backend_name;
+        use xen::Backend::{Metal, OpenGl, Software, Vulkan};
+        let apple = cfg!(target_vendor = "apple");
+        let mut host = showing(SettingsTab::Appearance, (1200, 780));
+        scroll(&mut host, Scroll::Pixels(380.));
+        let offered = |host: &Headless<App>| {
+            [Metal, Vulkan, OpenGl, Software]
+                .map(|b| host.find(Role::Tab, backend_name(b)).is_some())
+        };
+        // Without ANGLE the engine's wgpu has no OpenGL on Apple systems, and Metal exists only there.
+        assert_eq!(offered(&host), [apple, true, !apple, true]);
+        change_view(&mut host, |v| {
+            v.settings.renderer = if apple {
+                peersus_core::config::Renderer::OpenGl
+            } else {
+                peersus_core::config::Renderer::Metal
+            };
+        });
+        assert_eq!(offered(&host), [true; 4]);
+    }
+
+    #[test]
     fn renderer_status_and_preference_are_distinct_and_a_refusal_is_shown() {
         use xen::{Backend, RendererFailure, RendererStatus};
         let mut host = showing(SettingsTab::Appearance, (1200, 780));
@@ -3146,6 +3186,47 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    #[test]
+    fn the_android_consents_are_read_once_a_frame_although_both_passes_lay_them_out() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let reads = Arc::new(AtomicUsize::new(0));
+        let counted = |answer: bool| -> Arc<dyn Fn() -> bool + Send + Sync> {
+            let reads = reads.clone();
+            Arc::new(move || {
+                reads.fetch_add(1, Ordering::Relaxed);
+                answer
+            })
+        };
+        let mut host = showing(SettingsTab::Device, (420, 900));
+        let platform = link::Platform {
+            notifications: Some(link::NotificationsControl {
+                allowed: counted(false),
+                open: Arc::new(|| ()),
+            }),
+            overlay: Some(link::OverlayControl {
+                allowed: counted(true),
+                open: Arc::new(|| ()),
+            }),
+            battery: Some(link::BatteryControl {
+                unrestricted: counted(true),
+                open: Arc::new(|| ()),
+            }),
+            ..Default::default()
+        };
+        host.app_mut().settings.platform(&platform);
+        reach(&mut host, Role::Button, "Allow");
+        for _ in 0..3 {
+            let before = reads.load(Ordering::Relaxed);
+            host.advance(Duration::from_millis(16));
+            host.frame();
+            assert_eq!(reads.load(Ordering::Relaxed) - before, 3);
+        }
+        assert!(host.find(Role::Button, "Allow").is_some());
+    }
+
     #[test]
     fn only_a_live_measurement_can_set_near_and_saving_it_stops_the_lease() {
         let mut host = showing(SettingsTab::Device, (1200, 780));

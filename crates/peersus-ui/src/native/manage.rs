@@ -3,6 +3,7 @@
 use super::{
     Action,
     flow::{Flow, WHEEL_STEP},
+    identity,
     room::Cx,
     shell::{Frame, Rgb, ink, mixed},
 };
@@ -20,6 +21,7 @@ use peersus_core::{
 };
 use std::{
     collections::{BTreeSet, HashMap},
+    hash::Hash,
     path::PathBuf,
     time::Duration,
 };
@@ -43,6 +45,47 @@ pub(super) mod tests;
 use agreement::{Agreement, Turn};
 use controls::{At, Controls};
 
+/// A position is only a lookup hint. A new occupant cannot inherit a press,
+/// and a stale action is checked again even if dispatched before the next paint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Item {
+    index: usize,
+    key: u64,
+}
+
+impl Item {
+    fn new(index: usize, id: impl Hash) -> Self {
+        Self {
+            index,
+            key: identity(id),
+        }
+    }
+
+    fn plugin(index: usize, info: &PluginInfo) -> Self {
+        Self::new(
+            index,
+            (
+                &info.id,
+                &info.program,
+                info.package.as_ref().map(|p| &p.version),
+            ),
+        )
+    }
+
+    fn resolve(self, plugins: &[PluginInfo]) -> Option<&PluginInfo> {
+        plugins
+            .get(self.index)
+            .filter(|info| Self::plugin(self.index, info) == self)
+    }
+
+    fn listing(index: usize, listing: &peersus_core::model::StoreListing) -> Self {
+        Self::new(
+            index,
+            (&listing.plugin, &listing.version, listing.newer_build),
+        )
+    }
+}
+
 /// The field's identity is independent of its position in the filtered catalogue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Field {
@@ -64,27 +107,27 @@ pub(crate) enum Act {
     DismissNotice,
     Refresh,
     Orders,
-    DeviceRow(usize, usize),
+    DeviceRow(Item, Item),
     Order(view::StoreOrder),
-    Details(usize),
-    Store(usize),
-    Install(usize),
-    GiveUp(usize),
-    Review(usize),
-    Enable(usize),
-    Approve(usize),
-    Restart(usize),
-    Automatic(usize),
-    Remove(usize, bool),
+    Details(Item),
+    Store(Item),
+    Install(Item),
+    GiveUp(Item),
+    Review(Item),
+    Enable(Item),
+    Approve(Item),
+    Restart(Item),
+    Automatic(Item),
+    Remove(Item, bool),
     Keep,
-    Permissions(usize),
+    Permissions(Item),
     Allow(At),
     Toggle(At),
     Choice(At, usize),
     Save(At),
     Invoke(At, bool),
     Submit(At),
-    Pages(usize),
+    Pages(Item),
     Guest(u16, u16),
     Agreement(Turn),
     #[cfg(feature = "private-store")]
@@ -363,6 +406,11 @@ impl State {
         self.agreement.is_some()
     }
 
+    pub(super) fn owner_stopped(&mut self) {
+        self.agreement = None;
+        self.wanted = None;
+    }
+
     pub(super) fn back(&mut self, cx: &mut Cx<'_>) -> bool {
         if let Some(agreement) = &mut self.agreement {
             agreement.cancel(&mut self.owner);
@@ -552,7 +600,14 @@ impl State {
             (Act::Scroll, event) => self.scroll.input(event),
             (Act::PermissionsScroll, event) => self.permissions.input(event),
             (Act::Orders, event) => self.cards.strip.input(event),
-            (Act::DeviceRow(plugin, peer), event) => self.controls.pan(plugin, peer, &event),
+            (Act::DeviceRow(plugin, peer), event) => {
+                plugin.resolve(&view.plugins).is_some()
+                    && view
+                        .devices
+                        .get(peer.index)
+                        .is_some_and(|d| peer.key == identity(&d.id))
+                    && self.controls.pan(plugin.index, peer.index, &event)
+            }
             (Act::Pages(index), event) => {
                 self.pages.scroll(index, event, view)
                     || matches!(event, Event::Scroll(by) if self.scroll.scroll(by))
@@ -603,13 +658,22 @@ impl State {
             }
             Act::Order(order) => self.cards.sort(view, order),
             Act::Details(row) => {
-                let Some(id) = self.cards.id(view, row) else {
+                let Some(id) = self
+                    .cards
+                    .id(view, row.index)
+                    .filter(|id| identity(id) == row.key)
+                else {
                     return false;
                 };
                 self.expanded = (self.expanded.as_ref() != Some(id)).then(|| id.clone());
             }
             Act::Store(index) if view::store_can_act(&view.store) => {
-                let Some(listing) = view.store.listings.get(index) else {
+                let Some(listing) = view
+                    .store
+                    .listings
+                    .get(index.index)
+                    .filter(|listing| Item::listing(index.index, listing) == index)
+                else {
                     return false;
                 };
                 if view.staged.iter().any(|p| p.id == listing.plugin)
@@ -627,7 +691,7 @@ impl State {
                 self.fetch(listing.plugin.clone());
             }
             Act::Install(index) | Act::GiveUp(index) => {
-                let Some(info) = view.staged.get(index) else {
+                let Some(info) = index.resolve(&view.staged) else {
                     return false;
                 };
                 if matches!(act, Act::GiveUp(_)) {
@@ -645,7 +709,7 @@ impl State {
             | Act::Automatic(index)
             | Act::Remove(index, _)
             | Act::Permissions(index) => {
-                let Some(info) = view.plugins.get(index) else {
+                let Some(info) = index.resolve(&view.plugins) else {
                     return false;
                 };
                 return self.installed(view, info, act);

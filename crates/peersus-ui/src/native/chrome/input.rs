@@ -61,6 +61,16 @@ impl App {
         }
         chord(key).is_some_and(|key| self.run_chord(key))
     }
+    // Key events carry no timestamp. A press after an idle gap can be far
+    // from the last paint, and two presses can arrive between paints.
+    fn key_time(&mut self) -> Instant {
+        #[cfg(test)]
+        if let Some(at) = self.chrome.key_event_time.take() {
+            return at;
+        }
+        Instant::now()
+    }
+
     pub(super) fn run_chord(&mut self, key: Chord) -> bool {
         if self.settings.recording()
             || self.manage.modal()
@@ -69,7 +79,7 @@ impl App {
         {
             return false;
         }
-        let now = self.chrome.now;
+        let now = self.key_time();
         if self.chrome.last_chord.is_some_and(|(last, at)| {
             last == key && now.saturating_duration_since(at) < Duration::from_millis(300)
         }) {
@@ -110,11 +120,7 @@ impl App {
         true
     }
     pub(in crate::native) fn back(&mut self, can_leave: bool) -> bool {
-        // Press carries no timestamp. Sample at dispatch, not at the last paint:
-        // an idle window can deliver both presses without composing a frame.
-        let pressed = Instant::now();
-        #[cfg(test)]
-        let pressed = self.chrome.back_event_time.take().unwrap_or(pressed);
+        let pressed = self.key_time();
         let since = self.chrome.back_since_ms.take();
         if self.manage.modal() || (self.receive.modal() && self.chrome.tour.is_none()) {
             return self.part_back();

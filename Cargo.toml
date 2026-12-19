@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/peersus-api", "crates/peersus-plugin", "crates/peersus-plugin-runtime", "crates/peersus-plugin-canvas", "crates/peersus-render", "crates/peersus-plugin-android", "crates/peersus-core", "crates/peersus-net", "crates/peersus-app", "crates/peersus-mount", "crates/peersus-clipboard-platform", "crates/peersus-store-fetch", "crates/peersus-ui", "crates/peersus-ui-android", "crates/peersus-diagnostics", "crates/peersus-diag", "xtask"]
 default-members = ["crates/peersus-app"]
-exclude = ["vendor/winit", "vendor/winit-android", "vendor/winit-wayland", "vendor/netwatch", "vendor/keyring", "vendor/iroh"]
+exclude = ["vendor/netwatch", "vendor/keyring", "vendor/iroh"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,12 +25,12 @@ peersus-clipboard-platform = { path = "crates/peersus-clipboard-platform" }
 # The Xen engine (https://github.com/axxa-dev/Xen), from crates.io. Its development pre-releases may change the API
 # between any two of them, so every Xen crate names the same one exactly; moving to another is a deliberate change.
 # Without the engine's Wayland title bar: the application paints its own frame on every platform.
-xen = { package = "xen-ui", version = "=0.1.0-dev.1", default-features = false, features = ["bundled-font"] }
-xen-kit = { version = "=0.1.0-dev.1", default-features = false, features = ["bundled-font"] }
-xen-vector = "=0.1.0-dev.1"
-xen-fonts = "=0.1.0-dev.1"
-# Match Xen's window backend. The Android crate selects the activity feature.
-winit = { version = "=0.31.0-beta.5", default-features = false }
+xen = { package = "xen-ui", version = "=0.1.0-dev.2", default-features = false, features = ["bundled-font"] }
+xen-kit = { version = "=0.1.0-dev.2", default-features = false, features = ["bundled-font"] }
+xen-vector = "=0.1.0-dev.2"
+xen-fonts = "=0.1.0-dev.2"
+# The NDK types of Xen's `AndroidApp` (its configuration): the version the activity crate Xen uses was built with.
+ndk = { version = "0.9", default-features = false }
 tracing = "0.1.41"
 # The one way Rust reaches Java on Android (the document picker): the version the activity crate uses.
 jni = "0.22.4"
@@ -141,7 +141,7 @@ rfd = "0.18"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "multipart", "stream", "json"] }
 # Already in the build through reqwest; named only so that a failed HTTPS request can say it was the secure connection that
 # was refused (its error type), without adding a feature or a second copy.
-rustls = { version = "=0.23.48", default-features = false }
+rustls = { version = "=0.23.49", default-features = false }
 url = "=2.5.9"
 # Read-only binary metadata: no decompression or executable loading.
 object = { version = "=0.41.1", default-features = false, features = ["read_core", "elf", "pe", "macho", "std"] }
@@ -160,10 +160,6 @@ rxing = { version = "=0.9.4", default-features = false, features = ["decoders", 
 # A kept address-discovery connection answers the next report, instead of a new handshake with every relay every
 # twenty seconds. See vendor/iroh/PATCHES.md.
 iroh = { path = "vendor/iroh" }
-# A replacement NativeActivity has its own looper. See vendor/winit-android/PATCHES.md.
-winit-android = { path = "vendor/winit-android" }
-# Keep tablet mouse aliases and implicit window grabs. See vendor/winit-wayland/PATCHES.md.
-winit-wayland = { path = "vendor/winit-wayland" }
 # The transport's network monitor without the unmaintained chrono on Windows, and with send errors kept.
 # See vendor/netwatch/PATCHES.md for provenance and removal.
 netwatch = { path = "vendor/netwatch" }

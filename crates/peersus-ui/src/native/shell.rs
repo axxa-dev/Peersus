@@ -87,17 +87,42 @@ impl<'a> Frame<'a> {
         i18n::translate(self.language, english)
     }
 
-    /// Settings and the last tutorial screen teach the same Back gesture.
-    pub(super) fn back_hint(&mut self, disc: Rect, opacity: f32) {
+    /// Settings and the last tutorial screen teach the same Back gesture: the disc slides in
+    /// from the edge, stays, and leaves the way it came, or stands still with reduced motion.
+    /// Paints it `elapsed` ms into a showing and asks for the frame that next moves it;
+    /// `false` once the showing is over.
+    pub(super) fn back_hint(&mut self, elapsed: u64, reduced: bool) -> bool {
+        use crate::view::{BackHint, HintTimes};
+        let times = HintTimes::NORMAL;
+        let hold = times.come_ms + times.hold_ms;
+        let (hint, wait) = if reduced && elapsed < times.still_ms {
+            (BackHint::still(), times.still_ms - elapsed)
+        } else if reduced || elapsed >= hold + times.go_ms {
+            return false;
+        } else if elapsed < times.come_ms {
+            (BackHint::at(elapsed as f32 / times.come_ms as f32), 16)
+        } else if elapsed < hold {
+            (BackHint::still(), hold - elapsed)
+        } else {
+            let left = (elapsed - hold) as f32 / times.go_ms as f32;
+            (BackHint::at(1. - left), 16)
+        };
+        self.scene
+            .request_frame_in(std::time::Duration::from_millis(wait));
+        let side = BackHint::SIZE;
+        let disc = self
+            .bounds
+            .at(hint.left, (self.bounds.h - side) / 2., side, side);
         let p = self.palette;
-        let r = disc.w / 2.;
-        self.scene.opacity(opacity, |s| {
+        let r = side / 2.;
+        self.scene.opacity(hint.opacity, |s| {
             s.shadow(disc, r, outer_shadow(0., 0., 2., ink(p.send), 200));
             s.shadow(disc, r, outer_shadow(0., 28., 6., ink(p.receive), 150));
             s.quad(disc, r, ink(p.send));
             s.quad(disc.inset(3., 3.), r - 3., ink(p.raised));
             icons::plain(s, disc.inset(12., 12.), "back", p.text);
         });
+        true
     }
 
     /// A run of the application's typeface, regular or bold.
@@ -115,8 +140,18 @@ impl<'a> Frame<'a> {
 
     pub(super) fn width(&self, text: &str, size: f32, bold: bool) -> f32 {
         self.label(text, size, (0, 0, 0), bold)
-            .measure_in(self.scene)
+            .measure_at_height(self.scene, f32::INFINITY)
             .width
+    }
+
+    /// Xen caps scaled labels at height / 1.36. A natural one-line advance
+    /// can be smaller, so leave enough room for the requested size.
+    pub(super) fn label_height(&self, size: f32, natural: f32) -> f32 {
+        if self.scene.text_scale == 1. {
+            natural
+        } else {
+            natural.max(size * self.scene.text_scale * 1.36)
+        }
     }
 
     /// Both portals use the same headline: an upright first line and a slanted accent.
@@ -135,19 +170,22 @@ impl<'a> Frame<'a> {
             let widths = lines.map(|(face, text, colour)| {
                 face.label(text, size, colour).measure_in(self.scene).width
             });
-            let width = widths[0].max(widths[1] + size * 12_f32.to_radians().tan());
+            // Only the slanted second line leans out by its slant; the upright first line does not.
+            let width =
+                widths[0].max(widths[1] + size * 12_f32.to_radians().tan()) * self.scene.text_scale;
             size * (flow.w / width.max(1.)).min(1.)
         };
         for (face, text, colour) in lines {
             let label = face.label(text, size, colour);
-            let height = label.measure_in(self.scene).height;
-            let step = size * Self::HEADLINE_STEP;
+            let natural = label.measure_at_height(self.scene, f32::INFINITY).height;
+            let height = self.label_height(size, natural);
+            let step = size * self.scene.text_scale * Self::HEADLINE_STEP;
             let line = flow.take(step);
             if flow.draw {
                 if wide {
                     let text = face.clamp(text, size * self.scene.text_scale, flow.w, 1);
                     face.label(&text, size, colour)
-                        .paint(self.scene, line.band(0., height));
+                        .paint(self.scene, line.band((natural - height) / 2., height));
                 } else {
                     label.paint(self.scene, line.band((line.h - height) / 2., height));
                 }
@@ -156,6 +194,8 @@ impl<'a> Frame<'a> {
     }
 
     /// One line of text, centred on `rect`'s height and placed along its width as `align` says.
+    /// Painted in its own height, which with separately scaled text is enough for Xen to
+    /// draw it at the whole scaled size.
     pub(super) fn line(
         &mut self,
         rect: Rect,
@@ -166,11 +206,10 @@ impl<'a> Frame<'a> {
         align: Align,
     ) {
         let label = self.label(text, size, colour, bold).align(align);
-        let height = label.measure_in(self.scene).height;
-        label.paint(
-            self.scene,
-            Rect::new(rect.x, rect.y + (rect.h - height) / 2., rect.w, height),
-        );
+        let natural = label.measure_at_height(self.scene, f32::INFINITY).height;
+        let height = self.label_height(size, natural);
+        let place = Rect::new(rect.x, rect.y + (rect.h - height) / 2., rect.w, height);
+        label.paint(self.scene, place);
     }
 
     /// The whole window: the page, then the bar in front of it. With no reading there is no page, only why.
@@ -413,12 +452,13 @@ impl<'a> Frame<'a> {
     /// One line that starts at the left of `rect` and is cut where `rect` ends.
     pub(super) fn cut_line(&mut self, rect: Rect, text: &str, size: f32, colour: Rgb) {
         let label = self.label(text, size, colour, false);
-        let measured = label.measure_in(self.scene);
+        let measured = label.measure_at_height(self.scene, f32::INFINITY);
+        let height = self.label_height(size, measured.height);
         let place = Rect::new(
             rect.x,
-            rect.y + (rect.h - measured.height) / 2.,
+            rect.y + (rect.h - height) / 2.,
             measured.width + 2.,
-            measured.height,
+            height,
         );
         self.scene
             .clip(Rect::new(rect.x, rect.y, rect.w + 2., rect.h), |scene| {

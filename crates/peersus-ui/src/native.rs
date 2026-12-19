@@ -30,6 +30,7 @@ use crate::{
 use peersus_api::contributions::Placement;
 use peersus_core::{config::SettingsPatch, model::Command, peer::PeerId, plugins::PluginId};
 use std::{
+    hash::{DefaultHasher, Hash, Hasher},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -54,10 +55,10 @@ pub(crate) enum Action {
     /// The page, to the wheel.
     PageScroll,
     Scrollbar(scrollbar::Bar),
-    /// What is asked about the paired device at this place in the list the window shows.
-    Forget(u16),
-    TestLink(u16),
-    CloseTest(u16),
+    /// What is asked about a paired device, by identity across owner updates.
+    Forget(u64),
+    TestLink(u64),
+    CloseTest(u64),
     NearbyOn,
     /// Something of an extension's page that takes input, by its place among the ones the frame painted.
     Element(u16),
@@ -81,6 +82,21 @@ enum FileTarget {
     Send,
 }
 
+/// A press stays with its record across frames. Resolve only unique matches at release.
+fn identity(value: impl Hash) -> u64 {
+    let mut hash = DefaultHasher::new();
+    value.hash(&mut hash);
+    hash.finish()
+}
+
+/// Borrow just these fields so an individual part can be mutably borrowed alongside its link.
+fn link_of<'a>(session: &'a Option<Arc<Session>>, local: &'a Option<Link>) -> Option<&'a Link> {
+    session
+        .as_ref()
+        .and_then(|s| s.link.as_ref().ok())
+        .or(local.as_ref())
+}
+
 /// One part of the window with what it can reach outside itself, borrowed apart from each other.
 macro_rules! part {
     ($app:ident,$part:ident) => {
@@ -89,11 +105,7 @@ macro_rules! part {
     ($app:ident) => {
         room::Cx {
             view: $app.view.as_ref(),
-            link: $app
-                .session
-                .as_ref()
-                .and_then(|session| session.link.as_ref().ok())
-                .or($app.local.as_ref()),
+            link: link_of(&$app.session, &$app.local),
             page: &mut $app.page,
             window: &mut $app.command,
             redraw: $app.redraw.as_ref(),
@@ -207,7 +219,14 @@ impl Faces {
     }
 
     fn load() -> Result<Self, String> {
-        let face = Typeface::new(crate::font::BYTES).map_err(str::to_owned)?;
+        // One face for the whole process: every window (the main one, an offer panel, a window opened again) shares its
+        // bytes and its identity, so a line shaped for one window is not shaped and kept again for the next.
+        static FACE: std::sync::OnceLock<Result<Typeface, &'static str>> =
+            std::sync::OnceLock::new();
+        let face = FACE
+            .get_or_init(|| Typeface::new(crate::font::BYTES))
+            .clone()
+            .map_err(str::to_owned)?;
         let bold = face.clone().weight(700);
         Ok(Self {
             tips: Default::default(),
@@ -298,10 +317,7 @@ impl App {
     }
 
     fn link(&self) -> Option<&Link> {
-        self.session
-            .as_ref()
-            .and_then(|s| s.link.as_ref().ok())
-            .or(self.local.as_ref())
+        link_of(&self.session, &self.local)
     }
 
     /// Why there is nothing to show, in words, when the owner cannot be asked.
@@ -337,11 +353,7 @@ impl App {
 
     /// Asks the owner for the pictures the view names that are not here yet.
     fn follow_pictures(&mut self) {
-        let link = self
-            .session
-            .as_ref()
-            .and_then(|session| session.link.as_ref().ok())
-            .or(self.local.as_ref());
+        let link = link_of(&self.session, &self.local);
         if let Some(view) = &self.view {
             self.pictures.follow(view, link);
             self.send.refreshed(view, link);
@@ -355,22 +367,19 @@ impl App {
 
     /// What the owner is asked to do when this is pressed. The devices are the ones the window showed when it was pressed.
     fn commands_of(&self, action: Action) -> Vec<Command> {
-        let peer = |index: u16| {
-            let device = self.view.as_ref()?.devices.get(usize::from(index))?;
-            Some(PeerId(device.id.clone()))
-        };
+        let peer = |key| peers::known(self.view.as_ref()?, key).map(|d| PeerId(d.id.clone()));
         match action {
-            Action::Forget(index) => peer(index)
+            Action::Forget(key) => peer(key)
                 .map(|peer| Command::ForgetPeer { peer })
                 .into_iter()
                 .collect(),
-            Action::TestLink(index) => peer(index).map_or_else(Vec::new, |peer| {
+            Action::TestLink(key) => peer(key).map_or_else(Vec::new, |peer| {
                 vec![
                     Command::ClearLinkTest { peer: peer.clone() },
                     Command::TestLink { peer },
                 ]
             }),
-            Action::CloseTest(index) => peer(index)
+            Action::CloseTest(key) => peer(key)
                 .map(|peer| Command::ClearLinkTest { peer })
                 .into_iter()
                 .collect(),
@@ -466,15 +475,10 @@ impl Render for App {
             self.pages.activity(session.platform.activity.clone());
         }
         {
-            let link = self
-                .session
-                .as_ref()
-                .and_then(|session| session.link.as_ref().ok())
-                .or(self.local.as_ref());
+            let link = link_of(&self.session, &self.local);
             self.send.mounted(redraw.clone(), link);
             self.receive.mounted(redraw.clone(), link);
             self.peers.mounted(redraw.clone(), link);
-            self.transfers.mounted(redraw.clone(), link);
             self.settings.mounted(redraw.clone(), link);
             self.manage.mounted(redraw.clone(), link);
         }
@@ -596,12 +600,6 @@ impl Render for App {
             }
         }
         {
-            let (state, mut cx) = part!(self, peers);
-            if state.key(key, &mut cx) {
-                return true;
-            }
-        }
-        {
             let (state, mut cx) = part!(self, transfers);
             if state.key(key, &mut cx) {
                 return true;
@@ -619,10 +617,7 @@ impl Render for App {
                 return true;
             }
         }
-        let link = self
-            .session
-            .as_ref()
-            .and_then(|session| session.link.as_ref().ok());
+        let link = link_of(&self.session, &self.local);
         self.pages.key(key, link) || self.root_key(key)
     }
 
@@ -963,17 +958,10 @@ impl App {
         let taken = match owner {
             Action::Send(_) => route!(send),
             Action::Receive(_) => route!(receive),
-            Action::Peers(_) => route!(peers),
             Action::Transfers(_) => route!(transfers),
             Action::Settings(_) => route!(settings),
             Action::Manage(_) => route!(manage),
-            Action::Element(_) => self.pages.key(
-                key,
-                self.session
-                    .as_ref()
-                    .and_then(|s| s.link.as_ref().ok())
-                    .or(self.local.as_ref()),
-            ),
+            Action::Element(_) => self.pages.key(key, link_of(&self.session, &self.local)),
             _ => false,
         };
         let mods = key.modifiers;
@@ -1136,11 +1124,7 @@ impl App {
                 state.event(act, event, &mut cx)
             }
             (Action::Element(index), event) => {
-                let link = self
-                    .session
-                    .as_ref()
-                    .and_then(|session| session.link.as_ref().ok())
-                    .or(self.local.as_ref());
+                let link = link_of(&self.session, &self.local);
                 self.pages.event(index, event, link)
             }
             (action, Event::Press) => {
@@ -1169,11 +1153,7 @@ impl App {
         let view = self.view.as_ref().filter(|_| offline.is_none());
         let guests = contributed::Guests {
             pages: &mut self.pages,
-            link: self
-                .session
-                .as_ref()
-                .and_then(|session| session.link.as_ref().ok())
-                .or(self.local.as_ref()),
+            link: link_of(&self.session, &self.local),
             // A canvas is drawn for the pixels it will cover, whatever the window's scale and zoom.
             metrics: canvas::metrics(f64::from(scene.system_scale * scene.ui_scale), palette),
         };

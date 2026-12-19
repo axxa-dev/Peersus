@@ -462,31 +462,7 @@ impl Practice {
             .now()
             .saturating_duration_since(self.entered)
             .as_millis() as u64;
-        let times = view::HintTimes::NORMAL;
-        let hint = if self.reduced {
-            if elapsed >= times.still_ms {
-                return;
-            }
-            frame
-                .scene
-                .request_frame_in(Duration::from_millis(times.still_ms - elapsed));
-            view::BackHint::still()
-        } else {
-            let total = times.come_ms + times.hold_ms + times.go_ms;
-            if elapsed >= total {
-                return;
-            }
-            frame.scene.request_frame_in(Duration::from_millis(16));
-            view::BackHint::at(
-                (elapsed as f32 / times.come_ms as f32)
-                    .min((total - elapsed) as f32 / times.go_ms as f32),
-            )
-        };
-        let size = view::BackHint::SIZE;
-        let r = frame
-            .bounds
-            .at(hint.left, (frame.bounds.h - size) / 2., size, size);
-        frame.back_hint(r, hint.opacity);
+        frame.back_hint(elapsed, self.reduced);
     }
     fn scan(&self, frame: &mut Frame<'_>, area: Rect) {
         let p = frame.palette;

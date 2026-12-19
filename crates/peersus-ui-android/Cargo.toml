@@ -36,7 +36,7 @@ xen = { workspace = true }
 iroh = { workspace = true }
 tokio = { workspace = true }
 # The initial night mode comes from the NDK configuration of Xen's AndroidApp.
-winit = { workspace = true, features = ["android-native-activity"] }
+ndk = { workspace = true }
 tracing = { workspace = true }
 jni = { workspace = true }
 tempfile = { workspace = true }

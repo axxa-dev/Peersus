@@ -1,6 +1,6 @@
 //! One window's navigation, previews, motion and owner history.
 use super::{bar::Bar, notes::Notes, owner::Signals, tutorial};
-use crate::native::{Action, App};
+use crate::native::{Action, App, settings::Percent};
 use crate::{
     Page,
     link::Session,
@@ -40,16 +40,6 @@ pub(crate) enum Act {
     Coach(tutorial::Control),
 }
 
-/// The scale saved for this display is capped at a 300-unit logical viewport.
-const STEP: f32 = 0.05;
-pub(super) fn largest(width: f32) -> f32 {
-    if !(width.is_finite() && width > 0.) {
-        return 2.;
-    }
-    let steps = (width / 300. / STEP + 1e-4).floor();
-    ((steps * STEP * 100.).round() / 100.).clamp(1., 2.)
-}
-
 pub(crate) struct State {
     pub(in crate::native) form: Form,
     pub(in crate::native) inside: Rect,
@@ -82,7 +72,7 @@ pub(crate) struct State {
     pub(super) back_since_ms: Option<u64>,
     /// Headless advances scene time only, not the monotonic input clock.
     #[cfg(test)]
-    pub(super) back_event_time: Option<Instant>,
+    pub(super) key_event_time: Option<Instant>,
     pub(super) now: Instant,
     pub(super) epoch: Instant,
     pub(super) open: Option<Page>,
@@ -149,7 +139,7 @@ impl State {
             last_chord: None,
             back_since_ms: None,
             #[cfg(test)]
-            back_event_time: None,
+            key_event_time: None,
             now,
             epoch: now,
             open: None,
@@ -181,7 +171,9 @@ impl State {
         }
         if self.render_choice != v.settings.renderer {
             self.render_choice = v.settings.renderer;
-            self.change = Some(super::renderer(self.render_choice));
+            self.change = Some(crate::renderer_settings::engine_renderer(
+                self.render_choice,
+            ));
         }
     }
     pub(in crate::native) fn notice(&mut self, words: String) {
@@ -189,12 +181,14 @@ impl State {
     }
     pub(in crate::native) fn scale(&self, width: f32, view: Option<&View>) -> f32 {
         let saved = self.sizes.unwrap_or_else(|| sizes(view));
-        self.zoom.unwrap_or(saved.0).clamp(0.75, largest(width))
+        self.zoom
+            .unwrap_or(saved.0)
+            .clamp(Percent::MIN, Percent::largest(width))
     }
     pub(super) fn zoom(&mut self, key: &str) -> bool {
         let by = match key {
-            "+" | "=" => STEP,
-            "-" | "_" => -STEP,
+            "+" | "=" => Percent::STEP,
+            "-" | "_" => -Percent::STEP,
             "0" => {
                 self.zoom = None;
                 return true;
@@ -202,7 +196,8 @@ impl State {
             _ => return false,
         };
         let current = self.zoom.unwrap_or(self.saved.0);
-        self.zoom = Some((((current + by) * 100.).round() / 100.).clamp(0.75, 2.));
+        self.zoom =
+            Some((((current + by) * 100.).round() / 100.).clamp(Percent::MIN, Percent::MAX));
         true
     }
     pub(in crate::native) fn caption_height(&self) -> f32 {
@@ -280,7 +275,12 @@ impl App {
         self.chrome.reduced = view.is_some_and(|v| v.settings.reduced_motion);
         let (_, text) = self.chrome.sizes.unwrap_or_else(|| sizes(view));
         scene.text_scale = text.map_or(1., |size| size / scene.ui_scale);
-        if self.chrome.scale(bounds.w * scene.ui_scale, view) != scene.ui_scale {
+        // Only the root can apply host changes. Xen consumes a renderer
+        // request at the start of the next draw, before composition.
+        if !self.chrome.practice
+            && (self.chrome.change.is_some()
+                || self.chrome.scale(bounds.w * scene.ui_scale, view) != scene.ui_scale)
+        {
             scene.request_frame_in(Duration::ZERO);
         }
         self.chrome.update_safe_area(scene, bounds);

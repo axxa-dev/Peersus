@@ -11,7 +11,6 @@ pub(super) fn checked(node: &Node) -> bool {
     struct Count {
         nodes: usize,
         bytes: usize,
-        fields: usize,
         extras: usize,
         enriched: bool,
     }
@@ -53,13 +52,7 @@ pub(super) fn checked(node: &Node) -> bool {
                 placeholder,
                 value,
                 ..
-            } => {
-                count.fields += 1;
-                if count.fields > 32 {
-                    return false;
-                }
-                id.len() + placeholder.len() + value.len()
-            }
+            } => id.len() + placeholder.len() + value.len(),
             Node::Drawing { layers, shapes, .. } => {
                 if layers.len() > api::MAX_PLACED || shapes.len() > api::MAX_SHAPES {
                     return false;
@@ -297,7 +290,9 @@ impl Layout<'_, '_> {
             lines,
             overflow,
         );
-        let measured = face.label(&shown, size, 0).measure_in(self.frame.scene);
+        let measured = face
+            .label(&shown, size, 0)
+            .measure_at_height(self.frame.scene, f32::INFINITY);
         if let std::borrow::Cow::Owned(text) = shown {
             self.plan.wrapped[slot] = Some(text);
         }
@@ -306,7 +301,7 @@ impl Layout<'_, '_> {
         } else {
             measured.width.min(width)
         };
-        (w, measured.height)
+        (w, self.frame.label_height(size, measured.height))
     }
 
     fn place(&mut self, slot: usize, node: &Node, space: Space, outer_scroll: bool) -> Rect {

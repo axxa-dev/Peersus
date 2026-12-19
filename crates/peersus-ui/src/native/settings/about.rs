@@ -14,6 +14,7 @@ use super::super::{
     room::Cx,
     shell::{Frame, Rgb, ink, outer_shadow},
 };
+use crate::support::{DESCRIPTION, PAYMENT_NOTE, TERMS, TITLE};
 use crate::{
     about, i18n,
     link::{Licence, Link, Platform, UrlOpener},
@@ -33,15 +34,11 @@ use xen::{
 use xen_kit::{GlideState, OverflowLine, motion::Timing};
 
 const KO_FI_URL: &str = "https://ko-fi.com/DarkPhilosophy";
-const TITLE: &str = "Support Peersus — entirely optional";
-const DESCRIPTION: &str = "If Peersus is useful to you, you can leave a voluntary tip. All app functions remain free, with no ads, paid features or priority access.";
-const PAYMENT_NOTE: &str = "Card payments use the creator's linked Stripe account where offered by Ko-fi; payment methods vary. Peersus does not handle your card details.";
-const TERMS: &str = "A tip buys no product, service, access or reward. Processor fees may apply. No charitable tax-deductibility is promised. Public thanks is a separate, optional choice on the website, never an in-app benefit.";
 
 const SUPPORT: &str = "Support on Ko-fi (opens browser)";
 const NO_SUPPORT: &str =
     "Could not open a browser. You can open https://ko-fi.com/DarkPhilosophy manually.";
-const NO_BROWSER: &str = "Could not open a browser.";
+pub(super) const NO_BROWSER: &str = "Could not open a browser.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Act {

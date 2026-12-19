@@ -255,20 +255,15 @@ impl Frame<'_> {
                 |_| {},
             );
         }
-        let clock = display
+        let left = display
             .code
             .as_ref()
             .zip(made)
             .and_then(|(code, (_, ready))| {
-                view::circle_time_in(
-                    self.language,
-                    code,
-                    ready.generation,
-                    &view.transfers,
-                    now.as_secs(),
-                )
+                view::circle_seconds_left(code, ready.generation, &view.transfers, now.as_secs())
             });
-        if clock.is_some() && !clock.as_deref().is_some_and(|text| text.ends_with("0:00")) {
+        let clock = left.map(|seconds| view::countdown_in(self.language, seconds));
+        if left.is_some_and(|seconds| seconds > 0) {
             self.scene.request_frame_in(
                 Duration::from_secs(1) - Duration::from_nanos(u64::from(now.subsec_nanos())),
             );
@@ -342,11 +337,7 @@ impl Frame<'_> {
             words.asks_for_files,
         );
         if let Some(extra) = extra {
-            let tone = if clock.is_some() && extra.ends_with("0:00") {
-                palette.bad
-            } else {
-                colour
-            };
+            let tone = if left == Some(0) { palette.bad } else { colour };
             let row = band(top + middle + tall, low);
             if clock.is_some() {
                 self.portal_caption(row, extra, tone);

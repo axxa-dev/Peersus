@@ -628,7 +628,6 @@ pub trait PlatformServices: Send + Sync {
     }
     /// Open, through the desktop's own opener, a file received and saved on this device. The application resolved `path`
     /// from its own record of a transfer; nobody else supplies it. Refused in words when the file is no longer there.
-    #[cfg(target_os = "linux")]
     fn open_saved_file(&self, _path: std::path::PathBuf) -> file_http::UiResponse<()> {
         Box::pin(async { Err(OPENING_RECEIVED_UNSUPPORTED) })
     }

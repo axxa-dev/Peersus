@@ -353,7 +353,8 @@ impl Frame<'_> {
         let face = if bold { &faces.bold } else { &faces.regular };
         let wrapped = face.wrap(text, size * self.scene.text_scale, flow.w);
         let label = face.label(&wrapped, size, ink(colour));
-        let rect = flow.take(label.measure_in(self.scene).height * self.scene.text_scale);
+        let height = label.measure_at_height(self.scene, f32::INFINITY).height;
+        let rect = flow.take(self.label_height(size, height));
         if flow.draw {
             label.paint(self.scene, rect);
         }
@@ -369,7 +370,8 @@ impl Frame<'_> {
         let face = &self.faces.mono;
         let wrapped = face.wrap(text, 12. * self.scene.text_scale, flow.w);
         let label = face.label(&wrapped, 12., ink(colour)).align(align);
-        let rect = flow.take(label.measure_in(self.scene).height * self.scene.text_scale);
+        let height = label.measure_at_height(self.scene, f32::INFINITY).height;
+        let rect = flow.take(self.label_height(12., height));
         if flow.draw {
             label.paint(self.scene, rect);
         }
@@ -507,6 +509,11 @@ impl Frame<'_> {
         };
         let colour = if enabled { palette.text } else { palette.muted };
         let faces = self.faces;
+        let natural = self
+            .label(text, 14., (0, 0, 0), false)
+            .measure_at_height(self.scene, f32::INFINITY)
+            .height;
+        let height = self.label_height(14., natural);
         let description = Description::new(Role::Button, rect)
             .target(action)
             .name(text);
@@ -517,11 +524,8 @@ impl Frame<'_> {
                 .regular
                 .label(text, 14., ink(colour))
                 .align(Align::Center);
-            let height = label.measure_in(scene).height;
-            label.paint(
-                scene,
-                Rect::new(rect.x, rect.y + (rect.h - height) / 2., rect.w, height),
-            );
+            let place = Rect::new(rect.x, rect.y + (rect.h - height) / 2., rect.w, height);
+            label.paint(scene, place);
             if enabled {
                 scene.cursor(rect, xen::Cursor::Pointer);
                 scene.control(rect, action);
@@ -567,6 +571,11 @@ impl Frame<'_> {
             palette.surface
         };
         let words = self.width(text, 17., true);
+        let natural = self
+            .label(text, 17., (0, 0, 0), true)
+            .measure_at_height(self.scene, f32::INFINITY)
+            .height;
+        let height = self.label_height(17., natural);
         let show_label = self.form != crate::view::Form::Wide || rect.w >= DOT + BETWEEN + words;
         let words = if show_label { words } else { 0. };
         let start = rect.x + (rect.w - DOT - if show_label { BETWEEN + words } else { 0. }) / 2.;
@@ -585,7 +594,6 @@ impl Frame<'_> {
                 );
                 if show_label {
                     let label = faces.bold.label(text, 17., ink(palette.text));
-                    let height = label.measure_in(scene).height;
                     label.paint(
                         scene,
                         Rect::new(

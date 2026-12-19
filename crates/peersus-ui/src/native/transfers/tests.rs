@@ -210,6 +210,35 @@ fn browsing_filters_sideways_leaves_the_phone_header_and_page_in_place() {
 }
 
 #[test]
+fn history_is_bounded_after_search_and_keeps_all_active_matches() {
+    let mut items = vec![file("match-active", Phase::Moving, false)];
+    for i in 0..=view::HISTORY_ROWS_MADE {
+        items.push(file(&format!("match-{i}"), Phase::Done, true));
+        items.push(file(&format!("other-{i}"), Phase::Done, true));
+    }
+    items.push(file("match-waiting", Phase::Waiting, false));
+    let mut host = open(items, DESK);
+    find(&mut host, "match");
+    let app = host.app();
+    let rows = app.transfers.found(app.view.as_ref().unwrap());
+    assert_eq!(
+        rows.going
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect::<Vec<_>>(),
+        ["match-active", "match-waiting"]
+    );
+    assert_eq!(rows.history.len(), view::HISTORY_ROWS_MADE);
+    assert_eq!(
+        rows.history.first().unwrap().name,
+        format!("match-{}", view::HISTORY_ROWS_MADE)
+    );
+    assert_eq!(rows.history.last().unwrap().name, "match-1");
+    press(&mut host, "Active");
+    assert!(host.find(Role::Button, "Clear").is_none());
+}
+
+#[test]
 fn search_and_chips_only_filter_and_the_offscreen_chip_is_reachable() {
     for size in [DESK, PHONE] {
         let mut host = open(history(), size);

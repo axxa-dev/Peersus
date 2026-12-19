@@ -7,7 +7,7 @@ mod portal;
 #[cfg(all(test, not(target_os = "android")))]
 pub(super) mod tests;
 
-use super::{Action, flow::PageArea, room::Cx, shell::Frame, transfers};
+use super::{Action, flow::PageArea, identity, peers, room::Cx, shell::Frame, transfers};
 use crate::native::scrollbar::Viewport;
 use crate::{
     Page, i18n, intake,
@@ -62,7 +62,7 @@ impl SendNotice {
 pub(crate) enum Act {
     Scroll,
     Portal,
-    Device(usize),
+    Device(u64),
     Add,
     Remove(usize),
     RemoveText,
@@ -70,7 +70,7 @@ pub(crate) enum Act {
     FilesScroll,
     Here(transfers::HereAct),
     Destinations,
-    Destination(usize),
+    Destination(u64),
     Search,
     MenuScroll,
     Dismiss,
@@ -127,7 +127,7 @@ pub(crate) struct State {
     file_layout: page::FileLayout,
     here: transfers::Here,
     menu: Menu,
-    pointing: Option<(usize, Instant, bool)>,
+    pointing: Option<(u64, Instant, bool)>,
 }
 
 impl State {
@@ -374,7 +374,7 @@ impl State {
         self.menu.refresh(
             view,
             &self.files,
-            draft.map(|d| d.serial),
+            (self.lap, draft.map(|d| d.serial)),
             self.class,
             circle.shows_code,
             language,
@@ -468,11 +468,9 @@ impl State {
                 };
                 self.activate(view, act);
             }
-            (Act::Device(index), Event::Press) => {
-                let Some(device) = view
-                    .devices
-                    .get(index)
-                    .filter(|device| device.presence.reachable())
+            (Act::Device(key), Event::Press) => {
+                let Some(device) =
+                    peers::known(view, key).filter(|device| device.presence.reachable())
                 else {
                     return false;
                 };
@@ -498,8 +496,8 @@ impl State {
             }
             (Act::Dismiss, Event::Press) => return self.back(cx),
             (Act::Destinations, Event::Press) => return self.menu.toggle(),
-            (Act::Destination(index), Event::Press) => {
-                return self.menu.run(index, &self.files, &self.bridge, cx);
+            (Act::Destination(key), Event::Press) => {
+                return self.menu.run(key, &self.files, &self.bridge, cx);
             }
             (Act::MenuScroll, event) => return self.menu.scroll.input(event),
             (Act::Search, Event::Press) => return self.menu.focus(),

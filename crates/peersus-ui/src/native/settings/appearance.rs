@@ -9,6 +9,7 @@ use crate::{
     glyph, i18n,
     link::Link,
     native::room::Cx,
+    renderer_settings::{BACKENDS, backend_name, failure_words, preference, saved_backend},
     theme::{self, ACCENTS, Palette},
     view::{SettingsTab, View},
 };
@@ -17,7 +18,7 @@ use peersus_core::config::{
     ThemeColor, WindowButtons, WindowButtonsSide, valid_theme_name,
 };
 use serde::{Deserialize, Serialize};
-use xen::{Align, Backend, Description, Element, Event, Rect, Role, Value};
+use xen::{Align, Description, Element, Event, Rect, Role, Value};
 use xen_kit::motion::Marker;
 
 const MAX_THEME_BYTES: usize = 65_536;
@@ -581,15 +582,6 @@ impl State {
     }
 }
 
-fn backend_name(backend: Backend) -> &'static str {
-    match backend {
-        Backend::Vulkan => "Vulkan",
-        Backend::OpenGl if cfg!(target_os = "android") => "OpenGL ES",
-        Backend::OpenGl => "OpenGL",
-        Backend::Software => "Software",
-    }
-}
-
 impl Frame<'_> {
     pub(super) fn settings_appearance(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
         let settings = &view.settings;
@@ -676,7 +668,18 @@ impl Frame<'_> {
             });
             flow.gap(14.);
         }
-        self.settings_renderer(flow, view, state.renderer.as_ref(), app, writable);
+        let status = state.renderer.as_ref();
+        use Renderer::{Auto, Metal, OpenGl, Software, Vulkan};
+        // A preference saved by a build for another system stays visible and replaceable.
+        // It is the one named renderer this build lacks, so then every renderer is listed.
+        if saved_backend(settings.renderer).is_some_and(|backend| !BACKENDS.contains(&backend)) {
+            let choices = [Auto, Metal, Vulkan, OpenGl, Software];
+            self.settings_renderer(flow, view, status, app, writable, choices);
+        } else {
+            let [first, second, third] = BACKENDS.map(preference);
+            let choices = [Auto, first, second, third];
+            self.settings_renderer(flow, view, status, app, writable, choices);
+        }
         flow.gap(18.);
         self.theme_editor(flow, view, app, &mut state.fields, writable);
         flow.gap(16.);
@@ -813,13 +816,14 @@ impl Frame<'_> {
         }
     }
 
-    fn settings_renderer(
+    fn settings_renderer<const N: usize>(
         &mut self,
         flow: &mut Flow,
         view: &View,
         status: Option<&xen::RendererStatus>,
         app: &mut Appearance,
         writable: bool,
+        choices: [Renderer; N],
     ) {
         let p = self.palette;
         self.setting_title(flow, "Graphics renderer");
@@ -836,29 +840,16 @@ impl Frame<'_> {
                     false,
                 );
                 for &(backend, failure) in &status.failures {
-                    let note = match failure {
-                        xen::RendererFailure::NotCompiled => {
-                            "{renderer} is not included in this build."
-                        }
-                        xen::RendererFailure::SoftwareAdapter => {
-                            "Automatic selection skipped the basic {renderer} software adapter."
-                        }
-                        xen::RendererFailure::Presentation => {
-                            "{renderer} stopped working while this window was open."
-                        }
-                        _ => "{renderer} could not start on this display.",
-                    };
-                    self.words(flow, &words(note, name(backend)), 13., p.muted, false);
+                    let note = words(failure_words(failure), name(backend));
+                    self.words(flow, &note, 13., p.muted, false);
                 }
             }
             None => self.setting_note(flow, "This window does not report a native renderer."),
         }
-        let choices = [
-            ("Automatic", Renderer::Auto),
-            (backend_name(Backend::Vulkan), Renderer::Vulkan),
-            (backend_name(Backend::OpenGl), Renderer::OpenGl),
-            (backend_name(Backend::Software), Renderer::Software),
-        ];
+        let choices = choices.map(|choice| {
+            let label = saved_backend(choice).map_or("Automatic", backend_name);
+            (label, choice)
+        });
         let selected = choices
             .iter()
             .position(|(_, choice)| *choice == view.settings.renderer)
@@ -897,9 +888,7 @@ impl Frame<'_> {
                 "Renderer changes apply the next time you open a window."
             },
         );
-        let order = [Backend::Vulkan, Backend::OpenGl, Backend::Software]
-            .map(name)
-            .join(" · ");
+        let order = BACKENDS.map(name).join(" · ");
         self.words(
             flow,
             &i18n::format(
@@ -1256,7 +1245,7 @@ pub(crate) use bench::run_renderer_sample;
 /// exact backend. No owner, connection, account or real file is opened by a worker.
 #[cfg(not(target_os = "android"))]
 mod bench {
-    use super::{Act, Flow, Frame, Link, backend_name, id, ink};
+    use super::{Act, BACKENDS, Flow, Frame, Link, backend_name, id, ink};
     use crate::{i18n, replay_fixture, theme, view};
     use cpu_time::ThreadTime;
     use serde::{Deserialize, Serialize};
@@ -1273,7 +1262,6 @@ mod bench {
         sync::{mpsc, oneshot},
     };
     use xen::{Backend, Element, Rect, Redraw, Render, Scene, WindowCommand};
-    const BACKENDS: &[Backend] = &[Backend::Vulkan, Backend::OpenGl, Backend::Software];
     const ARG: &str = "--renderer-sample";
     const LIMIT: Duration = Duration::from_secs(8);
     const MAX_OUTPUT: u64 = 4096;

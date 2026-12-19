@@ -26,7 +26,7 @@ const CARRY_FROM: f32 = 4.;
 
 pub(crate) fn run_panel(session: Arc<Session>) -> Result<(), String> {
     let panel = Panel::new(session)?;
-    let renderer = chrome::renderer(panel.view.settings.renderer);
+    let renderer = crate::renderer_settings::engine_renderer(panel.view.settings.renderer);
     let monitor = panel.stand.monitor.clone();
     let edge = panel.view.settings.notice_place;
     let options = xen::WindowOptions::new("Peersus")

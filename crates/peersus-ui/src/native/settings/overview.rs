@@ -140,10 +140,7 @@ impl Frame<'_> {
     ) {
         let scale = self.scene.text_scale;
         let size = 14.;
-        let width = self
-            .width(value, size * scale, true)
-            .ceil()
-            .min(flow.w / 2.);
+        let width = self.width(value, size, true).ceil().min(flow.w / 2.);
         let name_width = flow.w - width;
         let name = self
             .faces
@@ -166,7 +163,7 @@ impl Frame<'_> {
             label.paint(self.scene, row.at(0., 0., name_width, row.h));
             let rect = row.at(row.w - width, 0., width, row.h);
             if let Some((line, index, reduced)) = slide
-                && self.width(value, size * scale, true) > width
+                && self.width(value, size, true) > width
             {
                 Overflow {
                     text: value,

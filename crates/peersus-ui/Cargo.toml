@@ -62,7 +62,7 @@ peersus-plugin = { workspace = true, optional = true }
 qrcodegen = { workspace = true }
 image = { workspace = true }
 # `O_NOFOLLOW`, to read the file that was chosen and not whatever a link points to.
-rustix = { workspace = true }
+rustix = { workspace = true, features = ["pipe"] }
 # QR-only ZXing reader for the camera's luminance frames.
 rxing = { workspace = true }
 serde = { workspace = true }

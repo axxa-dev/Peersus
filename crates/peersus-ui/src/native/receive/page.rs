@@ -7,19 +7,7 @@ use super::{
 use crate::native::scrollbar::Viewport;
 use crate::{link, qr};
 use std::time::{Duration, Instant};
-use xen::{
-    Align, Description, Drag, DragPhase, Editor, Element, Event, Input, InputKind, Rect, Role,
-    Scroll,
-};
-
-/// A contact is measured in system logical pixels, the coordinates of a
-/// captured Xen drag. Keep the original disc even if the page scrolls.
-struct Contact {
-    began: Duration,
-    disc: Rect,
-    touch: view::CircleTouch,
-    last_y: f32,
-}
+use xen::{Align, Description, Editor, Element, Event, Input, InputKind, Rect, Role, Scroll};
 
 pub(super) struct Receive {
     pub(super) shown: bool,
@@ -32,8 +20,7 @@ pub(super) struct Receive {
     joined: Replies<Result<(), String>>,
     owner_said: Option<String>,
     scan: CodeScan,
-    disc: Rect,
-    contact: Option<Contact>,
+    tap: super::ScannerTap,
     pixels: u32,
     visible_since: Option<Instant>,
 }
@@ -51,8 +38,7 @@ impl Default for Receive {
             joined: Replies::default(),
             owner_said: None,
             scan: CodeScan::default(),
-            disc: Rect::default(),
-            contact: None,
+            tap: super::ScannerTap::default(),
             pixels: 0,
             visible_since: None,
         }
@@ -87,47 +73,6 @@ impl Receive {
         changed
     }
 
-    fn scan_tap(&mut self, drag: Drag) -> bool {
-        let point = drag.point;
-        let local = |disc: Rect| (point.0 - disc.x, point.1 - disc.y);
-        match drag.phase {
-            DragPhase::Start => {
-                let mut touch = view::CircleTouch::new(self.disc.w);
-                touch.down(local(self.disc), point, 0);
-                self.contact = Some(Contact {
-                    began: drag.time,
-                    disc: self.disc,
-                    touch,
-                    last_y: point.1,
-                });
-            }
-            DragPhase::Cancel => self.contact = None,
-            DragPhase::Move | DragPhase::End => {
-                let Some(contact) = &mut self.contact else {
-                    return false;
-                };
-                contact.touch.moved(point);
-                if !contact.touch.is_down() {
-                    self.scroll.scroll(Scroll::Pixels(contact.last_y - point.1));
-                }
-                contact.last_y = point.1;
-                if drag.phase == DragPhase::End {
-                    let elapsed = drag.time.saturating_sub(contact.began);
-                    let ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
-                    let act = contact.touch.up(
-                        local(contact.disc),
-                        point,
-                        ms,
-                        view::CircleDoes::ChooseFiles,
-                    );
-                    self.contact = None;
-                    return act == view::CircleAct::Choose;
-                }
-            }
-        }
-        false
-    }
-
     pub(super) fn event(
         &mut self,
         act: Act,
@@ -136,7 +81,10 @@ impl Receive {
         platform: Option<&Platform>,
     ) -> bool {
         let event = if let (Act::Scan, Event::Drag(drag)) = (act, event) {
-            if !self.scan_tap(drag) {
+            let tap = self.tap.drag(drag, |dy| {
+                self.scroll.scroll(Scroll::Pixels(dy));
+            });
+            if tap.is_none_or(|ms| ms >= view::HOLD_MS) {
                 return true;
             }
             Event::Press
@@ -324,13 +272,7 @@ impl Frame<'_> {
             Some(now.saturating_duration_since(*page.visible_since.get_or_insert(now)))
         };
         let disc = self.paint_portal(portal, self.palette.receive, age);
-        let scale = self.scene.ui_scale;
-        page.disc = Rect::new(
-            disc.x * scale,
-            disc.y * scale,
-            disc.w * scale,
-            disc.h * scale,
-        );
+        page.tap.place(disc, self.scene.ui_scale);
         self.receiver_disc(disc, &page.scan, camera);
     }
 

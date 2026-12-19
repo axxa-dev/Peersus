@@ -412,6 +412,31 @@ fn invalid_input_stays_put_and_owner_refusal_clears_only_on_a_real_retry() {
 }
 
 #[test]
+fn only_the_owners_permission_warning_is_translated_inside_and_outside() {
+    use peersus_core::{model::MissingGrant, plugins::PluginId};
+    let mut first = snapshot(vec![]);
+    first.languages = crate::native::tests::translated();
+    let template = "This extension is missing permission {permission}.";
+    let plugin = PluginId::new("fixture").unwrap();
+    let mut warning = posted(1, template, Reach::Outside);
+    warning.source = NotificationSource::MissingPermission(MissingGrant {
+        plugin: plugin.clone(),
+        permission: peersus_api::permission::Permission::new("fixture", "read").unwrap(),
+        peer: None,
+    });
+    let mut message = posted(2, template, Reach::Outside);
+    message.source = NotificationSource::Plugin(plugin);
+    first.notifications = vec![warning, message];
+    let outside = view::outside_cards(&first);
+    assert_eq!(outside[0].text, "Lipsește permisiunea read.");
+    assert_eq!(outside[1].text, template);
+    let mut host = viewing(View::of(&first), DESK);
+    tab(&mut host, "RECEIVE");
+    assert!(shows(&host, "Lipsește permisiunea read."));
+    assert!(shows(&host, "{permission}"));
+}
+
+#[test]
 fn the_offer_stays_clear_of_notices_and_each_edge_while_the_page_changes() {
     for (size, edge) in [
         (DESK, DesktopBarPosition::Top),
@@ -1274,6 +1299,45 @@ fn a_real_code_read_from_the_other_window_joins_once_and_closes_the_camera() {
 }
 
 #[test]
+fn zoomed_scanners_use_a_round_hit_and_scroll_in_layout_pixels() {
+    for tab_name in ["PEERS", "RECEIVE"] {
+        let camera = Camera::new();
+        let mut first = snapshot(vec![]);
+        first.settings.scale = 2.;
+        let owner = Owner::new(first, camera.platform.clone());
+        let mut host = owner.host((840, 1360));
+        tab(&mut host, tab_name);
+        if tab_name == "PEERS" {
+            click(&mut host, Role::Button, "Connect");
+        }
+        assert_eq!(host.scene().ui_scale, 2.);
+        let disc = host.find(Role::Button, "SCAN").unwrap().bounds;
+        let finger = Pointer::Touch(4);
+        let (x, y) = (disc.x + disc.w / 2., disc.y + disc.h / 2.);
+        host.press(finger, disc.x + 1., disc.y + 1.);
+        host.advance(Duration::from_millis(100));
+        host.release(finger, disc.x + 1., disc.y + 1.);
+        host.frame();
+        host.press(finger, x, y);
+        host.move_to(finger, x, y - 25.);
+        host.advance(Duration::from_millis(100));
+        host.release(finger, x, y - 25.);
+        host.frame();
+        assert!(camera.opened.try_recv().is_err());
+        let scrolled = host.find(Role::Button, "SCAN").unwrap().bounds;
+        assert!(
+            (disc.y - scrolled.y - 25.).abs() < 0.1,
+            "{tab_name}: {disc:?} -> {scrolled:?}"
+        );
+        host.press(finger, x, y - 25.);
+        host.advance(Duration::from_millis(view::MIN_TOUCH_MS));
+        host.release(finger, x, y - 25.);
+        host.frame();
+        assert!(camera.opened.try_recv().is_ok(), "{tab_name}");
+    }
+}
+
+#[test]
 fn a_corner_or_drag_on_the_scanner_is_not_a_press() {
     let camera = Camera::new();
     let owner = Owner::new(snapshot(vec![]), camera.platform.clone());
@@ -1392,6 +1456,27 @@ fn text_offer_is_not_the_receipt_and_dismissal_preserves_its_history() {
         assert!(opened.try_recv().is_err());
         owner.quiet();
     }
+}
+
+#[test]
+fn a_receipt_returns_from_the_owner_without_inheriting_a_pre_restart_press() {
+    let owner = Owner::new(
+        snapshot(vec![text("receipt", Some("Keep me"))]),
+        Platform::default(),
+    );
+    let mut host = owner.host(DESK);
+    let old = host.find(Role::Button, "Close").unwrap().target.unwrap();
+    host.app_mut().receive.owner_stopped();
+    assert!(!host.app().receive.modal());
+    host.app_mut().follow_pictures();
+    host.frame();
+    assert!(shows(&host, "Keep me"));
+    assert!(!host.app_mut().event(old, Event::Press));
+    owner.quiet();
+    click(&mut host, Role::Button, "Close");
+    assert!(
+        matches!(owner.next(), Command::DismissReceivedText { transfer } if transfer == "receipt")
+    );
 }
 
 #[test]

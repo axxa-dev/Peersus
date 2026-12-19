@@ -19,21 +19,12 @@ use crate::{
 use peersus_app::runtime::Reply;
 use peersus_core::model::Command;
 use std::time::{Duration, Instant};
-use xen::{
-    Align, Description, Drag, DragPhase, Editor, Element, InputKind, ListState, Rect, Role, Scroll,
-};
+use xen::{Align, Description, Drag, Editor, Element, InputKind, ListState, Rect, Role, Scroll};
 
 const PROMPT_GAP: f32 = 12.;
 const BESIDE_PROMPT: f32 = 540.;
 
 const LIFE: Duration = Duration::from_secs(view::CODE_LIFE_SECONDS);
-
-struct Contact {
-    began: Duration,
-    disc: Rect,
-    touch: view::Touch,
-    last_y: f32,
-}
 
 #[derive(Default)]
 pub(super) struct Pairing {
@@ -46,8 +37,7 @@ pub(super) struct Pairing {
     drawn: receive::Drawn,
     scan: receive::CodeScan,
     scan_side: u32,
-    disc: Rect,
-    contact: Option<Contact>,
+    tap: receive::ScannerTap,
     scroll: f32,
 }
 
@@ -55,40 +45,7 @@ impl Pairing {
     /// A press belongs to the round part of the scanner only. A drag over that same area must
     /// keep scrolling the Peers page, even after it has left the circle.
     pub(super) fn scanner_tap(&mut self, drag: Drag) -> bool {
-        let point = drag.point;
-        let local = |disc: Rect| (point.0 - disc.x, point.1 - disc.y);
-        match drag.phase {
-            DragPhase::Start => {
-                let mut touch = view::Touch::new(self.disc.w);
-                touch.down(local(self.disc), point, 0);
-                self.contact = Some(Contact {
-                    began: drag.time,
-                    disc: self.disc,
-                    touch,
-                    last_y: point.1,
-                });
-            }
-            DragPhase::Cancel => self.contact = None,
-            DragPhase::Move | DragPhase::End => {
-                let Some(contact) = &mut self.contact else {
-                    return false;
-                };
-                contact.touch.moved(point);
-                if !contact.touch.is_down() {
-                    self.scroll += contact.last_y - point.1;
-                }
-                contact.last_y = point.1;
-                if drag.phase == DragPhase::End {
-                    let elapsed =
-                        u64::try_from(drag.time.saturating_sub(contact.began).as_millis())
-                            .unwrap_or(u64::MAX);
-                    let taken = contact.touch.up(local(contact.disc), point, elapsed);
-                    self.contact = None;
-                    return taken;
-                }
-            }
-        }
-        false
+        self.tap.drag(drag, |dy| self.scroll += dy).is_some()
     }
 
     pub(super) fn apply_scroll(&mut self, scroll: &mut ListState) {
@@ -364,7 +321,7 @@ impl Frame<'_> {
         )
         .round() as u32;
         let disc = self.paint_portal(rect, self.palette.receive, None);
-        pair.disc = disc;
+        pair.tap.place(disc, self.scene.ui_scale);
         let text = self.palette.portal_text;
         match view::circle_for(pair.scan.looking(), pair.scan.has_picture()) {
             view::Circle::Camera => {

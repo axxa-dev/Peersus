@@ -4,16 +4,7 @@ use crate::native::Action;
 #[cfg(not(target_os = "android"))]
 use crate::native::App;
 use peersus_core::config::Renderer;
-use xen::{Backend, Scene, Scroll, WindowCommand};
-
-pub(crate) fn renderer(choice: Renderer) -> xen::Renderer {
-    match choice {
-        Renderer::Auto => xen::Renderer::Auto,
-        Renderer::Vulkan => xen::Renderer::Prefer(Backend::Vulkan),
-        Renderer::OpenGl => xen::Renderer::Prefer(Backend::OpenGl),
-        Renderer::Software => xen::Renderer::Prefer(Backend::Software),
-    }
-}
+use xen::{Scene, Scroll, WindowCommand};
 
 pub(super) fn unix_now() -> u64 {
     std::time::SystemTime::now()
@@ -56,12 +47,21 @@ pub(in crate::native) fn launch(args: Vec<String>) -> Result<(), String> {
         let spec = crate::demo::parse(&args)?;
         let mut app = App::new(Session::demo(&spec)?)?;
         app.chrome.probe = spec.probe.map(|run| Probe::new(run, started));
-        if let Some(backend) = spec.renderer {
+        let unwritten = app.chrome.probe.as_ref().map(Probe::unwritten);
+        let shown = if let Some(backend) = spec.renderer {
             let options = window_options(Renderer::Auto).renderer(xen::Renderer::Exact(backend));
-            return xen::run_with_options(options, app)
-                .map_err(|why| format!("The {backend:?} demo renderer failed: {why}"));
+            xen::run_with_options(options, app)
+                .map_err(|why| format!("The {backend:?} demo renderer failed: {why}"))
+        } else {
+            window(app)
+        };
+        // The window closes as usual after measuring, so only the probe knows its report is missing.
+        if shown.is_ok()
+            && unwritten.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
+        {
+            return Err("Could not write the demo report".to_owned());
         }
-        return window(app);
+        return shown;
     }
     let address = address(&args)?;
     window(App::new(Session::open_with(address)?)?)
@@ -93,7 +93,7 @@ pub fn window_options(choice: Renderer) -> xen::WindowOptions {
         .min_size(Some((760., 560.)))
         .decorations(false)
         .transparent(!cfg!(target_os = "android"))
-        .renderer(renderer(choice))
+        .renderer(crate::renderer_settings::engine_renderer(choice))
 }
 
 #[cfg(not(target_os = "android"))]

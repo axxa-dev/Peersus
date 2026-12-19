@@ -11,13 +11,38 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex, PoisonError},
+    time::Instant,
 };
 use xen::{Picture, Redraw};
 
-/// The most pictures kept cut of each kind. Past it they are all cut again as they are drawn: a window draws far fewer.
+/// Maximum number of cached cuts of each kind, even when each one is tiny.
 const CUT_KEPT: usize = 256;
 /// The most pixels a picture of an extension is cut to. A larger place is covered by the same pixels, stretched.
 const COVER_PIXELS: u32 = 4 << 20;
+/// Extension-controlled sizes must not turn a count limit into gigabytes of RGBA.
+const COVER_BYTES: usize = 64 << 20;
+
+type Cut = (Digest, [u32; 3]);
+type Covers = BTreeMap<Cut, (Instant, Picture)>;
+
+fn bytes((_, [width, height, _]): &Cut) -> usize {
+    *width as usize * *height as usize * 4
+}
+
+fn make_room(covers: &mut Covers, remaining: usize) {
+    let mut used: usize = covers.keys().map(bytes).sum();
+    while covers.len() >= CUT_KEPT || used > remaining {
+        let Some(&oldest) = covers
+            .iter()
+            .min_by_key(|(_, (time, _))| time)
+            .map(|(key, _)| key)
+        else {
+            break;
+        };
+        used -= bytes(&oldest);
+        covers.remove(&oldest);
+    }
+}
 
 type Shelf<const EDGE: u32> = Arc<Mutex<shelf::Shelf<EDGE>>>;
 
@@ -91,12 +116,16 @@ fn cover<const EDGE: u32>(
                     count += 1;
                 }
             }
+            let mean = sum.map(|total| (total / count) as u8);
+            if radius == 0. {
+                out.extend_from_slice(&mean);
+                continue;
+            }
             // How far inside the rounded corner the middle of this pixel is.
             let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
             let dx = (radius - px).max(px - (width as f32 - radius)).max(0.);
             let dy = (radius - py).max(py - (height as f32 - radius)).max(0.);
             let inside = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0., 1.);
-            let mean = sum.map(|total| (total / count) as u8);
             let alpha = (f32::from(mean[3]) * inside).round() as u8;
             out.extend_from_slice(&[mean[0], mean[1], mean[2], alpha]);
         }
@@ -113,7 +142,7 @@ pub(crate) struct Pictures {
     /// Circles of the pictures of devices, by picture and side in pixels.
     cut: RefCell<BTreeMap<(Digest, u32), Picture>>,
     /// The pictures of extensions as they cover a place, by picture and the place's width, height and corner in pixels.
-    covered: RefCell<BTreeMap<(Digest, [u32; 3]), Picture>>,
+    covered: RefCell<Covers>,
 }
 
 impl Pictures {
@@ -189,21 +218,19 @@ impl Pictures {
             .sqrt()
             .min(1.);
         let scaled = |side: u32| (f64::from(side) * fewer) as u32;
-        let key = (
-            digest,
-            [scaled(width).max(1), scaled(height).max(1), scaled(radius)],
-        );
+        // Even when the shorter side rounds up to one, retain the per-cut pixel limit.
+        let width = scaled(width).clamp(1, COVER_PIXELS);
+        let height = scaled(height).clamp(1, COVER_PIXELS / width);
+        let radius = scaled(radius);
+        let key = (digest, [width, height, radius]);
         let mut covered = self.covered.borrow_mut();
-        if let Some(picture) = covered.get(&key) {
+        if let Some((_, picture)) = covered.get(&key) {
             return Some(picture.clone());
         }
         let kept = held(&self.kept).get(&digest)?;
-        let [width, height, radius] = key.1;
+        make_room(&mut covered, COVER_BYTES - bytes(&key));
         let picture = Picture::rgba(width, height, cover(&kept, (width, height), radius as f32))?;
-        if covered.len() >= CUT_KEPT {
-            covered.clear();
-        }
-        covered.insert(key, picture.clone());
+        covered.insert(key, (Instant::now(), picture.clone()));
         Some(picture)
     }
 
@@ -222,4 +249,27 @@ impl Pictures {
         shelf.to_ask([digest]);
         shelf.arrived(digest, picture);
     }
+}
+
+#[test]
+fn a_square_cut_preserves_opaque_and_translucent_pixels() {
+    let rgba = vec![255, 0, 0, 255, 0, 255, 0, 72];
+    let picture = peersus_core::profile::Kept::new(2, 1, rgba.clone()).unwrap();
+    assert_eq!(cover(&picture, (2, 1), 0.), rgba);
+}
+
+#[test]
+fn large_cuts_displace_the_oldest_before_the_count_limit() {
+    let mut pictures = Pictures::default();
+    let picture = peersus_core::profile::Kept::new(1, 1, vec![255; 4]).unwrap();
+    let digest = picture.digest();
+    pictures.keep(picture);
+    for side in [3, 5, 6] {
+        pictures.covering(digest, (side, side), 0).unwrap();
+    }
+    let cuts = pictures.covered.get_mut();
+    make_room(cuts, (5 * 5 + 6 * 6) * 4);
+    assert!(!cuts.contains_key(&(digest, [3, 3, 0])));
+    make_room(cuts, 6 * 6 * 4 - 1);
+    assert!(cuts.is_empty());
 }

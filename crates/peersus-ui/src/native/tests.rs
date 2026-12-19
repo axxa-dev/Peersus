@@ -26,6 +26,43 @@ pub(super) fn window(peers: &[(&str, bool)]) -> Headless<App> {
     host
 }
 
+/// A separate language/revision so these templates cannot replace another test's catalogue.
+pub(super) fn translated() -> peersus_core::model::LanguageState {
+    use peersus_core::model::{HeldLanguage, LanguageFile, LanguageState};
+    let text = r#"msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ro-MD\n"
+"X-Language-Name: Română\n"
+
+msgid "This extension is missing permission {permission}."
+msgstr "Lipsește permisiunea {permission}."
+
+msgid "ENDS IN {time}"
+msgstr "{time} rămase"
+
+msgid "Received"
+msgstr "Primit"
+"#;
+    let language = crate::i18n::Language::parse("ro-MD").unwrap();
+    let languages = LanguageState {
+        shown: language,
+        shown_file: Some(HeldLanguage {
+            file: LanguageFile {
+                language,
+                name: "Română".into(),
+                translated: 3,
+                bytes: text.len() as u64,
+                machine: false,
+            },
+            release: None,
+        }),
+        ..Default::default()
+    };
+    assert_eq!(crate::i18n::take_text(&languages, text).language, language);
+    languages
+}
+
 /// Lets what moves come to rest before pixels are read: a page that has just opened is dimmed while it enters, and a
 /// test that reads a colour means the colour that stays.
 pub(super) fn rest(host: &mut Headless<App>) {
@@ -210,17 +247,11 @@ fn a_devices_buttons_ask_the_owner_about_that_device() {
             .described()
             .iter()
             .filter(|region| region.role == Role::Button && scene.name(region) == name)
-            .map(|region| region.target)
+            .filter_map(|region| region.target)
             .collect::<Vec<_>>()
     };
-    assert_eq!(
-        targets("Forget"),
-        [Some(Action::Forget(0)), Some(Action::Forget(1))]
-    );
-    assert_eq!(
-        targets("Test connection"),
-        [Some(Action::TestLink(0)), Some(Action::TestLink(1))]
-    );
+    let forget = targets("Forget");
+    let test = targets("Test connection");
     let app = host.app_mut();
     let ids: Vec<String> = app
         .view
@@ -228,15 +259,87 @@ fn a_devices_buttons_ask_the_owner_about_that_device() {
         .flat_map(|view| &view.devices)
         .map(|device| device.id.clone())
         .collect();
+    // The device that a press names follows its identity, not the row it occupied.
+    app.view.as_mut().unwrap().devices.swap(0, 1);
     assert!(
-        matches!(&app.commands_of(Action::Forget(1))[..], [Command::ForgetPeer { peer }] if peer.0 == ids[1])
+        matches!(&app.commands_of(forget[1])[..], [Command::ForgetPeer { peer }] if peer.0 == ids[1])
     );
     assert!(matches!(
-        &app.commands_of(Action::TestLink(0))[..],
+        &app.commands_of(test[0])[..],
         [Command::ClearLinkTest { peer: cleared }, Command::TestLink { peer }] if cleared.0 == ids[0] && peer.0 == ids[0]
     ));
-    // A place in the list no device stands at asks for nothing.
-    assert!(app.commands_of(Action::Forget(2)).is_empty());
+    let close = Action::CloseTest(super::identity(&ids[0]));
+    assert!(
+        matches!(&app.commands_of(close)[..], [Command::ClearLinkTest { peer }] if peer.0 == ids[0])
+    );
+    app.view.as_mut().unwrap().devices.remove(1);
+    for action in [forget[0], test[0], close] {
+        assert!(app.commands_of(action).is_empty());
+    }
+    let devices = &mut app.view.as_mut().unwrap().devices;
+    devices.push(devices[0].clone());
+    assert!(app.commands_of(forget[1]).is_empty());
+}
+
+#[test]
+fn a_press_on_forget_cannot_move_to_the_device_replacing_that_row() {
+    let mut snapshot = snapshot_with(vec![peer("First", true), peer("Other", true)], vec![]);
+    snapshot.settings.nearby_send = false;
+    let (mut host, owner) = super::peers::tests::local(snapshot, Page::Peers, Default::default());
+    let pressed = Some(Action::Forget(super::identity("id-First")));
+    let first = host
+        .scene()
+        .described()
+        .iter()
+        .find(|region| region.target == pressed)
+        .unwrap()
+        .bounds;
+    let (x, y) = (first.x + first.w / 2., first.y + first.h / 2.);
+    let finger = xen::Pointer::Touch(1);
+    host.press(finger, x, y);
+    // The owner forgets the first device while the finger is down: the other one takes its place.
+    owner.change(|next| {
+        next.peers.remove(0);
+    });
+    let forgets = |host: &Headless<App>| {
+        let scene = host.scene();
+        let mut found = scene
+            .described()
+            .iter()
+            .filter(|r| scene.name(r) == "Forget");
+        found
+            .next()
+            .map(|region| region.bounds)
+            .filter(|_| found.next().is_none())
+    };
+    super::peers::tests::await_screen(&mut host, |host| forgets(host).is_some());
+    assert_eq!(forgets(&host), Some(first));
+    host.release(finger, x, y);
+    host.frame();
+    assert!(host.click_on(Role::Button, "Test connection"));
+    assert!(
+        matches!(owner.next(), peersus_core::model::Command::TestLink {peer} if peer.0 == "id-Other")
+    );
+}
+
+#[test]
+fn a_guest_escape_can_reach_the_practice_link_without_a_session() {
+    use super::contributed::tests as guest;
+    use peersus_api::elements::Event;
+    use peersus_core::model::Command;
+    let tree = guest::node(serde_json::json!({"k":"box","id":"root","observe":["back"]}));
+    let mut snapshot = guest::snapshot(tree.clone());
+    snapshot.settings.nearby_send = false;
+    let (owner, inbox) = super::peers::tests::local(snapshot, Page::Send, Default::default());
+    let mut host = guest::host(tree, guest::DESKTOP);
+    // The local link becomes available after composition, before the next key.
+    host.app_mut().local = owner.app().link().cloned();
+    host.key(xen::Keystroke::new(xen::KeyValue::Named(
+        xen::NamedKey::Escape,
+    )));
+    assert!(
+        matches!(inbox.next(), Command::PageEvent { event: Event::Back { id }, .. } if id == "root")
+    );
 }
 
 #[test]

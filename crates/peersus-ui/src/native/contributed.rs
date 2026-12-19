@@ -108,6 +108,16 @@ impl Pages {
     }
 
     pub(super) fn away(&mut self) {
+        self.unmount(false);
+    }
+
+    /// A clipped card loses input, observers and readers. Its fields keep the
+    /// same target IDs (and unsent edits) until the card is removed.
+    pub(super) fn suspend(&mut self) {
+        self.unmount(true);
+    }
+
+    fn unmount(&mut self, keep_fields: bool) {
         if self.shown.is_some() {
             self.page.targets.begin();
             self.page
@@ -117,9 +127,13 @@ impl Pages {
             self.delivery.flush(self.shown.as_ref(), None);
             self.delivery.leave();
             self.shown = None;
-            let next = self.page.targets.next;
-            self.page = Document::default();
-            self.page.targets.next = next;
+            let old = std::mem::take(&mut self.page);
+            if keep_fields && !old.controls.fields.is_empty() {
+                self.page.targets = old.targets;
+                self.page.controls.fields = old.controls.fields;
+            } else {
+                self.page.targets.next = old.targets.next;
+            }
             self.canvases.clear();
             self.drawings.leave();
         }

@@ -452,6 +452,30 @@ fn peer_history_is_bounded_and_an_unpaired_sender_gets_no_trusted_actions() {
         capture(&mut host, "peers-history", size);
     }
 }
+#[test]
+fn peer_history_follows_language_pairing_and_clearing() {
+    let mut view = View::of(&snapshot_with(vec![], vec![]));
+    view.settings.nearby_send = true;
+    let mut item = view::sample_offer(1).offer;
+    item.peer = "id-Desk".into();
+    item.name = "photo.png".into();
+    item.phase = Phase::Done;
+    view.transfers.push(item);
+    let mut host = open(view, DESK);
+    assert!(shows(&host, "MET BY CODE") && shows(&host, "Received · photo.png"));
+    host.app_mut().view.as_mut().unwrap().languages = crate::native::tests::translated();
+    host.frame();
+    assert!(shows(&host, "Primit · photo.png"));
+    let paired = View::of(&snapshot_with(vec![peer("Desk", true)], vec![]));
+    host.app_mut().view.as_mut().unwrap().devices = paired.devices;
+    host.app_mut().follow_pictures();
+    host.frame();
+    assert!(!shows(&host, "MET BY CODE") && shows(&host, "Primit · photo.png"));
+    host.app_mut().view.as_mut().unwrap().transfers.clear();
+    host.app_mut().follow_pictures();
+    host.frame();
+    assert!(!shows(&host, "photo.png") && !shows(&host, "HISTORY"));
+}
 
 #[test]
 fn a_late_invitation_cannot_replace_a_new_request_or_reopen_a_closed_page() {
@@ -493,7 +517,7 @@ fn a_late_invitation_cannot_replace_a_new_request_or_reopen_a_closed_page() {
 /// The test checks the commands emitted by the window, not a reconstruction of its handlers.
 pub(in crate::native) struct Inbox {
     calls: mpsc::Receiver<Command>,
-    _snapshot: tokio::sync::watch::Sender<Arc<Snapshot>>,
+    snapshots: tokio::sync::watch::Sender<Arc<Snapshot>>,
 }
 
 impl Inbox {
@@ -502,6 +526,12 @@ impl Inbox {
         self.calls
             .recv_timeout(Duration::from_secs(3))
             .expect("the window sent a command")
+    }
+
+    /// The owner publishes a new reading, as it does when anything changes.
+    pub(in crate::native) fn change(&self, change: impl FnOnce(&mut Snapshot)) {
+        self.snapshots
+            .send_modify(|current| change(Arc::make_mut(current)));
     }
 }
 
@@ -535,6 +565,10 @@ pub(in crate::native) fn local(
                         ..
                     } if address == "bad.invalid" => Err("Invalid address"),
                     Command::SeekNearby { .. }
+                    | Command::PageEvent {
+                        event: peersus_api::elements::Event::Back { .. },
+                        ..
+                    }
                     | Command::ChoosePairing { .. }
                     | Command::RejectPairing { .. }
                     | Command::PairNearby { .. }
@@ -563,13 +597,7 @@ pub(in crate::native) fn local(
     owner.start = Some((page, view::SettingsTab::default()));
     let mut host = Headless::new(App::new(session).unwrap(), DESK.0, DESK.1);
     host.frame();
-    (
-        host,
-        Inbox {
-            calls,
-            _snapshot: snapshots,
-        },
-    )
+    (host, Inbox { calls, snapshots })
 }
 
 #[test]
@@ -789,7 +817,10 @@ fn a_long_page_scrolls_to_the_last_peer_in_both_layouts() {
     }
 }
 
-fn await_screen(host: &mut Headless<App>, ready: impl Fn(&Headless<App>) -> bool) {
+pub(in crate::native) fn await_screen(
+    host: &mut Headless<App>,
+    ready: impl Fn(&Headless<App>) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !ready(host) && Instant::now() < deadline {
         if host.needs_frame() {

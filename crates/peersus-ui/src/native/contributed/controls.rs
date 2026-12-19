@@ -108,7 +108,7 @@ impl Controls {
             || text.chars().any(char::is_control)
         {
             field.editor.set(field.valid.clone());
-            out.refuse();
+            out.invalid();
             return true;
         }
         if text != field.valid {
@@ -641,7 +641,9 @@ impl Caption<'_> {
             pages.page.controls.expanded = Some((at.slot, r));
         } else if let Some(offset) = offset {
             let label = face.label(self.text, self.size, ink(self.colour));
-            let h = label.measure_at_height(frame.scene, r.h).height;
+            // The height the width was measured at, so Xen does not shrink the size again.
+            let measured = label.measure_at_height(frame.scene, r.h).height;
+            let h = frame.label_height(self.size, measured).min(r.h);
             frame.scene.clip(r, |s| {
                 label.paint(s, r.at(-offset, (r.h - h) / 2., width + 1., h))
             });

@@ -1,6 +1,53 @@
 //! The Extensions screen's rules: permissions, what an extension's install, staging, store and update rows say and allow, its
 //! main page and actions, and the confirmations before removing one. Pure rules, no toolkit.
 use super::*;
+use peersus_api::{
+    contributions::{Action, ActionInput},
+    permission::Permission,
+};
+use peersus_core::model::{ActionStatus, PluginStatus, Standing};
+
+/// Send and Settings apply the same grants before offering an extension action.
+pub(crate) fn action_ready(
+    view: &View,
+    info: &PluginInfo,
+    action: &Action,
+    device: Option<&Device>,
+) -> bool {
+    if info.standing != Standing::Ready || info.status != PluginStatus::Running {
+        return false;
+    }
+    let held = match device {
+        Some(device) if device.presence != Presence::Online => return false,
+        Some(device) => device.grants.get(&info.id),
+        None => view.grants.get(&info.id),
+    };
+    let allowed = |owner, name: &str| {
+        Permission::new(owner, name).is_some_and(|p| held.is_some_and(|grants| grants.allows(&p)))
+    };
+    (action.input != ActionInput::SharedText
+        || allowed(
+            peersus_api::HOST,
+            peersus_app::runtime::PEERS_SEND_CAPABILITY,
+        ))
+        && action
+            .capability
+            .as_deref()
+            .is_none_or(|name| allowed(info.id.as_str(), name))
+}
+
+pub(crate) fn action_status<'a>(
+    view: &'a View,
+    info: &PluginInfo,
+    action: &Action,
+    device: Option<&Device>,
+) -> Option<&'a ActionStatus> {
+    view.actions.iter().find(|state| {
+        state.plugin == info.id
+            && state.action == action.id
+            && state.peer.as_ref().map(|p| &p.0) == device.map(|d| &d.id)
+    })
+}
 
 /// One row of the Permissions tab: one permission the owner says can be granted, what it lets a
 /// plugin do, in words a person can read, and whether it is allowed now.

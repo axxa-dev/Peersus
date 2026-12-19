@@ -707,6 +707,58 @@ fn press_hold_back_and_reorder_do_not_leak_into_the_raw_parent() {
 }
 
 #[test]
+fn the_thirty_third_field_is_editable_and_submits_its_own_text() {
+    let fields = (1..=33)
+        .map(|i| {
+            json!({
+                "k":"field", "id":format!("field{i}"), "placeholder":format!("Write {i}")
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut h = host(node(json!({"k":"column", "children":fields})), DESKTOP);
+    let (x, y) = centre(region(&h, Role::TextField, "Write 1"));
+    h.wheel(x, y, Scroll::End);
+    h.frame();
+    assert!(h.click_on(Role::TextField, "Write 33"));
+    h.type_text("last");
+    key(&mut h, NamedKey::Enter);
+    assert_eq!(
+        h.app().pages.said(),
+        [Event::Submit {
+            id: "field33".into(),
+            text: "last".into()
+        }]
+    );
+}
+
+#[test]
+fn separately_scaled_text_keeps_its_size_and_room_for_wrapped_lines() {
+    let mut s = snapshot(node(
+        json!({"k":"box", "style":{"width":{"unit":"px","value":112}},
+        "children":[{"k":"text", "text":"Title", "size":20},
+                    {"k":"text", "text":"Word Word Word", "size":20},
+                    {"k":"button", "id":"end", "label":"End"}]}),
+    ));
+    s.settings.scale_text_separately = true;
+    s.settings.text_scale = 1.5;
+    let mut h = showing(&s, DESKTOP);
+    assert!((words(&h, "Title").unwrap().2 - 30.).abs() < 0.1);
+    // Start-aligned text is one multiline primitive in Xen, not a primitive per line.
+    let (_, top, size, _) = words(&h, "Word\nWord\nWord").unwrap();
+    assert!((size - 30.).abs() < 0.1);
+    let end = region(&h, Role::Button, "End");
+    let needed = h
+        .app()
+        .faces
+        .regular
+        .measure("Word\nWord\nWord", size)
+        .height;
+    assert!(top + needed <= end.y + 0.1);
+    assert!(h.click_on(Role::Button, "End"));
+    assert_eq!(h.app().pages.said(), [Event::Press { id: "end".into() }]);
+}
+
+#[test]
 fn fields_take_only_changed_focus_keep_edits_and_reject_oversized_input() {
     let field = |focus: u32, live: bool| {
         node(
@@ -734,6 +786,9 @@ fn fields_take_only_changed_focus_keep_edits_and_reject_oversized_input() {
     h.app_mut()
         .event(target, xen::Event::Input(xen::Input::Type));
     assert_eq!(h.app_mut().editor().unwrap().1.text(), "Seed!");
+    h.frame();
+    assert!(content(&h, INVALID));
+    assert!(!content(&h, BUSY));
     key(&mut h, NamedKey::Enter);
     assert_eq!(
         h.app().pages.said().last(),

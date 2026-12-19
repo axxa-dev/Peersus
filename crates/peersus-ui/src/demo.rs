@@ -126,7 +126,7 @@ fn bounded(flag: &str, value: &str, most: usize) -> Result<usize, String> {
 /// * `--demo-page` opens a main screen or Settings tab by name. `extensions` opens the Store unless a real extension preview is supplied.
 ///   Use `plugins` for Settings → Extensions, `diagnostics` for local diagnostics, or `device` for the application update.
 /// * `--demo-peers=N`, `--demo-transfers=N` size the fixture, bounded.
-/// * `--demo-renderer=software|opengl|vulkan` requires one presenter without fallback. A measured run (`--demo-probe`)
+/// * `--demo-renderer=software|opengl|vulkan|metal` requires one presenter without fallback. A measured run (`--demo-probe`)
 ///   that names none is drawn by the software presenter: the automatic choice tries the machine's GPU drivers first, and one
 ///   it rejects stays loaded (measured without a GPU: 74 MB instead of 29 MB of the window's memory), so a report would
 ///   depend on which drivers a machine has installed.
@@ -198,7 +198,12 @@ pub(crate) fn parse(args: &[String]) -> Result<Spec, String> {
                 "software" => xen::Backend::Software,
                 "opengl" => xen::Backend::OpenGl,
                 "vulkan" => xen::Backend::Vulkan,
-                _ => return Err("--demo-renderer takes software, opengl or vulkan".to_owned()),
+                "metal" => xen::Backend::Metal,
+                _ => {
+                    return Err(
+                        "--demo-renderer takes software, opengl, vulkan or metal".to_owned()
+                    );
+                }
             });
         } else if let Some(theme) = argument.strip_prefix("--demo-theme=") {
             spec.dark = Some(match theme {
@@ -528,6 +533,10 @@ mod tests {
         assert_eq!(
             renderer(&["--demo-probe=5", "--demo-renderer=vulkan"]),
             Some(xen::Backend::Vulkan)
+        );
+        assert_eq!(
+            renderer(&["--demo-probe=5", "--demo-renderer=metal"]),
+            Some(xen::Backend::Metal)
         );
         assert_eq!(
             renderer(&["--demo-renderer=opengl", "--demo-probe=5"]),

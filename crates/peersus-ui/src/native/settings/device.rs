@@ -481,6 +481,46 @@ pub(super) struct Device {
     link_failed: bool,
     channel: Marker,
     copy: CopySettings,
+    access: Access,
+}
+
+/// The Android consents the Device rows show, read once per frame. Each read is a call into the
+/// activity, and the rows are laid out twice a frame (measured, then drawn), in the compact
+/// sheet even when they are out of sight.
+#[derive(Default)]
+struct Access {
+    frame: Option<Instant>,
+    notifications: Option<bool>,
+    overlay: Option<bool>,
+    battery: Option<bool>,
+    providers: Vec<link::ProviderState>,
+    /// By the index of the platform's service setting; `None` for one no extension wants.
+    services: Vec<Option<(bool, String)>>,
+}
+
+impl Access {
+    fn read(&mut self, frame: Instant, platform: &Platform, view: &View) {
+        if self.frame == Some(frame) {
+            return;
+        }
+        self.frame = Some(frame);
+        self.notifications = platform.notifications.as_ref().map(|n| (n.allowed)());
+        self.overlay = platform.overlay.as_ref().map(|o| (o.allowed)());
+        self.battery = platform.battery.as_ref().map(|b| (b.unrestricted)());
+        self.providers = platform
+            .privileged
+            .as_ref()
+            .map(|providers| (providers.list)())
+            .unwrap_or_default();
+        self.services = platform
+            .service_settings
+            .iter()
+            .map(|s| {
+                view::wants_service(&view.plugins, s.service)
+                    .then(|| ((s.switch.on)(), (s.status)()))
+            })
+            .collect();
+    }
 }
 
 impl Drop for Device {
@@ -493,6 +533,11 @@ impl Drop for Device {
 }
 
 impl Device {
+    /// A new platform has new answers, even within the same frame.
+    pub(super) fn platform_changed(&mut self) {
+        self.access = Access::default();
+    }
+
     #[cfg(all(test, any(target_os = "linux", target_os = "macos", windows)))]
     pub(super) fn startup_reply(&mut self, status: Result<peersus_app::service::Status, String>) {
         self.startup.status = Some(status);
@@ -1592,10 +1637,14 @@ impl Frame<'_> {
     }
 
     fn device_platform(&mut self, flow: &mut Flow, view: &View, state: &mut State) {
+        state
+            .device
+            .access
+            .read(self.scene.now(), &state.platform, view);
+        let access = &state.device.access;
         let platform = &state.platform;
         let p = self.palette;
-        if let Some(notifications) = &platform.notifications {
-            let on = (notifications.allowed)();
+        if let Some(on) = access.notifications {
             self.access_row(
                 flow,
                 "Notifications",
@@ -1608,8 +1657,7 @@ impl Frame<'_> {
                 Act::Notifications,
             );
         }
-        if let Some(overlay) = &platform.overlay {
-            let on = (overlay.allowed)();
+        if let Some(on) = access.overlay {
             self.access_row(flow,"Offers over other apps",if on {"On: the list of the files of an offer opens over what you are doing, and Accept does not open Peersus."} else {"Off: the list of the files of an offer opens in Peersus. Allow it to see the list over other apps."},if on {"Settings"} else {"Allow"},Act::Overlay);
         }
         let sides = platform.overlay.is_none() && crate::desktop_panel();
@@ -1631,11 +1679,11 @@ impl Frame<'_> {
             });
             flow.gap(14.);
         }
-        if let Some(battery) = &platform.battery {
-            self.access_row(flow,"Battery",if (battery.unrestricted)() {"On: the network of the background service keeps working while the phone is idle."} else {"Limited: while the phone is idle the system may cut the network of the background service. Allow it in the battery settings."},"Settings",Act::Battery);
+        if let Some(unrestricted) = access.battery {
+            self.access_row(flow,"Battery",if unrestricted {"On: the network of the background service keeps working while the phone is idle."} else {"Limited: while the phone is idle the system may cut the network of the background service. Allow it in the battery settings."},"Settings",Act::Battery);
         }
-        if let Some(providers) = &platform.privileged {
-            let list = (providers.list)();
+        if platform.privileged.is_some() {
+            let list = &access.providers;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
@@ -1645,7 +1693,7 @@ impl Frame<'_> {
                 frame.setting_title(flow,"Binder");
                 frame.setting_note(flow,"One permission covers all privileged features. Services are tried in this order.");
                 let mut waiting=false;
-                for provider in &list {
+                for provider in list {
                     let status=provider.status.at(now);
                     let mut words=frame.tr(status.words()).to_owned();
                     if let ProviderStatus::AllowedUntil(until)=status {
@@ -1672,8 +1720,10 @@ impl Frame<'_> {
             .enumerate()
             .filter(|(_, s)| view::wants_service(&view.plugins, s.service))
         {
-            let on = (service.switch.on)();
-            let status = (service.status)();
+            let Some(&(on, ref status)) = access.services.get(index).and_then(Option::as_ref)
+            else {
+                continue;
+            };
             self.card(flow, |frame, flow| {
                 frame.setting_switch(
                     flow,
@@ -1689,7 +1739,7 @@ impl Frame<'_> {
                     if on { p.send } else { p.muted },
                     false,
                 );
-                frame.setting_note(flow, &status);
+                frame.setting_note(flow, status);
                 flow.gap(10.);
                 frame.button_row(flow, "Settings", id(Act::Service(index)), true);
             });

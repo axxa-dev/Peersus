@@ -6,7 +6,7 @@ use peersus_core::{
     plugins::PluginId,
 };
 use std::sync::{Arc, Mutex};
-use xen::{Role, Scroll, Value};
+use xen::{RendererFailure, Role, Scroll, Value};
 
 fn report(file: &str, bytes: u64) -> CrashReport {
     CrashReport {
@@ -47,6 +47,29 @@ fn recovered() -> RendererStatus {
             (Backend::Vulkan, RendererFailure::Presentation),
         ],
     }
+}
+
+#[test]
+fn metal_preference_is_distinct_from_a_fallback_renderer() {
+    let status = RendererStatus {
+        active: Backend::Metal,
+        software_adapter: false,
+        failures: Vec::new(),
+    };
+    let lines = |status| renderer_lines(Language::ENGLISH, Some(status), Some(Renderer::Metal));
+    assert_eq!(lines(&status), ["Renderer: Metal"]);
+    let fallback = RendererStatus {
+        active: Backend::Software,
+        software_adapter: false,
+        failures: vec![(Backend::Metal, RendererFailure::Device)],
+    };
+    assert_eq!(
+        lines(&fallback),
+        [
+            "Renderer: Software (preference: Metal)",
+            "Metal could not start on this display.",
+        ]
+    );
 }
 
 #[test]

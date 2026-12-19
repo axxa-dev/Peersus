@@ -1,6 +1,6 @@
 //! Optional destinations for the current selection. The owner checks the selection, grants
 //! and file content again when invoked. A running action can always be cancelled.
-use super::{Act, Action, Bridge, Cx, Files, Frame};
+use super::{Act, Action, Bridge, Cx, Files, Frame, identity};
 use crate::native::scrollbar::Viewport;
 use crate::{
     i18n,
@@ -11,35 +11,14 @@ use crate::{
     },
     view::{self, View},
 };
-use peersus_api::{
-    contributions::{Action as Contribution, ActionInput, MediaClass},
-    permission::Permission,
-};
+use peersus_api::contributions::{ActionInput, MediaClass};
 use peersus_core::{
-    model::{ActionState, Command, PeerId, PluginInfo, PluginStatus, Standing},
-    plugins::{Grants, PluginId},
+    model::{ActionState, Command, PeerId},
+    plugins::PluginId,
 };
 use std::time::{Duration, Instant};
 use xen::{Align, Description, Editor, Element, Input, InputKind, Rect, Role};
 use xen_kit::{PopupPlacement, PopupSide};
-
-fn granted(plugin: &PluginInfo, action: &Contribution, held: Option<&Grants>) -> bool {
-    let allowed = |owner, name| {
-        Permission::new(owner, name)
-            .is_some_and(|permission| held.is_some_and(|grants| grants.allows(&permission)))
-    };
-    plugin.standing == Standing::Ready
-        && plugin.status == PluginStatus::Running
-        && (action.input != ActionInput::SharedText
-            || allowed(
-                peersus_api::HOST,
-                peersus_app::runtime::PEERS_SEND_CAPABILITY,
-            ))
-        && action
-            .capability
-            .as_deref()
-            .is_none_or(|name| allowed(plugin.id.as_str(), name))
-}
 
 /// A selection made by another client has no local paths. Its in-flight actions must
 /// remain reachable, and its local file outcomes still belong in the picker.
@@ -77,7 +56,7 @@ fn running(language: i18n::Language, bytes: Option<(u64, u64)>) -> (String, f32)
     (format!("{caption} · {cancel}"), fraction)
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct Target {
     plugin: PluginId,
     action: String,
@@ -85,6 +64,7 @@ struct Target {
 }
 
 struct Choice {
+    id: u64,
     key: Target,
     label: String,
     caption: String,
@@ -181,11 +161,12 @@ impl Menu {
         &mut self,
         view: &View,
         files: &Files,
-        text: Option<u64>,
+        selection: (view::Lap, Option<u64>),
         class: Option<MediaClass>,
         code: bool,
         language: i18n::Language,
     ) {
+        let (_, text) = selection;
         let single = files.single_path().is_some() || files.single_held().is_some();
         let text_file = text.is_some() && files.names.is_empty();
         let class = if text_file {
@@ -206,21 +187,10 @@ impl Menu {
                 let before = self.rows.len();
                 for action in &plugin.manifest.contributions.actions {
                     let mut add = |device: Option<&view::Device>| {
-                        let status = view.actions.iter().find(|status| {
-                            status.plugin == plugin.id
-                                && status.action == action.id
-                                && status.peer.as_ref().map(|peer| &peer.0)
-                                    == device.map(|device| &device.id)
-                        });
+                        let status = view::action_status(view, plugin, action, device);
                         let active =
                             status.is_some_and(|status| status.state == ActionState::Running);
-                        let allowed = device.map_or_else(
-                            || granted(plugin, action, view.grants.get(&plugin.id)),
-                            |device| {
-                                device.presence == view::Presence::Online
-                                    && granted(plugin, action, device.grants.get(&plugin.id))
-                            },
-                        );
+                        let allowed = view::action_ready(view, plugin, action, device);
                         let enabled = if device.is_some() {
                             if !(active || text.is_some() && allowed) {
                                 return;
@@ -254,6 +224,12 @@ impl Menu {
                             peer: device.map(|d| PeerId(d.id.clone())),
                         };
                         self.rows.push(Choice {
+                            // Progress can change during a press. Switching between cancelling and
+                            // invoking, or replacing the selection to invoke, must break that press.
+                            id: identity((
+                                &key,
+                                (!active).then_some((selection, action.destructive)),
+                            )),
                             key,
                             label,
                             caption,
@@ -325,20 +301,14 @@ impl Menu {
             .map_or(row.caption.as_str(), |(_, label)| label.as_str())
     }
 
-    pub(super) fn run(
-        &mut self,
-        index: usize,
-        files: &Files,
-        bridge: &Bridge,
-        cx: &Cx<'_>,
-    ) -> bool {
-        let Some(row) = self
-            .rows
-            .get(index)
-            .filter(|row| row.enabled && self.listed(row))
-        else {
+    pub(super) fn run(&mut self, id: u64, files: &Files, bridge: &Bridge, cx: &Cx<'_>) -> bool {
+        let mut matches = self.rows.iter().filter(|row| row.id == id);
+        let Some(row) = matches.next() else {
             return false;
         };
+        if matches.next().is_some() || !row.enabled || !self.listed(row) {
+            return false;
+        }
         let Some(view) = cx.view else { return false };
         if row.progress.is_none()
             && row.destructive
@@ -407,14 +377,14 @@ impl Frame<'_> {
     pub(super) fn destination_button(&mut self, menu: &mut Menu, area: Rect, reduced: bool) {
         let running = (!menu.open && menu.running == 1)
             .then(|| {
-                menu.rows.iter().enumerate().find_map(|(index, row)| {
-                    row.progress.as_ref().map(|progress| (index, progress))
-                })
+                menu.rows
+                    .iter()
+                    .find_map(|row| row.progress.as_ref().map(|progress| (row.id, progress)))
             })
             .flatten();
         let (action, text, fraction) = running.map_or(
             (Act::Destinations, menu.title.as_str(), 0.),
-            |(index, (caption, fraction))| (Act::Destination(index), caption.as_str(), *fraction),
+            |(id, (caption, fraction))| (Act::Destination(id), caption.as_str(), *fraction),
         );
         let action = Action::Send(action);
         let max = if running.is_some() {
@@ -544,14 +514,9 @@ impl Frame<'_> {
 
     fn destination_rows(&mut self, menu: &Menu, flow: &mut Flow) {
         let p = self.palette;
-        for (index, choice) in menu
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| menu.listed(row))
-        {
+        for choice in menu.rows.iter().filter(|row| menu.listed(row)) {
             let caption = menu.caption(choice);
-            let action = Action::Send(Act::Destination(index));
+            let action = Action::Send(Act::Destination(choice.id));
             let text = self.faces.regular.wrap(
                 caption,
                 15. * self.scene.text_scale,

@@ -85,11 +85,7 @@ impl Countdown {
         let reading = (left, frame.language);
         if self.displayed != Some(reading) {
             self.displayed = Some(reading);
-            self.words = i18n::format(
-                frame.language,
-                "ENDS IN {time}",
-                &[("time", &view::clock_words(left))],
-            );
+            self.words = view::countdown_in(frame.language, left);
         }
         if left > 0 {
             frame.scene.request_frame_in(

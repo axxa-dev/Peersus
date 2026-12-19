@@ -218,6 +218,53 @@ fn a_store_link_selects_its_card_without_cutting_the_credit_or_order_at_either_w
 }
 
 #[test]
+fn recovery_releases_the_install_agreement_and_incoming_text_without_answering() {
+    use peersus_core::model::{
+        PeerId, ReceivedText, Transfer, TransferItem, TransferState, TransferText,
+    };
+    use xen::{Render, WindowCommand};
+    let mut snapshot = catalog(&[]);
+    snapshot.staged.push(plugin("pending"));
+    let mut host = host(&snapshot, SettingsTab::Extensions, DESKTOP);
+    click(&mut host, "Install");
+    assert!(host.app().manage.modal());
+    snapshot.transfers.push(Transfer {
+        id: "receipt".into(),
+        name: String::new(),
+        folders: Vec::new(),
+        peer: PeerId("printer".into()),
+        peer_name: None,
+        bytes: 4,
+        completed_bytes: 4,
+        incoming: true,
+        state: TransferState::Complete,
+        started_at: 1,
+        code: None,
+        expires_at: None,
+        saved_as: None,
+        placed_at: None,
+        item: TransferItem::Text {
+            received: Some(ReceivedText {
+                text: TransferText::try_from("note".to_owned()).unwrap(),
+                dismissed: false,
+            }),
+        },
+    });
+    host.app_mut().receive.refreshed(&View::of(&snapshot), None);
+    assert!(host.app().receive.modal());
+    host.app().signal_owner_end();
+    host.frame();
+    assert!(!host.app().manage.modal() && !host.app().receive.modal());
+    assert!(host.find(Role::Button, "Restart").is_some());
+    click(&mut host, "Minimise window");
+    assert_eq!(
+        host.app_mut().take_window_command(),
+        Some(WindowCommand::Minimize)
+    );
+    assert!(sent(&host).is_empty());
+}
+
+#[test]
 fn store_install_asks_only_once_and_only_the_last_page_can_accept() {
     for size in [DESKTOP, PHONE] {
         let mut snapshot = catalog(&["aurora"]);
@@ -338,6 +385,83 @@ fn wheel(host: &mut Headless<App>, by: Scroll) {
         .unwrap_or_default();
     host.wheel(rect.x + 2., rect.y + 2., by);
     host.frame();
+}
+
+fn release_after_update(host: &mut Headless<App>, role: Role, name: &str, next: &Snapshot) {
+    let hit = host.find(role, name).unwrap();
+    let r = hit.bounds;
+    let (x, y) = (r.x + r.w / 2., r.y + r.h / 2.);
+    host.press(Pointer::Mouse, x, y);
+    update(host, next);
+    host.release(Pointer::Mouse, x, y);
+    host.frame();
+}
+
+#[test]
+fn a_held_permission_cannot_grant_a_replacement_device_or_capability() {
+    use peersus_api::permission::Permission;
+    let mut snapshot = catalog(&[]);
+    let mut info = plugin("notebook");
+    let read = Permission::new(peersus_api::HOST, "read").unwrap();
+    let write = Permission::new(peersus_api::HOST, "write").unwrap();
+    info.grantable.per_device.push(read.clone());
+    snapshot.plugins.push(info.clone());
+    snapshot.peers = vec![peer("North", true)];
+    let mut host = host(&snapshot, SettingsTab::Permissions, DESKTOP);
+    host.app_mut()
+        .manage
+        .jump(Target::PluginPermissions(info.id));
+    host.frame();
+    snapshot.peers = vec![peer("South", true)];
+    release_after_update(&mut host, Role::Switch, &read.to_string(), &snapshot);
+    snapshot.plugins[0].grantable.per_device[0] = write.clone();
+    release_after_update(&mut host, Role::Switch, &read.to_string(), &snapshot);
+    assert!(sent(&host).is_empty());
+    snapshot.plugins[0].started_in_ms = Some(52);
+    release_after_update(&mut host, Role::Switch, &write.to_string(), &snapshot);
+    assert!(
+        matches!(sent(&host), [Command::Allow { peer: Some(id), permission, .. }]
+        if id == &snapshot.peers[0].id && permission == &write)
+    );
+}
+
+#[test]
+fn a_held_command_cannot_disable_another_extension_or_approve_another_build() {
+    let mut snapshot = catalog(&[]);
+    snapshot.plugins.push(plugin("first"));
+    let mut host = host(&snapshot, SettingsTab::Extensions, DESKTOP);
+    snapshot.plugins[0] = plugin("other");
+    release_after_update(&mut host, Role::Switch, "RUNNING", &snapshot);
+    assert!(sent(&host).is_empty());
+    snapshot.plugins[0].standing = Standing::Changed;
+    snapshot.plugins[0].program = Some("first-build".into());
+    update(&mut host, &snapshot);
+    snapshot.plugins[0].program = Some("other-build".into());
+    release_after_update(&mut host, Role::Button, "Approve", &snapshot);
+    assert!(sent(&host).is_empty());
+    click(&mut host, "Approve");
+    assert!(
+        matches!(sent(&host), [Command::ApprovePlugin { program, .. }] if program == "other-build")
+    );
+}
+
+#[test]
+fn a_held_setting_cannot_change_a_replacement_declaration() {
+    use peersus_api::contributions::Kind;
+    let mut snapshot = catalog(&[]);
+    let mut info = plugin("options");
+    info.manifest.contributions.settings.push(setting(
+        "old",
+        "Options",
+        Kind::Toggle { default: false },
+    ));
+    snapshot.plugins.push(info);
+    let mut host = host(&snapshot, SettingsTab::Extensions, DESKTOP);
+    snapshot.plugins[0].manifest.contributions.settings[0].id = "new".into();
+    release_after_update(&mut host, Role::Switch, "Options", &snapshot);
+    assert!(sent(&host).is_empty());
+    assert!(host.click_on(Role::Switch, "Options"));
+    assert!(matches!(sent(&host), [Command::SetPluginSetting { setting, .. }] if setting == "new"));
 }
 
 #[test]
@@ -1063,6 +1187,62 @@ fn only_validated_visible_links_open_and_long_agreements_cannot_move_the_buttons
 }
 
 #[test]
+fn clipping_a_card_keeps_its_draft_but_losing_access_discards_it() {
+    use crate::native::contributed::tests::{self as guest, node};
+    use peersus_api::contributions::{ActionInput, Placement};
+    use serde_json::json;
+    use xen::Render;
+    let field = json!({"k":"field", "id":"draft", "placeholder":"Draft", "value":"Seed"});
+    let mut snapshot = guest::snapshot(node(field.clone()));
+    let mut info = action_plugin(ActionInput::None, false, false);
+    info.id = guest::plugin();
+    let mut page = snapshot.plugins[0].manifest.contributions.pages.remove(0);
+    page.placement = Placement::Settings;
+    page.source = Some(info.manifest.contributions.actions.remove(0).target);
+    info.manifest.contributions.pages.push(page);
+    info.manifest.validate().unwrap();
+    snapshot.plugins[0] = info;
+    snapshot
+        .plugins
+        .extend((0..14).map(|i| plugin(&format!("other{i}"))));
+    let mut host = host(&snapshot, SettingsTab::Extensions, DESKTOP);
+    // One point over the Extensions list scrolls it both ways.
+    let list = host
+        .scene()
+        .described()
+        .iter()
+        .find(|region| matches!(region.target, Some(Action::Manage(_))))
+        .map(|region| (region.bounds.x + 2., region.bounds.y + 2.))
+        .unwrap();
+    assert!(host.click_on(Role::TextField, "Draft"));
+    host.type_text("!");
+    host.frame();
+    assert_eq!(host.app_mut().editor().unwrap().1.text(), "Seed!");
+    host.wheel(list.0, list.1, Scroll::End);
+    host.frame();
+    assert!(host.find(Role::TextField, "Draft").is_none());
+    assert!(host.app_mut().editor().is_none());
+    host.frame();
+    // The clipped measurement is not reused across a new owner tree.
+    snapshot.page_views[0].view = node(json!({"k":"column", "children":[field,
+        {"k":"button", "id":"new", "label":"Fresh item"}]}));
+    update(&mut host, &snapshot);
+    host.wheel(list.0, list.1, Scroll::Home);
+    host.frame();
+    assert!(host.find(Role::TextField, "Draft").is_some());
+    assert!(host.find(Role::Button, "Fresh item").is_some());
+    assert!(host.click_on(Role::TextField, "Draft"));
+    assert_eq!(host.app_mut().editor().unwrap().1.text(), "Seed!");
+    snapshot.plugins[0].agreed = false;
+    update(&mut host, &snapshot);
+    assert!(host.find(Role::TextField, "Draft").is_none());
+    snapshot.plugins[0].agreed = true;
+    update(&mut host, &snapshot);
+    assert!(host.click_on(Role::TextField, "Draft"));
+    assert_eq!(host.app_mut().editor().unwrap().1.text(), "Seed");
+}
+
+#[test]
 fn embedded_pages_route_same_named_targets_separately_and_leave_when_not_agreed() {
     use peersus_api::{
         contributions::{ActionInput, Page as Declared, Placement, Surface},
@@ -1259,7 +1439,7 @@ fn embedded_pages_route_same_named_targets_separately_and_leave_when_not_agreed(
         guest(&host).value,
         xen::Value::Number { value: 120., .. }
     ));
-    let card = target(Act::Pages(0));
+    let card = target(Act::Pages(Item::plugin(0, &snapshot.plugins[0])));
     let (lane, value, _) = crate::native::tests::bar(&host, card);
     assert_eq!(value, 0.);
     host.wheel(lane.x + 10., lane.y + 10., Scroll::End);
@@ -1419,7 +1599,11 @@ fn a_wide_device_row_pans_and_an_exact_search_exposes_the_wanted_control() {
     assert!(host.find(Role::Switch, "Third").is_none());
     assert!(host.wheel_by(first.x + 4., first.y + 4., (540., 0.), true));
     host.frame();
-    let (lane, offset, _) = crate::native::tests::bar(&host, target(Act::DeviceRow(0, 0)));
+    let pan = target(Act::DeviceRow(
+        Item::plugin(0, &info),
+        Item::new(0, &snapshot.peers[0].id.0),
+    ));
+    let (lane, offset, _) = crate::native::tests::bar(&host, pan);
     assert!(offset > 0. && lane.y >= first.y + first.h);
     assert!(crate::native::tests::thumb(&host, lane).is_some());
     assert!(host.click_on(Role::Switch, "Third"));

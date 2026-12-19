@@ -266,6 +266,38 @@ fn empty_portal_stays_idle_after_the_halo_and_can_be_reached_again() {
 }
 
 #[test]
+fn the_send_clock_ticks_past_ten_minutes_and_stops_at_translated_zero() {
+    let mut waiting = row("clock", TransferState::Offered);
+    waiting.code = Some(3);
+    waiting.expires_at = Some(1600);
+    let mut snapshot = snapshot_with(vec![], vec![waiting]);
+    snapshot.settings.reduced_motion = true;
+    let mut host = open(&snapshot, DESK);
+    let now = host.scene().now();
+    let send = &mut host.app_mut().send;
+    send.origin = Some((now, Duration::from_secs(1000)));
+    send.code.get_or_insert_default().ready = Some(link::ReadyCode {
+        code: "fixture".into(),
+        generation: 3,
+        expires_at: 1200,
+        total: 1,
+        names: vec!["clock.bin".into()],
+    });
+    send.dirty = true;
+    let next = host.frame();
+    assert!(shows(&host, "ENDS IN 10:00"));
+    assert_eq!(next, Some(Duration::from_secs(1)));
+    host.advance(Duration::from_secs(1));
+    host.frame();
+    assert!(shows(&host, "ENDS IN 9:59"));
+    host.app_mut().view.as_mut().unwrap().languages = crate::native::tests::translated();
+    host.advance(Duration::from_secs(599));
+    let next = host.frame();
+    assert!(shows(&host, "0:00 rămase"));
+    assert_eq!(next, None);
+}
+
+#[test]
 fn saved_devices_wrap_and_status_stays_below_presence_at_both_widths() {
     let mut atlas = peer("Atlas", true);
     atlas.statuses = ["In a meeting", "Muted"]
@@ -297,13 +329,9 @@ fn saved_devices_wrap_and_status_stays_below_presence_at_both_widths() {
             press(&mut host, name);
         }
         assert_eq!(host.app().send.chosen, ["id-Tablet", "id-Atlas"]);
-        assert!(
-            host.scene()
-                .described()
-                .iter()
-                .any(|r| r.target == Some(Action::Send(Act::Device(0)))
-                    && r.value == Value::Selected(true))
-        );
+        assert!(host.scene().described().iter().any(|r| r.target
+            == Some(Action::Send(Act::Device(identity("id-Atlas"))))
+            && r.value == Value::Selected(true)));
         press(&mut host, "Tablet");
         assert_eq!(host.app().send.chosen, ["id-Atlas"]);
         let mut gone = snapshot.clone();
@@ -322,11 +350,30 @@ fn saved_devices_wrap_and_status_stays_below_presence_at_both_widths() {
     for size in [(1100, 720), (900, 720), (700, 720), PHONE] {
         let mut host = open(&many, size);
         page_end(&mut host);
-        let last = target(&host, Act::Device(7));
+        let last = target(&host, Act::Device(identity("id-Device 7")));
         assert!(last.x + last.w <= size.0 as f32 && last.w >= 275.);
-        let prior = target(&host, Act::Device(4));
+        let prior = target(&host, Act::Device(identity("id-Device 4")));
         assert!(prior.y < last.y, "the last device must wrap to another row");
     }
+}
+
+#[test]
+fn a_device_replacing_a_pressed_card_is_not_selected() {
+    let mut snapshot = snapshot_with(vec![peer("First", true), peer("Other", true)], vec![]);
+    let mut host = open(&snapshot, DESK);
+    let first = Act::Device(identity("id-First"));
+    let (x, y) = point(&host, first);
+    let finger = Pointer::Touch(1);
+    host.press(finger, x, y);
+    snapshot.peers.remove(0);
+    update(&mut host, &snapshot);
+    assert_eq!(point(&host, Act::Device(identity("id-Other"))), (x, y));
+    host.release(finger, x, y);
+    host.frame();
+    assert!(host.app().send.chosen.is_empty());
+    assert!(!host.app_mut().event(Action::Send(first), Event::Press));
+    press(&mut host, "Other");
+    assert_eq!(host.app().send.chosen, ["id-Other"]);
 }
 
 #[test]

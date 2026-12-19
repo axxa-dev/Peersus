@@ -186,13 +186,27 @@ final class InputRecoveryProvider {
             main.post(() -> then.accept(provider));
         });
     }
+    /** The window in front, if any: the words are shown there even when the background service passed the change on. */
+    private static java.lang.ref.WeakReference<Activity> inFront = new java.lang.ref.WeakReference<>(null);
+
     static void wanted(Context owner, boolean value) {
         if (context == null) initialize(owner);
         wanted = value;
         if (!value) main.post(() -> asked = false);
         else if (owner instanceof Activity) ask((Activity) owner);
+        else main.post(() -> {
+            Activity front = inFront.get();
+            if (front != null) ask(front);
+        });
     }
-    static void resumed(Activity owner) { request(); ask(owner); }
+    static void resumed(Activity owner) {
+        main.post(() -> inFront = new java.lang.ref.WeakReference<>(owner));
+        request();
+        ask(owner);
+    }
+    static void paused(Activity owner) {
+        main.post(() -> { if (inFront.get() == owner) inFront = new java.lang.ref.WeakReference<>(null); });
+    }
 
     /**
      * Where a device is allowed to control this phone and the person has not agreed to what the service does, the words are
@@ -201,7 +215,9 @@ final class InputRecoveryProvider {
      */
     private static void ask(Activity owner) {
         main.post(() -> {
-            if (!wanted || asked || agreed(owner) || owner.isFinishing() || owner.isDestroyed()) return;
+            // Only the window that is in front now: a request queued for one that has since gone behind waits for
+            // the next window to come to the front, which asks again.
+            if (!wanted || asked || inFront.get() != owner || agreed(owner) || owner.isFinishing() || owner.isDestroyed()) return;
             asked = true;
             withAgreement(owner, () -> {
                 request();

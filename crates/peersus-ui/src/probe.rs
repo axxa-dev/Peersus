@@ -5,7 +5,10 @@
 //! examples, counts Rust allocations, not driver allocations or total process memory.
 use std::{
     path::PathBuf,
-    sync::OnceLock,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use xen::{Backend, Scene, Scroll, WindowCommand};
@@ -201,6 +204,7 @@ pub(crate) struct Probe {
     wheel: Instant,
     seen: Seen,
     ended: bool,
+    unwritten: Arc<AtomicBool>,
     #[cfg(not(target_os = "linux"))]
     cpu: cpu_time::ProcessTime,
 }
@@ -213,6 +217,7 @@ impl Probe {
             wheel: Instant::now(),
             seen: Seen::default(),
             ended: false,
+            unwritten: Arc::default(),
             #[cfg(not(target_os = "linux"))]
             cpu: cpu_time::ProcessTime::now(),
         }
@@ -303,13 +308,18 @@ impl Probe {
         scroll
     }
 
+    /// Read after the window has closed: a run whose report could not be written must not end as a success.
+    pub(crate) fn unwritten(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.unwritten)
+    }
+
     fn write_report(&mut self) {
         self.ended = true;
         let end = self.counters();
         let report = report(&self.run, STARTED.get().is_some(), &mut self.seen, end);
         if let Some(path) = &self.run.out {
             if std::fs::write(path, report.to_string()).is_err() {
-                eprintln!("Could not write the demo report");
+                self.unwritten.store(true, Ordering::Release);
             }
         } else {
             println!("{report}");
@@ -446,6 +456,35 @@ fn report(run: &Run, from_main: bool, seen: &mut Seen, end: Counters) -> serde_j
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_that_cannot_be_written_closes_the_window_and_fails_the_run() {
+        let missing =
+            std::env::temp_dir().join(format!("peersus-probe-missing-{}", std::process::id()));
+        for (out, unwritten) in [
+            (missing.join("report.json"), true),
+            (missing.with_extension("json"), false),
+        ] {
+            let run = Run {
+                seconds: 0,
+                out: Some(out.clone()),
+                peers: 0,
+                transfers: 0,
+                replay_hz: 0,
+                scroll: false,
+            };
+            let mut probe = Probe::new(run, Instant::now());
+            let flag = probe.unwritten();
+            probe.begin_frame();
+            probe.finish_frame();
+            let mut command = None;
+            probe.draw(&mut Scene::<()>::default(), &mut command, None);
+            assert_eq!(command, Some(WindowCommand::Close));
+            assert_eq!(flag.load(Ordering::Acquire), unwritten);
+            assert_eq!(out.exists(), !unwritten);
+            let _ = std::fs::remove_file(&out);
+        }
+    }
 
     #[test]
     fn stats_say_the_middle_the_tail_and_the_ends_and_nothing_of_no_samples() {

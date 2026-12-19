@@ -31,10 +31,7 @@ pub(crate) enum HereAct {
 /// A slot is stable while the record moves, even if an earlier transfer is cleared between
 /// pointer down and release. A missing or ambiguous identity must never activate a neighbour.
 pub(super) fn slot(id: &str) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hash = DefaultHasher::new();
-    id.hash(&mut hash);
-    hash.finish()
+    crate::native::identity(id)
 }
 
 /// What a press on the row of `item` does and the name a screen reader says for it ("Open: report.pdf"), if it does

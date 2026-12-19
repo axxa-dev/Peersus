@@ -244,6 +244,53 @@ fn staged_text_is_a_file_or_an_explicitly_granted_peer_action_but_not_a_batch_of
     }
 }
 
+#[test]
+fn a_pressed_destination_cannot_invoke_a_replacement_peer_or_draft() {
+    let mut snapshot = snapshot_with(vec![peer("First", true), peer("Other", true)], vec![]);
+    let mut share = file_action("share", "Copy", None);
+    share.needs_device = true;
+    share.input = ActionInput::SharedText;
+    let plugin = extension("examples", vec![share]);
+    let permission = Permission::new(
+        peersus_api::HOST,
+        peersus_app::runtime::PEERS_SEND_CAPABILITY,
+    )
+    .unwrap();
+    for peer in &mut snapshot.peers {
+        peer.grants.insert(
+            plugin.id.clone(),
+            Grants::new([permission.clone()]).unwrap(),
+        );
+    }
+    snapshot.plugins.push(plugin);
+    snapshot.staged_text = Some(draft("First draft"));
+    let (mut host, commands) = observe(snapshot.clone(), DESK);
+    press(&mut host, "examples");
+    let first = host.find(Role::Button, "Copy · First").unwrap().bounds;
+    let (x, y) = (first.x + 10., first.y + 10.);
+    let finger = Pointer::Touch(1);
+    host.press(finger, x, y);
+    snapshot.peers[0].online = false;
+    update(&mut host, &snapshot);
+    let other = host.find(Role::Button, "Copy · Other").unwrap();
+    let before = other.target.unwrap();
+    assert_eq!(other.bounds.y, first.y);
+    host.release(finger, x, y);
+    host.frame();
+    assert!(host.find(Role::Button, "Copy · Other").is_some());
+    snapshot.staged_text = Some(StagedText {
+        serial: 8,
+        ..draft("Next draft")
+    });
+    update(&mut host, &snapshot);
+    press(&mut host, "examples");
+    assert!(!host.app_mut().event(before, Event::Press));
+    press(&mut host, "Copy · Other");
+    assert!(
+        matches!(next(&commands), Command::InvokeSharedText { selection: 8, peer, .. } if peer.0 == "id-Other")
+    );
+}
+
 fn status(id: &str, state: ActionState, progress: Option<(u64, u64)>) -> ActionStatus {
     ActionStatus {
         plugin: PluginId::new("examples").unwrap(),
@@ -252,6 +299,41 @@ fn status(id: &str, state: ActionState, progress: Option<(u64, u64)>) -> ActionS
         state,
         progress,
     }
+}
+
+#[test]
+fn a_cancel_press_tracks_progress_but_never_turns_into_an_invocation() {
+    let mut snapshot = snapshot_with(vec![], vec![]);
+    snapshot.staged_text = Some(draft("Text"));
+    snapshot.plugins.push(extension(
+        "examples",
+        vec![file_action("one", "First", None)],
+    ));
+    let (mut host, commands) = observe(snapshot.clone(), DESK);
+    press(&mut host, "examples");
+    let finger = Pointer::Touch(2);
+    for finished in [true, false] {
+        snapshot.actions = vec![status("one", ActionState::Running, Some((10, 100)))];
+        update(&mut host, &snapshot);
+        let row = host
+            .find(Role::Button, "First · 10% · Cancel")
+            .unwrap()
+            .bounds;
+        let (x, y) = (row.x + 10., row.y + 10.);
+        host.press(finger, x, y);
+        snapshot.actions[0] = if finished {
+            status("one", ActionState::Done, None)
+        } else {
+            status("one", ActionState::Running, Some((20, 100)))
+        };
+        update(&mut host, &snapshot);
+        host.release(finger, x, y);
+        host.frame();
+        if finished {
+            assert!(host.find(Role::Button, "First · Completed").is_some());
+        }
+    }
+    assert!(matches!(next(&commands), Command::CancelAction { action, .. } if action == "one"));
 }
 
 #[test]

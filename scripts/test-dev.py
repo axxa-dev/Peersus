@@ -192,18 +192,25 @@ class Development(unittest.TestCase):
                 with self.assertRaisesRegex(dev.Failure, "certificate differs"):
                     dev.preflight_phones(apk, {"nx": (earlier, 1)}, ("apksigner", "aapt2"))
 
-    def run_deploy(self, tamper=False):
+    def run_deploy(self, tamper=False, renamed=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         apk = Path(temporary.name) / "candidate.apk"
         apk.write_bytes(b"new APK")
         commands = []
+        discovered = []
+        def discover(*_):
+            # The first look finds the phones as before the build; with `renamed`, every later one finds NX's new transport.
+            discovered.append(1)
+            if renamed and len(discovered) > 1:
+                return [dev.Device("nx", "nx-after-build", "physical-nx"), self.devices()[2]]
+            return self.devices()
         def capture(command):
             commands.append(command)
             if command[0] == "aapt2":
                 return "package: name='ro.peersus' versionCode='1'\napplication-debuggable"
             if "getprop" in command:
-                return "physical-nx" if command[2] == "ordinary-nx" else "physical-rog"
+                return "physical-nx" if command[2] in ("ordinary-nx", "nx-after-build") else "physical-rog"
             return "Success"
         def installed(device, destination):
             shutil.copyfile(apk, destination)
@@ -211,7 +218,8 @@ class Development(unittest.TestCase):
                 destination.write_bytes(b"wrong installed APK")
             return destination
         with patch("dev.android_tool", side_effect=lambda name: name), patch("dev.capture", side_effect=capture), \
-             patch("dev.discover", return_value=self.devices()), patch("dev.installed_apk", side_effect=installed), \
+             patch("dev.discover", side_effect=discover), \
+             patch("dev.installed_apk", side_effect=installed), \
              patch("dev.build_apk", return_value=apk), \
              patch("dev.signer", return_value=frozenset({"same"})), patch("dev.lineage", return_value=frozenset()), \
              patch("dev.restart_phone"), \
@@ -230,9 +238,26 @@ class Development(unittest.TestCase):
         self.assertTrue(all(command[3:5] == ["install", "-r"] for command in installs))
         self.assertFalse(any("uninstall" in command or "clear" in command for command in commands))
 
+    def test_a_phone_renamed_during_the_build_is_installed_on_its_new_transport(self):
+        commands = self.run_deploy(renamed=True)
+        installs = [command[2] for command in commands if "install" in command]
+        self.assertEqual(installs, ["nx-after-build", "rog._adb-tls"])
+
     def test_an_uncertain_install_is_not_blindly_retried(self):
         commands = self.run_deploy(tamper=True)
         self.assertEqual(sum("install" in command for command in commands), 1)
+
+    def test_a_phone_whose_wireless_transport_was_renamed_is_found_again_but_never_swapped(self):
+        before = dev.Device("nx", "nx (2)._adb-tls", "physical-nx")
+        renamed = [dev.Device("nx", "nx (3)._adb-tls", "physical-nx")]
+        with patch("dev.discover", return_value=renamed):
+            self.assertEqual(dev.rediscover(before).transport, "nx (3)._adb-tls")
+        with patch("dev.discover", return_value=[dev.Device("nx", "other", "another-physical-nx")]):
+            with self.assertRaisesRegex(dev.Failure, "device changed"):
+                dev.rediscover(before)
+        with patch("dev.discover", return_value=[]):
+            with self.assertRaises(dev.Offline):
+                dev.rediscover(before)
 
     def test_restart_phone_starts_the_resolved_launcher_component_and_refuses_unconfirmed_launch(self):
         nx = self.devices()[0]
@@ -592,7 +617,7 @@ class DeploySelected(unittest.TestCase):
                 "preflight_phones": record("phone preflight", b"apk digest"),
                 "preflight_desktops": (dev.Failure("incompatible desktop") if bad_desktop
                                        else record("desktop preflight", {"peersus": b"program digest"})),
-                "install_phone": record("install phone"),
+                "install_phone": record("install phone", nx),
                 "deploy_desktops": record("install desktop", {"hp": (
                     [None, None, [], False], ["The launcher of an older layout was a plain file; it is now the link."])}),
                 "installed_programs": record("verify running desktop", {"peersus": b"program digest"}),

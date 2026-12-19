@@ -613,6 +613,7 @@ impl Frame<'_> {
         let top = flow.y;
         let p = self.palette;
         let how = view::Staging::of(info, &view.plugins);
+        let index = Item::plugin(index, info);
         self.manager_card(flow, true, |frame, inside| {
             frame.words(inside, info.id.as_str(), 18., p.text, true);
             inside.gap(6.);
@@ -682,7 +683,7 @@ impl Frame<'_> {
         let expanded = state.expanded.as_ref() == Some(entry.id);
         let details = (
             self.tr(if expanded { "Hide details" } else { "Details" }),
-            Act::Details(index),
+            Act::Details(Item::new(index, entry.id)),
             true,
             false,
         );
@@ -731,7 +732,12 @@ impl Frame<'_> {
                 flow,
                 &[
                     details,
-                    (self.tr("Install"), Act::Store(number), acting, true),
+                    (
+                        self.tr("Install"),
+                        Act::Store(Item::listing(number, listing)),
+                        acting,
+                        true,
+                    ),
                 ],
             );
             if expanded {
@@ -744,6 +750,7 @@ impl Frame<'_> {
         };
         let (word, tone) = view::plugin_word(info);
         let actions = view::PluginActions::for_plugin(info);
+        let installed = Item::plugin(i, info);
         let confirm = matches!(&state.asking,view::RemoveAsk::Asking(id) if id == &info.id);
         flow.gap(10.);
         if row.valid
@@ -756,7 +763,7 @@ impl Frame<'_> {
                 flow,
                 self.tr(word),
                 info.standing == Standing::Ready,
-                Act::Enable(i),
+                Act::Enable(installed),
                 p.of_tone(tone),
             );
         } else {
@@ -772,7 +779,7 @@ impl Frame<'_> {
             } else {
                 "Remove"
             }),
-            Act::Remove(i, confirm),
+            Act::Remove(installed, confirm),
             true,
             false,
         );
@@ -807,7 +814,7 @@ impl Frame<'_> {
                     flow,
                     &[(
                         self.tr("Read the licence and notice"),
-                        Act::Review(i),
+                        Act::Review(installed),
                         true,
                         false,
                     )],
@@ -816,7 +823,10 @@ impl Frame<'_> {
         }
         if matches!(actions.main, view::PluginMain::Approve { .. }) {
             flow.gap(10.);
-            self.manager_row(flow, &[(self.tr("Approve"), Act::Approve(i), true, false)]);
+            self.manager_row(
+                flow,
+                &[(self.tr("Approve"), Act::Approve(installed), true, false)],
+            );
         }
         if let Some((listing, number)) = entry.listing.zip(row.listing) {
             self.manager_update(
@@ -829,7 +839,10 @@ impl Frame<'_> {
         }
         if actions.can_restart {
             flow.gap(10.);
-            self.manager_row(flow, &[(self.tr("Restart"), Act::Restart(i), true, false)]);
+            self.manager_row(
+                flow,
+                &[(self.tr("Restart"), Act::Restart(installed), true, false)],
+            );
         }
         self.extension_controls(flow, view, state, i, info);
     }
@@ -880,7 +893,7 @@ impl Frame<'_> {
             flow,
             self.tr("Automatic updates"),
             automatic,
-            Act::Automatic(index),
+            Act::Automatic(Item::plugin(index, info)),
             p.text,
         );
         self.words(
@@ -901,7 +914,15 @@ impl Frame<'_> {
             } else {
                 "Update"
             };
-            self.manager_row(flow, &[(self.tr(label), Act::Store(number), acting, true)]);
+            self.manager_row(
+                flow,
+                &[(
+                    self.tr(label),
+                    Act::Store(Item::listing(number, listing)),
+                    acting,
+                    true,
+                )],
+            );
         }
     }
 }

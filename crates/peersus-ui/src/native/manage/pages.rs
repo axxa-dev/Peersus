@@ -8,6 +8,9 @@ pub(super) const HEIGHT: f32 = 560.;
 
 struct PageSlot {
     drawn: bool,
+    /// Width, text scale and measured height while clipped. Never a source of
+    /// trusted content: a draw still mounts and validates the incoming tree.
+    measured: Option<(f32, f32, f32)>,
     visible: Rect,
     plugin: PluginId,
     page: String,
@@ -149,7 +152,9 @@ impl Embedded {
                 .iter()
                 .position(|slot| slot.plugin == plugin.id && slot.page == page.id);
             let slot = if let Some(index) = known {
-                previous.swap_remove(index)
+                let mut slot = previous.swap_remove(index);
+                slot.measured = None;
+                slot
             } else {
                 if self.slots.len() + previous.len() >= usize::from(u16::MAX) {
                     self.invalid.insert(plugin.id.clone());
@@ -179,6 +184,7 @@ impl Embedded {
                     instance,
                     state,
                     drawn: false,
+                    measured: None,
                     visible: Rect::default(),
                 }
             };
@@ -202,7 +208,10 @@ impl Embedded {
     pub(super) fn finish(&mut self) {
         for slot in &mut self.slots {
             if !std::mem::take(&mut slot.drawn) {
-                slot.state.away();
+                slot.state.suspend();
+                if self.active == Some(slot.instance) {
+                    self.active = None;
+                }
                 slot.visible = Rect::default();
             }
         }
@@ -224,7 +233,11 @@ impl Embedded {
         event: Event,
         link: Option<&Link>,
     ) -> bool {
-        let Some(slot) = self.slots.iter_mut().find(|slot| slot.instance == instance) else {
+        let Some(slot) = self
+            .slots
+            .iter_mut()
+            .find(|slot| slot.instance == instance && slot.visible.w > 0. && slot.visible.h > 0.)
+        else {
             return false;
         };
         let handled = slot.state.event(index, event, link);
@@ -261,10 +274,9 @@ impl Embedded {
         };
         Some((act, editor))
     }
-
-    pub(super) fn scroll(&mut self, index: usize, event: Event, view: &View) -> bool {
-        view.plugins
-            .get(index)
+    pub(super) fn scroll(&mut self, index: Item, event: Event, view: &View) -> bool {
+        index
+            .resolve(&view.plugins)
             .and_then(|plugin| self.scrolls.get_mut(&plugin.id))
             .is_some_and(|scroll| scroll.input(event))
     }
@@ -299,6 +311,14 @@ impl Embedded {
                 }
                 first = false;
                 let start = column.y;
+                let scale = frame.scene.text_scale;
+                if !column.draw
+                    && let Some((width, text, height)) = slot.measured
+                    && (width, text) == (column.w, scale)
+                {
+                    column.take(height);
+                    continue;
+                }
                 frame.embedded(
                     view,
                     column,
@@ -307,6 +327,7 @@ impl Embedded {
                     &mut slot.state,
                     owner.link.as_ref(),
                 );
+                slot.measured = (!column.draw).then_some((column.w, scale, column.y - start));
                 slot.drawn |= column.draw;
                 if column.draw {
                     slot.visible =
@@ -327,7 +348,13 @@ impl Embedded {
         let area = flow.take(measured.y.min(HEIGHT));
         if flow.draw {
             let scroll = self.scrolls.entry(info.id.clone()).or_default();
-            frame.manager_scroll(area, measured.y, scroll, Act::Pages(index), paint);
+            frame.manager_scroll(
+                area,
+                measured.y,
+                scroll,
+                Act::Pages(Item::plugin(index, info)),
+                paint,
+            );
         }
     }
 }

@@ -762,7 +762,7 @@ pub fn android_main(app: AndroidApp) {
     // the window exists, is the configuration the application was given; after that the bridge answers, and when it cannot (the activity is being
     // torn down) the last answer stands, so a passing failure never flips the theme.
     let dark: peersus_ui::link::DarkSource = {
-        use winit::platform::android::activity::ndk::configuration::UiModeNight;
+        use ndk::configuration::UiModeNight;
         let first = match app.config().ui_mode_night() {
             UiModeNight::Yes => Some(true),
             UiModeNight::No => Some(false),

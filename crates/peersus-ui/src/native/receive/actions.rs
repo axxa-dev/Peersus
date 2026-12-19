@@ -253,7 +253,7 @@ pub(crate) fn text_action(
                 let opened = match opener {
                     Some(opener) => opener.open(url.as_str()),
                     #[cfg(not(target_os = "android"))]
-                    None => open_in_browser(url.as_str()).await,
+                    None => Cx::open_desktop(url.as_str()).await,
                     #[cfg(target_os = "android")]
                     None => false,
                 };
@@ -274,31 +274,4 @@ pub(super) fn copy_result(written: bool) -> Result<Option<&'static str>, &'stati
     } else {
         Err("Could not write to the clipboard")
     }
-}
-
-#[cfg(not(target_os = "android"))]
-async fn open_in_browser(url: &str) -> bool {
-    use std::{process::Stdio, time::Duration};
-    use tokio::process::Command;
-    #[cfg(target_os = "windows")]
-    let mut open = {
-        let mut command = Command::new("rundll32");
-        command.arg("url.dll,FileProtocolHandler");
-        command
-    };
-    #[cfg(target_os = "macos")]
-    let mut open = Command::new("open");
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut open = Command::new("xdg-open");
-    let opened = tokio::time::timeout(
-        Duration::from_secs(10),
-        open.arg(url)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .status(),
-    )
-    .await;
-    matches!(opened, Ok(Ok(status)) if status.success())
 }

@@ -16,10 +16,9 @@ use crate::{
 };
 use peersus_core::model::Command;
 use rows::{RowAct, Rows};
-use std::collections::HashSet;
 use xen::{
     Align, Description, Editor, Element, Event, Input, InputKind, KeyValue, Keystroke, NamedKey,
-    Rect, Redraw, Role, Scroll, Value,
+    Rect, Role, Scroll, Value,
 };
 use xen_kit::Strip;
 
@@ -58,8 +57,6 @@ impl State {
         self.rows.platform(platform);
     }
 
-    pub(super) fn mounted(&mut self, _redraw: Redraw, _link: Option<&Link>) {}
-
     pub(super) fn refreshed(&mut self, view: &View, _link: Option<&Link>) {
         self.rows.retain(&view.transfers);
     }
@@ -76,21 +73,7 @@ impl State {
 
     fn found<'v>(&self, view: &'v View) -> view::Sections<'v> {
         let query = self.search.as_ref().map_or("", Editor::text);
-        let mut parts = view::sections(&view.transfers);
-        if !query.is_empty() || self.filter != TransferFilter::All {
-            let matches: HashSet<_> = view::find_transfers(&view.transfers, query, self.filter)
-                .into_iter()
-                .map(|item| item.id.as_str())
-                .collect();
-            parts
-                .going
-                .retain(|item| matches.contains(item.id.as_str()));
-            parts
-                .history
-                .retain(|item| matches.contains(item.id.as_str()));
-        }
-        parts.history.truncate(view::HISTORY_ROWS_MADE);
-        parts
+        view::sections(&view.transfers, query, self.filter, view::HISTORY_ROWS_MADE)
     }
 
     pub(super) fn event(&mut self, act: Act, event: Event, cx: &mut Cx<'_>) -> bool {

@@ -755,6 +755,70 @@ fn scroll_hides_then_restores_the_phone_header_and_navigation_resets_it() {
 }
 
 #[test]
+fn shortcuts_prefer_the_layout_letter_and_keep_shifted_digits_and_non_latin_keys() {
+    use xen::KeyCode;
+    let mut host = surface(1200, 780, |v| {
+        for chord in ["ctrl+shift+1", "ctrl+r", "ctrl+a"] {
+            v.settings.bindings.insert(
+                chord.parse().unwrap(),
+                BindTarget::App {
+                    action: AppAction::ShowReceive,
+                },
+            );
+        }
+    });
+    for (text, code, mods) in [
+        ("!", KeyCode::Digit1, Modifiers::CONTROL | Modifiers::SHIFT),
+        ("к", KeyCode::KeyR, Modifiers::CONTROL),
+        ("a", KeyCode::KeyQ, Modifiers::CONTROL),
+    ] {
+        host.key(
+            Keystroke::new(KeyValue::Character(text))
+                .code(code)
+                .modifiers(mods),
+        );
+        host.frame();
+        assert_eq!(host.app().page, Page::Receive);
+        key(&mut host, NamedKey::Escape);
+        assert_eq!(host.app().page, Page::Send);
+    }
+    host.key(
+        Keystroke::new(KeyValue::Character("!")).modifiers(Modifiers::CONTROL | Modifiers::SHIFT),
+    );
+    host.frame();
+    assert_eq!(host.app().page, Page::Send);
+}
+
+#[test]
+fn only_the_root_requests_a_scale_correction_and_renderer_changes_schedule_a_draw() {
+    use xen::{Rect, Scene};
+    let mut host = surface(1200, 780, |_| {});
+    let app = host.app_mut();
+    let bounds = Rect::new(0., 0., 900., 650.);
+    let mut scene = Scene::default();
+    scene.ui_scale = 1.25;
+    app.chrome.practice = true;
+    app.prepare(&mut scene, bounds);
+    assert_ne!(scene.next_frame(), Some(Duration::ZERO));
+    app.chrome.practice = false;
+    app.prepare(&mut scene, bounds);
+    assert_eq!(scene.next_frame(), Some(Duration::ZERO));
+    scene.ui_scale = 1.;
+    scene.reset_at(bounds, scene.now());
+    app.view.as_mut().unwrap().settings.renderer = peersus_core::config::Renderer::Software;
+    app.chrome.updated(app.view.as_ref());
+    app.prepare(&mut scene, bounds);
+    assert_eq!(scene.next_frame(), Some(Duration::ZERO));
+    assert_eq!(
+        app.take_renderer_change(),
+        Some(xen::Renderer::Prefer(xen::Backend::Software))
+    );
+    scene.reset_at(bounds, scene.now());
+    app.prepare(&mut scene, bounds);
+    assert_ne!(scene.next_frame(), Some(Duration::ZERO));
+}
+
+#[test]
 fn shortcuts_are_deduplicated_zoom_is_local_and_sizes_cap_at_the_display() {
     let mut host = surface(1200, 780, |v| {
         v.settings.bindings.insert(
@@ -770,15 +834,22 @@ fn shortcuts_are_deduplicated_zoom_is_local_and_sizes_cap_at_the_display() {
     assert_eq!(host.scene().ui_scale, 1.25);
     assert_eq!(host.scene().text_scale, 1.2);
     let ctrl = |s| Keystroke::new(KeyValue::Character(s)).modifiers(Modifiers::CONTROL);
+    let press_time = host.scene().now() + Duration::from_secs(60);
+    host.app_mut().chrome.key_event_time = Some(press_time);
     host.key(ctrl("r"));
     host.frame();
     assert_eq!(host.app().page, Page::Receive);
     key(&mut host, NamedKey::Escape);
     assert_eq!(host.app().page, Page::Send);
+    // The portal reports the focused press just after the first post-idle paint.
+    host.advance(Duration::from_secs(60));
+    host.frame();
+    host.app_mut().chrome.key_event_time = Some(press_time + Duration::from_millis(10));
     host.key(ctrl("R"));
     host.frame();
     assert_eq!(host.app().page, Page::Send);
-    after(&mut host, 301);
+    // A genuinely new press needs no intervening frame.
+    host.app_mut().chrome.key_event_time = Some(press_time + Duration::from_millis(301));
     host.key(ctrl("R"));
     host.frame();
     assert_eq!(host.app().page, Page::Receive);
@@ -1152,7 +1223,7 @@ fn back_uses_each_press_time_even_without_an_intervening_frame() {
         (first + 2 * window, Again),
         (first + 3 * window, Again),
     ] {
-        host.app_mut().chrome.back_event_time = Some(at);
+        host.app_mut().chrome.key_event_time = Some(at);
         assert!(host.app_mut().event(back, xen::Event::Press));
         assert_eq!(effects.try_recv(), Ok(expected));
     }

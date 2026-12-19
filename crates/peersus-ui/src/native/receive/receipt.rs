@@ -43,11 +43,16 @@ impl Receipt {
         self.arrival.is_some()
     }
 
+    pub(super) fn clear(&mut self) {
+        // Keep the revision: a later arrival must not inherit a stale press.
+        self.arrival = None;
+        self.title.clear();
+    }
+
     pub(super) fn refresh(&mut self, view: &View) {
         let language = i18n::shown(&view.languages).language;
         let Some(row) = view::text_on_arrival(&view.transfers) else {
-            self.arrival = None;
-            self.title.clear();
+            self.clear();
             return;
         };
         if let Some(shown) = &mut self.arrival

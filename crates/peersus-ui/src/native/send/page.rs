@@ -1,5 +1,5 @@
 //! Make files fly: the invitation and portal, then this selection, then saved devices.
-use super::{Act, Action, Frame, State};
+use super::{Act, Action, Frame, State, identity};
 use crate::native::scrollbar::Viewport;
 use crate::{
     native::{
@@ -184,9 +184,13 @@ impl Frame<'_> {
             88. * self.scene.text_scale.max(1.)
         };
         let expanded = self.scene.feedback.pressed.and_then(|action| {
-            let Action::Send(Act::Device(index)) = action else {
+            let Action::Send(Act::Device(key)) = action else {
                 return None;
             };
+            let index = view
+                .devices
+                .iter()
+                .position(|device| identity(&device.id) == key)?;
             let text = display.statuses.get(index)?.as_deref()?;
             if !view.settings.reduced_motion {
                 return None;
@@ -220,7 +224,8 @@ impl Frame<'_> {
             for (column, device) in group.iter().enumerate() {
                 let index = row * columns + column;
                 let place = band.at(column as f32 * (card + 14.), 0., card, height);
-                let id = Action::Send(Act::Device(index));
+                let key = identity(&device.id);
+                let id = Action::Send(Act::Device(key));
                 let status = display.statuses.get(index).and_then(Option::as_deref);
                 let hover = self.scene.feedback.hovered == Some(id);
                 let press = self.scene.feedback.pressed == Some(id);
@@ -230,11 +235,11 @@ impl Frame<'_> {
                         || press
                         || state
                             .pointing
-                            .is_some_and(|(at, _, touch)| at == index && touch))
+                            .is_some_and(|(at, _, touch)| at == key && touch))
                 {
                     let now = self.scene.now();
-                    if state.pointing.is_none_or(|(at, _, _)| at != index) {
-                        state.pointing = Some((index, now, press && !hover));
+                    if state.pointing.is_none_or(|(at, _, _)| at != key) {
+                        state.pointing = Some((key, now, press && !hover));
                     }
                     if let Some((_, start, touch)) = state.pointing {
                         started = Some((start, touch));

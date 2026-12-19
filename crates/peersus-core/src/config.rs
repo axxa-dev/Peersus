@@ -92,6 +92,8 @@ pub enum Renderer {
     OpenGl,
     /// Prefer CPU rasterization.
     Software,
+    /// Prefer Metal on macOS.
+    Metal,
 }
 
 /// Theme selection independent of a particular GUI toolkit.
@@ -1423,7 +1425,7 @@ mod tests {
     fn a_renderer_choice_round_trips_through_a_patch_and_the_saved_settings() {
         let defaults = Settings::default();
         assert_eq!(defaults.renderer, Renderer::Auto);
-        for name in ["vulkan", "opengl", "software", "auto"] {
+        for name in ["metal", "vulkan", "opengl", "software", "auto"] {
             let patch: SettingsPatch =
                 serde_json::from_value(serde_json::json!({ "renderer": name })).unwrap();
             let chosen = patch.apply(&defaults).unwrap();

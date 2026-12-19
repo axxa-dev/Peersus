@@ -5,11 +5,7 @@ use crate::{
     Page,
     link::{self, Link},
 };
-use peersus_core::{
-    model::Command,
-    nearby::{Takes, Trouble},
-    peer::PeerId,
-};
+use peersus_core::{model::Command, nearby::Takes, peer::PeerId};
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
@@ -172,18 +168,4 @@ impl Seek {
     }
 }
 
-pub(super) fn nearby_trouble(trouble: Trouble) -> &'static str {
-    match trouble {
-        Trouble::NoRadio => {
-            "This device has no Bluetooth that can be used to find devices brought near."
-        }
-        Trouble::Off => "Bluetooth is off. Turn it on to find devices brought near.",
-        Trouble::NotAllowed => {
-            "The system does not let this program use Bluetooth to find devices brought near."
-        }
-        Trouble::Failed => "Bluetooth refused. It is asked again by itself.",
-        Trouble::ListenOnly => {
-            "This system lets this device find devices brought near but not be found by them."
-        }
-    }
-}
+pub(super) use crate::native::settings::nearby_trouble_words as nearby_trouble;

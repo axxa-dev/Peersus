@@ -150,11 +150,20 @@ impl App {
             self.restart_tutorial();
         }
     }
+    #[cfg(test)]
+    pub(in crate::native) fn signal_owner_end(&self) {
+        self.chrome.signals.ended.store(true, Ordering::Release);
+    }
+
     pub(super) fn drain_signals(&mut self) {
         if self.chrome.signals.ended.load(Ordering::Acquire) {
             self.chrome.stopped = true;
             self.chrome.tour = None;
             self.chrome.menu = false;
+            // Recovery replaces the whole window. No invisible dialog may
+            // keep the keyboard or send a dismissal to the stopped owner.
+            self.manage.owner_stopped();
+            self.receive.owner_stopped();
         }
         if let Some(done) = &self.chrome.signals.reset {
             let outcome = match done.try_recv() {

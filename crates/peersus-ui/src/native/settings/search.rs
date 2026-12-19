@@ -401,30 +401,8 @@ impl Hint {
             return;
         };
         let elapsed = now.saturating_duration_since(start).as_millis() as u64;
-        let hold = times.come_ms + times.hold_ms;
-        let (drawn, wait) = if view.settings.reduced_motion && elapsed < times.still_ms {
-            (BackHint::still(), times.still_ms - elapsed)
-        } else if view.settings.reduced_motion || elapsed >= hold + times.go_ms {
+        if !frame.back_hint(elapsed, view.settings.reduced_motion) {
             self.showing = None;
-            return;
-        } else if elapsed < times.come_ms {
-            (BackHint::at(elapsed as f32 / times.come_ms as f32), 16)
-        } else if elapsed < hold {
-            (BackHint::still(), hold - elapsed)
-        } else {
-            (
-                BackHint::at(1. - (elapsed - hold) as f32 / times.go_ms as f32),
-                16,
-            )
-        };
-        frame.scene.request_frame_in(Duration::from_millis(wait));
-        let side = BackHint::SIZE;
-        let disc = Rect::new(
-            frame.bounds.x + drawn.left,
-            frame.bounds.y + (frame.bounds.h - side) / 2.,
-            side,
-            side,
-        );
-        frame.back_hint(disc, drawn.opacity);
+        }
     }
 }

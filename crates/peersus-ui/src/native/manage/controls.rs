@@ -6,10 +6,10 @@ use peersus_api::{
     permission::Permission,
 };
 use peersus_core::{
-    model::{ActionState, ExtensionSecret, PeerId, PluginStatus},
+    model::{ActionState, ExtensionSecret, PeerId},
     plugins::{Grants, Value, Values},
 };
-use view::{Device, Presence};
+use view::{Device, Presence, action_ready as ready};
 use zeroize::Zeroize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -17,13 +17,41 @@ pub(crate) struct At {
     plugin: usize,
     peer: Option<usize>,
     item: usize,
+    key: u64,
 }
 
 fn peer_id(device: &Device) -> PeerId {
     PeerId(device.id.clone())
 }
 
+fn setting_key(setting: &Setting) -> impl Hash {
+    let resource = setting.public_read.as_ref().map(|r| (&r.origin, &r.root));
+    let choices = match &setting.kind {
+        Kind::Choice { choices, .. } => Some(choices),
+        _ => None,
+    };
+    (&setting.id, resource, choices)
+}
+
 impl At {
+    fn key(info: &PluginInfo, device: Option<&Device>, declaration: impl Hash) -> u64 {
+        identity((&info.id, device.map(|d| &d.id), declaration))
+    }
+
+    fn new(
+        (plugin, info): (usize, &PluginInfo),
+        peer: Option<(usize, &Device)>,
+        item: usize,
+        declaration: impl Hash,
+    ) -> Self {
+        Self {
+            plugin,
+            peer: peer.map(|(i, _)| i),
+            item,
+            key: Self::key(info, peer.map(|(_, d)| d), declaration),
+        }
+    }
+
     fn context(self, view: &View) -> Option<(&PluginInfo, Option<&Device>)> {
         let plugin = view.plugins.get(self.plugin)?;
         let peer = match self.peer {
@@ -36,14 +64,18 @@ impl At {
     fn setting(self, view: &View) -> Option<(&PluginInfo, &Setting, Option<&Device>)> {
         let (info, device) = self.context(view)?;
         let setting = info.manifest.contributions.settings.get(self.item)?;
-        (device.is_some() == (setting.scope == Scope::Device)).then_some((info, setting, device))
+        (device.is_some() == (setting.scope == Scope::Device)
+            && self.key == Self::key(info, device, setting_key(setting)))
+        .then_some((info, setting, device))
     }
 
     fn action(self, view: &View) -> Option<(&PluginInfo, &Declared, Option<&Device>)> {
         let (info, device) = self.context(view)?;
         let action = info.manifest.contributions.actions.get(self.item)?;
-        (action.needs_device == device.is_some() && action.input != ActionInput::SelectedFile)
-            .then_some((info, action, device))
+        (action.needs_device == device.is_some()
+            && action.input != ActionInput::SelectedFile
+            && self.key == Self::key(info, device, &action.id))
+        .then_some((info, action, device))
     }
 }
 
@@ -107,42 +139,13 @@ fn offered<'a>(
     }
 }
 
-fn ready(view: &View, info: &PluginInfo, action: &Declared, device: Option<&Device>) -> bool {
-    if info.standing != Standing::Ready
-        || info.status != PluginStatus::Running
-        || device.is_some_and(|d| d.presence != Presence::Online)
-    {
-        return false;
-    }
-    let held = offered(view, info, device).1;
-    let allowed = |owner: &str, name: &str| {
-        Permission::new(owner, name).is_some_and(|p| held.is_some_and(|grants| grants.allows(&p)))
-    };
-    (action.input != ActionInput::SharedText
-        || allowed(
-            peersus_api::HOST,
-            peersus_app::runtime::PEERS_SEND_CAPABILITY,
-        ))
-        && action
-            .capability
-            .as_deref()
-            .is_none_or(|name| allowed(info.id.as_str(), name))
-}
-
 fn status(
     view: &View,
     info: &PluginInfo,
     action: &Declared,
     device: Option<&Device>,
 ) -> Option<ActionState> {
-    view.actions
-        .iter()
-        .find(|state| {
-            state.plugin == info.id
-                && state.action == action.id
-                && state.peer.as_ref().map(|p| &p.0) == device.map(|d| &d.id)
-        })
-        .map(|state| state.state)
+    view::action_status(view, info, action, device).map(|state| state.state)
 }
 
 fn prompt(
@@ -436,7 +439,10 @@ impl Controls {
             return false;
         };
         let (offered, held) = offered(view, info, device);
-        let Some(permission) = offered.get(at.item).filter(|p| p.is_valid()) else {
+        let Some(permission) = offered
+            .get(at.item)
+            .filter(|p| p.is_valid() && at.key == At::key(info, device, p))
+        else {
             return false;
         };
         let on = !held.is_some_and(|grants| grants.allows(permission));
@@ -599,7 +605,12 @@ impl Frame<'_> {
                 );
                 let head = inside.take(title.y - inside.y);
                 if inside.draw {
-                    frame.manager_disclosure(head, name, open, Act::Permissions(index));
+                    frame.manager_disclosure(
+                        head,
+                        name,
+                        open,
+                        Act::Permissions(Item::plugin(index, info)),
+                    );
                 }
                 if !open {
                     return;
@@ -685,11 +696,7 @@ impl Frame<'_> {
                 continue;
             }
             let start = flow.y;
-            let at = At {
-                plugin,
-                peer: peer.map(|(i, _)| i),
-                item,
-            };
+            let at = At::new((plugin, info), peer, item, permission);
             let allowed = held.is_some_and(|g| g.allows(permission));
             self.manager_switch(
                 flow,
@@ -758,11 +765,7 @@ impl Frame<'_> {
                 flow,
                 view,
                 state,
-                At {
-                    plugin: index,
-                    peer: None,
-                    item,
-                },
+                At::new((index, info), None, item, setting_key(setting)),
                 setting,
             );
         }
@@ -774,11 +777,7 @@ impl Frame<'_> {
                 flow,
                 view,
                 state,
-                At {
-                    plugin: index,
-                    peer: None,
-                    item,
-                },
+                At::new((index, info), None, item, &action.id),
                 action,
             );
         }
@@ -843,7 +842,14 @@ impl Frame<'_> {
                     draw: false,
                 };
                 let seeking = state.anchor.seeking;
-                self.device_part(&mut cell, view, state, index, (peer, device), column);
+                self.device_part(
+                    &mut cell,
+                    view,
+                    state,
+                    (index, info),
+                    (peer, device),
+                    column,
+                );
                 if seeking && !state.anchor.seeking {
                     state.controls.strips.entry((index, peer)).or_default().jump = Some(i);
                 }
@@ -862,38 +868,36 @@ impl Frame<'_> {
                 .remove(&(index, peer))
                 .unwrap_or_default();
             let surface = self.manager_surface();
+            let pan = target(Act::DeviceRow(
+                Item::plugin(index, info),
+                Item::new(peer, &device.id),
+            ));
             if span > row.w {
-                self.watch_scroll(row, target(Act::DeviceRow(index, peer)));
+                self.watch_scroll(row, pan);
             }
-            Strip::new(
-                target(Act::DeviceRow(index, peer)),
-                &mut strip.state,
-                &widths,
-                4.,
-                WHEEL_STEP,
-            )
-            .named(&device.name)
-            .selected(strip.jump.take())
-            .item(|scene, item| {
-                let r = item.bounds;
-                let mut cell = Flow {
-                    x: r.x,
-                    y: r.y,
-                    w: r.w,
-                    draw: true,
-                };
-                surface.frame(scene).device_part(
-                    &mut cell,
-                    view,
-                    state,
-                    index,
-                    (peer, device),
-                    columns[item.index],
-                );
-            })
-            .paint(self.scene, row);
+            Strip::new(pan, &mut strip.state, &widths, 4., WHEEL_STEP)
+                .named(&device.name)
+                .selected(strip.jump.take())
+                .item(|scene, item| {
+                    let r = item.bounds;
+                    let mut cell = Flow {
+                        x: r.x,
+                        y: r.y,
+                        w: r.w,
+                        draw: true,
+                    };
+                    surface.frame(scene).device_part(
+                        &mut cell,
+                        view,
+                        state,
+                        (index, info),
+                        (peer, device),
+                        columns[item.index],
+                    );
+                })
+                .paint(self.scene, row);
             if strip.state.range().limit() > 0. {
-                self.strip_bar(row, &mut strip.state, target(Act::DeviceRow(index, peer)));
+                self.strip_bar(row, &mut strip.state, pan);
                 state.controls.strips.insert((index, peer), strip);
             }
         }
@@ -904,27 +908,25 @@ impl Frame<'_> {
         flow: &mut Flow,
         view: &View,
         state: &mut State,
-        index: usize,
+        plugin: (usize, &PluginInfo),
         (peer, device): (usize, &Device),
         column: DeviceColumn<'_>,
     ) {
-        let at = |item| At {
-            plugin: index,
-            peer: Some(peer),
-            item,
-        };
+        let peer = Some((peer, device));
         match column {
             DeviceColumn::Setting(item, setting) => {
                 flow.x += 4.;
                 flow.w -= 8.;
                 flow.y -= 8.;
-                return self.setting_control(flow, view, state, at(item), setting);
+                let at = At::new(plugin, peer, item, setting_key(setting));
+                return self.setting_control(flow, view, state, at, setting);
             }
             DeviceColumn::Action(item, action) => {
                 flow.x += 4.;
                 flow.w -= 8.;
                 flow.y -= 6.;
-                return self.action_control(flow, view, state, at(item), action);
+                let at = At::new(plugin, peer, item, &action.id);
+                return self.action_control(flow, view, state, at, action);
             }
             DeviceColumn::Identity => {}
         }

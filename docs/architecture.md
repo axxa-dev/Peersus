@@ -142,7 +142,7 @@ The window's `Session` owns the client and its executor. A snapshot notification
 
 The [shared scrollbar](../crates/peersus-ui/src/native/scrollbar.rs) pairs each fitted list or strip with Xen's control state for its axis. Wheels, touch pans, thumb drags and track presses all move the same offset. The overlay paints inside its viewport's clip and layer, including nested extension boxes and popups. It hides after 800 ms of inactivity except on overflowing language choices, long binding help and bounded transfer lists. The continuous Settings sheet keeps its group marks visible and maps them to the whole document, not the thumb's travel.
 
-The [Xen engine](https://github.com/axxa-dev/Xen), taken from crates.io at one exact development version, provides the window host and software, OpenGL ES and Vulkan rendering. `xen-kit` provides controls and `xen-vector` reads the interface's vector artwork. A scene description is inspectable by the screen tests; it is not evidence that a platform screen reader can use it. See [building and measuring the window](development.md#graphics-renderer) and [the Android lifecycle](#android-window-lifecycle).
+The [Xen engine](https://github.com/axxa-dev/Xen), taken from crates.io at one exact development version, provides the window host and software, OpenGL (OpenGL ES on Android), Vulkan and macOS Metal rendering. `xen-kit` provides controls and `xen-vector` reads the interface's vector artwork. A scene description is inspectable by the screen tests; it is not evidence that a platform screen reader can use it. See [building and measuring the window](development.md#graphics-renderer) and [the Android lifecycle](#android-window-lifecycle).
 
 ## The owner, its windows, and recovery (desktop)
 

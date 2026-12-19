@@ -698,7 +698,6 @@ mod tests {
             ("xen-vector", "Xen"),
             ("xen-fonts", "Xen"),
             ("freya-skia-safe", "Skia"),
-            ("winit", "Xen"),
             // Byte buffers from the Tokio project (tokio-rs/bytes, MIT), used with its runtime.
             ("bytes", "Tokio"),
         ];
@@ -727,6 +726,10 @@ mod tests {
             ),
             ("rqrr", "used only by the opt-in emulator integration test"),
             ("fs2", "a lock on one file; invisible to a person"),
+            (
+                "ndk",
+                "names one Android configuration value (night mode) of the activity Xen hosts",
+            ),
             (
                 "objc2",
                 "checks framework availability for the macOS Service Management integration",

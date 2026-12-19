@@ -223,7 +223,7 @@ impl State {
                     cx,
                     self.opener.as_ref(),
                     peersus_app::languages::SHARE_URL,
-                    "Could not open a browser.",
+                    super::about::NO_BROWSER,
                 );
             }
             _ => return false,

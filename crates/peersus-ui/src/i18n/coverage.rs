@@ -381,6 +381,7 @@ const WINDOW_NAMES: &[&str] = &[
     "Android",
     "Linux",
     "Windows",
+    "Metal",
     "OpenGL",
     "Vulkan",
     "OpenGL ES",

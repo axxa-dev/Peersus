@@ -359,8 +359,6 @@ impl Runtime {
         }
     }
 
-    /// Hands the folder a received file was saved into to this device's file manager. The folder comes from the owner's own
-    /// record of that transfer, never from the one who asks; the opener runs beside the loop and its failure is said when it ends.
     /// Opens, through the system, a received file: the one the platform placed (`Transfer::placed_file`) or, on a desktop
     /// whose opener takes a path, the one saved here (`Transfer::saved_file`). The address or path comes from the owner's
     /// own record of that transfer, never from the one who asks; the platform's opener runs beside the loop and its failure
@@ -373,10 +371,10 @@ impl Runtime {
             .find(|candidate| candidate.id == transfer)
             .ok_or(NOTHING_TO_OPEN)?;
         let placed = found.placed_file().map(str::to_owned);
-        #[cfg(target_os = "linux")]
-        let saved = found.saved_file().map(std::path::Path::to_path_buf);
-        #[cfg(not(target_os = "linux"))]
-        let saved: Option<std::path::PathBuf> = None;
+        // Only a Linux desktop's opener takes a path; elsewhere a file is opened only by the platform's address.
+        let saved = cfg!(target_os = "linux")
+            .then(|| found.saved_file().map(std::path::Path::to_path_buf))
+            .flatten();
         drop(transfers);
         if placed.is_none() && saved.is_none() {
             return Err(NOTHING_TO_OPEN);
@@ -388,21 +386,19 @@ impl Runtime {
         if self.folder_reveals.len() >= SHOWN_AT_ONCE {
             return Err("A file is already being opened");
         }
-        match (placed, saved) {
-            (Some(address), _) => {
-                self.folder_reveals
-                    .spawn(async move { platform.open_received(address).await });
+        // The platform's own address first, then the path it was saved at.
+        self.folder_reveals.spawn(async move {
+            match (placed, saved) {
+                (Some(address), _) => platform.open_received(address).await,
+                (None, Some(path)) => platform.open_saved_file(path).await,
+                (None, None) => Err(NOTHING_TO_OPEN),
             }
-            #[cfg(target_os = "linux")]
-            (None, Some(path)) => {
-                self.folder_reveals
-                    .spawn(async move { platform.open_saved_file(path).await });
-            }
-            _ => return Err(crate::platform_services::OPENING_RECEIVED_UNSUPPORTED),
-        }
+        });
         Ok(())
     }
 
+    /// Hands the folder a received file was saved into to this device's file manager. The folder comes from the owner's own
+    /// record of that transfer, never from the one who asks; the opener runs beside the loop and its failure is said when it ends.
     pub(super) fn show_transfer_folder(&mut self, transfer: &str) -> Result<(), &'static str> {
         let folder = self
             .network

@@ -981,6 +981,7 @@ public class MainActivity extends XenActivity {
         PluginBridge.pause(this);
         windowInFront(false);
         TransferService.paused();
+        InputRecoveryProvider.paused(this);
         TransferNotifications.visible(this, false);
         PostedNotifications.visible(this, false);
         // A camera must not stay open when the application is not in front: it is closed, and opened again if asked.

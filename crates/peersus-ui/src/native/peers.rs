@@ -5,7 +5,7 @@ mod pairing;
 use super::{
     Action,
     flow::{BUTTON, Flow, Overflow, PageArea},
-    icons,
+    icons, identity,
     room::Cx,
     send::SendNotice,
     shell::{Frame, Rgb},
@@ -26,10 +26,9 @@ use peersus_core::{
 use std::{
     cell::RefCell,
     collections::HashMap,
-    hash::{DefaultHasher, Hash, Hasher},
     time::{Duration, Instant},
 };
-use xen::{Description, Editor, Event, Input, InputKind, Keystroke, Rect, Redraw, Role};
+use xen::{Description, Editor, Event, Input, InputKind, Rect, Redraw, Role};
 use xen_kit::{GlideState, OverflowLine};
 
 const AVATAR: f32 = 40.;
@@ -41,14 +40,7 @@ fn target(act: Act) -> Action {
     Action::Peers(act)
 }
 
-/// A press stays with the same device even if discovery or the owner reorders a list.
-fn identity(value: impl Hash) -> u64 {
-    let mut hash = DefaultHasher::new();
-    value.hash(&mut hash);
-    hash.finish()
-}
-
-fn known(view: &View, key: u64) -> Option<&Device> {
+pub(super) fn known(view: &View, key: u64) -> Option<&Device> {
     let mut devices = view
         .devices
         .iter()
@@ -75,6 +67,35 @@ impl Frame<'_> {
             page.viewport.w = rect.w;
         } else {
             page.viewport = rect;
+        }
+        let language = i18n::Shown {
+            language: self.language,
+            revision: view.languages.revision,
+        };
+        if state.history_language != Some(language) {
+            state.history = view::histories(&view.transfers)
+                .into_iter()
+                .map(|(peer, (shown, more))| {
+                    let mut lines: Vec<_> = shown
+                        .into_iter()
+                        .map(|item| view::history_line_in(self.language, item))
+                        .collect();
+                    if more > 0 {
+                        let count = more.to_string();
+                        lines.push(i18n::format(
+                            self.language,
+                            "+ {count} more",
+                            &[("count", &count)],
+                        ));
+                    }
+                    (peer.to_owned(), lines)
+                })
+                .collect();
+            state.met = view::unpaired_with_history(&view.devices, &view.transfers)
+                .into_iter()
+                .map(|(id, name)| (id.to_owned(), name.map(str::to_owned)))
+                .collect();
+            state.history_language = Some(language);
         }
         let address = view::address_words_in(self.language);
         self.scrolled(page, scroll, Action::PageScroll, |frame, flow| {
@@ -146,12 +167,12 @@ impl Frame<'_> {
         }
         self.section(flow, "PAIRED PEERS");
         flow.gap(18.);
-        for index in 0..view.devices.len() {
+        for (index, device) in view.devices.iter().enumerate() {
             if index > 0 {
                 flow.gap(10.);
             }
             self.card(flow, |frame: &mut Frame<'_>, flow: &mut Flow| {
-                frame.device(view, index, flow, state, address)
+                frame.device(view, device, flow, state, address)
             });
         }
         if view.devices.is_empty() {
@@ -159,23 +180,24 @@ impl Frame<'_> {
             self.words(flow, none, 16., palette.muted, false);
         }
         // Devices met by a code and never paired have no saved entry, but what was exchanged with them is a history too.
-        let met = view::unpaired_with_history(&view.devices, &view.transfers);
-        if met.is_empty() {
+        if state.met.is_empty() {
             flow.y = flow.y.max(bottom);
             return;
         }
         flow.gap(18.);
         self.section(flow, "MET BY CODE");
         flow.gap(18.);
-        for (index, (peer, name)) in met.iter().enumerate() {
+        for (index, (peer, name)) in state.met.iter().enumerate() {
             if index > 0 {
                 flow.gap(10.);
             }
             self.card(flow, |frame: &mut Frame<'_>, flow: &mut Flow| {
-                let name = name.unwrap_or_else(|| frame.tr("Another device"));
-                let state = (frame.tr("NOT PAIRED"), frame.palette.muted);
-                frame.head(flow, (name, None), state, None, 0.);
-                frame.history(view, peer, flow);
+                let name = name
+                    .as_deref()
+                    .unwrap_or_else(|| frame.tr("Another device"));
+                let status = (frame.tr("NOT PAIRED"), frame.palette.muted);
+                frame.head(flow, (name, None), status, None, 0.);
+                frame.history(state, peer, flow);
             });
         }
         flow.y = flow.y.max(bottom);
@@ -367,18 +389,13 @@ impl Frame<'_> {
     fn device(
         &mut self,
         view: &View,
-        index: usize,
+        device: &Device,
         flow: &mut Flow,
         state: &State,
         address: &view::AddressWords,
     ) {
-        let Some(device) = view.devices.get(index) else {
-            return;
-        };
         let palette = self.palette;
-        let Ok(number) = u16::try_from(index) else {
-            return;
-        };
+        let key = identity(&device.id);
         let send = self.tr("Send");
         let forget = self.tr("Forget");
         let (send_width, forget_width) = (self.button_width(send), self.button_width(forget));
@@ -394,7 +411,7 @@ impl Frame<'_> {
             beside,
         );
         let online = state.can_send(device);
-        let send_action = target(Act::Send(identity(&device.id)));
+        let send_action = target(Act::Send(key));
         if stack {
             flow.gap(10.);
             let first = flow.take(BUTTON);
@@ -402,7 +419,7 @@ impl Frame<'_> {
             let second = flow.take(BUTTON);
             if flow.draw {
                 self.button(first, send, send_action, online);
-                self.button(second, forget, Action::Forget(number), true);
+                self.button(second, forget, Action::Forget(key), true);
             }
         } else if flow.draw {
             let y = (row.h - BUTTON) / 2.;
@@ -415,7 +432,7 @@ impl Frame<'_> {
             self.button(
                 row.at(row.w - forget_width, y, forget_width, BUTTON),
                 forget,
-                Action::Forget(number),
+                Action::Forget(key),
                 true,
             );
         }
@@ -431,8 +448,8 @@ impl Frame<'_> {
             }
         }
         flow.gap(10.);
-        self.link_test(view, device, number, flow, state, address);
-        self.history(view, &device.id, flow);
+        self.link_test(view, device, key, flow, state, address);
+        self.history(state, &device.id, flow);
     }
 
     /// Testing the way to a device, and what the test found.
@@ -440,7 +457,7 @@ impl Frame<'_> {
         &mut self,
         view: &View,
         device: &Device,
-        number: u16,
+        key: u64,
         flow: &mut Flow,
         state: &State,
         words: &view::AddressWords,
@@ -451,7 +468,6 @@ impl Frame<'_> {
         let test_width = self.button_width(test).min(flow.w);
         let panel_width = (self.button_width(&words.title) + 32.).min(flow.w);
         let panel = state.panels.get(&device.id);
-        let key = identity(&device.id);
         let first = flow.take(BUTTON);
         let second = if self.form != view::Form::Wide && first.w >= test_width + 8. + panel_width {
             first.at(test_width + 8., 0., panel_width, BUTTON)
@@ -468,7 +484,7 @@ impl Frame<'_> {
             self.button(
                 first.at(0., 0., test_width, BUTTON),
                 test,
-                Action::TestLink(number),
+                Action::TestLink(key),
                 !trying,
             );
             self.button(second, &words.title, target(Act::Toggle(key)), true);
@@ -534,33 +550,20 @@ impl Frame<'_> {
         self.words(flow, &advice, 13., palette.muted, false);
         if !trying {
             flow.gap(4.);
-            self.button_row(flow, "Close", Action::CloseTest(number), true);
+            self.button_row(flow, "Close", Action::CloseTest(key), true);
         }
     }
 
     /// The last things sent to and received from a device.
-    fn history(&mut self, view: &View, peer: &str, flow: &mut Flow) {
-        let (palette, language) = (self.palette, self.language);
-        let (shown, more) = view::history_shown(peer, &view.transfers);
-        if !shown.is_empty() {
+    fn history(&mut self, state: &State, peer: &str, flow: &mut Flow) {
+        let Some(lines) = state.history.get(peer) else {
+            return;
+        };
+        flow.gap(10.);
+        self.words(flow, self.tr("HISTORY"), 11., self.palette.muted, false);
+        for line in lines {
             flow.gap(10.);
-            let caption = self.tr("HISTORY");
-            self.words(flow, caption, 11., palette.muted, false);
-        }
-        for item in shown {
-            flow.gap(10.);
-            self.words(
-                flow,
-                &view::history_line_in(language, item),
-                13.,
-                palette.muted,
-                false,
-            );
-        }
-        if more > 0 {
-            flow.gap(10.);
-            let words = i18n::format(language, "+ {count} more", &[("count", &more.to_string())]);
-            self.words(flow, &words, 13., palette.muted, false);
+            self.words(flow, line, 13., self.palette.muted, false);
         }
     }
 }
@@ -604,6 +607,10 @@ pub(crate) struct State {
     pair: Pairing,
     focus: Option<Focus>,
     panels: HashMap<String, Panel>,
+    /// The history lines and the devices met by a code, made once per owner reading and language, not in every layout pass.
+    history_language: Option<i18n::Shown>,
+    history: HashMap<String, Vec<String>>,
+    met: Vec<(String, Option<String>)>,
     sending: HashMap<String, Request<Option<SendNotice>>>,
     pairable: Vec<Stranger>,
     nearby: Request<()>,
@@ -627,6 +634,7 @@ impl State {
     }
 
     pub(super) fn refreshed(&mut self, view: &View, _link: Option<&Link>) {
+        self.history_language = None;
         self.reduced = view.settings.reduced_motion;
         self.nearby_on = view.settings.nearby_send;
         if self.nearby_on {
@@ -833,10 +841,6 @@ impl State {
                 self.panels.get_mut(id)?.editor.get_mut(),
             )),
         }
-    }
-
-    pub(super) fn key(&mut self, _key: &Keystroke<'_>, _cx: &mut Cx<'_>) -> bool {
-        false
     }
 }
 

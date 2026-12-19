@@ -13,7 +13,75 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{mpsc, watch};
-use xen::{Element, Picture, Rect, Surface};
+use xen::{Drag, DragPhase, Element, Picture, Rect, Surface};
+
+/// A scanner keeps the disc captured at pointer down even when the page scrolls.
+/// Xen's captured drag and the tap slop are in window pixels, not layout pixels.
+#[derive(Default)]
+pub(in crate::native) struct ScannerTap {
+    disc: Rect,
+    scale: f32,
+    contact: Option<Contact>,
+}
+
+struct Contact {
+    began: Duration,
+    disc: Rect,
+    scale: f32,
+    touch: view::Touch,
+    last_y: f32,
+}
+
+impl ScannerTap {
+    pub(in crate::native) fn place(&mut self, disc: Rect, scale: f32) {
+        self.disc = Rect::new(
+            disc.x * scale,
+            disc.y * scale,
+            disc.w * scale,
+            disc.h * scale,
+        );
+        self.scale = scale;
+    }
+
+    /// Return the duration of a completed tap. Only Receive distinguishes a hold.
+    pub(in crate::native) fn drag(&mut self, drag: Drag, scroll: impl FnOnce(f32)) -> Option<u64> {
+        let point = drag.point;
+        let local = |disc: Rect| (point.0 - disc.x, point.1 - disc.y);
+        match drag.phase {
+            // A disc that was never drawn has no place, and its scale would divide a scroll by zero.
+            DragPhase::Start if self.scale > 0. => {
+                let mut touch = view::Touch::new(self.disc.w);
+                touch.down(local(self.disc), point, 0);
+                self.contact = Some(Contact {
+                    began: drag.time,
+                    disc: self.disc,
+                    scale: self.scale,
+                    touch,
+                    last_y: point.1,
+                });
+            }
+            DragPhase::Start | DragPhase::Cancel => self.contact = None,
+            DragPhase::Move | DragPhase::End => {
+                let contact = self.contact.as_mut()?;
+                contact.touch.moved(point);
+                if !contact.touch.is_down() {
+                    scroll((contact.last_y - point.1) / contact.scale);
+                }
+                contact.last_y = point.1;
+                if drag.phase == DragPhase::End {
+                    let mut contact = self.contact.take()?;
+                    let elapsed = drag.time.saturating_sub(contact.began);
+                    let ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+                    return contact
+                        .touch
+                        .up(local(contact.disc), point, ms)
+                        .then_some(ms);
+                }
+            }
+        }
+        None
+    }
+}
 
 /// The expensive part of showing a code depends on the code and the physical
 /// pixels available. Recompute it on a resize, not on every tick of its fuse.

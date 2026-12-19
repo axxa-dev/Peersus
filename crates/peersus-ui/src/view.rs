@@ -426,7 +426,7 @@ pub struct View {
     pub devices: Vec<Device>,
     pub approvals: Vec<Approval>,
     pub extension_prompts: Vec<peersus_core::model::ExtensionPrompt>,
-    /// The notifications to show now, as cards (see [`notification_cards`]).
+    /// The notifications to show now, as cards, in the language shown (see [`notification_cards_in`]).
     pub notifications: Vec<NotificationCard>,
     /// What the owner keeps for the person to read later, as cards, newest first (see [`kept_cards`]).
     pub kept: Vec<KeptCard>,
@@ -566,7 +566,11 @@ impl View {
                 .collect(),
             approvals,
             extension_prompts: snapshot.extension_prompts.clone(),
-            notifications: notification_cards(&snapshot.notifications, &snapshot.plugins),
+            notifications: notification_cards_in(
+                i18n::shown(&snapshot.languages).language,
+                &snapshot.notifications,
+                &snapshot.plugins,
+            ),
             kept: kept_cards(&snapshot.kept, &snapshot.plugins),
             transfers: snapshot
                 .transfers
@@ -1318,13 +1322,15 @@ pub fn circle_words_in(
     }
 }
 
-pub fn circle_time_in(
-    language: Language,
+/// How long the files of the drawn code still wait for an answer, in whole seconds, by the earliest of their deadlines: `None`
+/// unless the circle waits for approval and a waiting file has a deadline. A number, so that whoever draws the clock knows when
+/// it stops whatever the words of the language shown.
+pub(crate) fn circle_seconds_left(
     circle: &CodeCircle,
     drawn: u64,
     transfers: &[Progress],
     now: u64,
-) -> Option<String> {
+) -> Option<u64> {
     if !matches!(circle, CodeCircle::WaitingForApproval { .. }) {
         return None;
     }
@@ -1333,13 +1339,12 @@ pub fn circle_time_in(
         .filter(|item| !item.incoming && item.code == Some(drawn) && item.phase == Phase::Waiting)
         .filter_map(|item| item.expires_at)
         .min()?;
-    time_left(Some(soonest), now).map(|seconds| {
-        i18n::format(
-            language,
-            "ENDS IN {time}",
-            &[("time", &clock_words(seconds))],
-        )
-    })
+    time_left(Some(soonest), now)
+}
+
+/// A countdown as the Send circle and an offer say it.
+pub(crate) fn countdown_in(language: Language, left: u64) -> String {
+    i18n::format(language, "ENDS IN {time}", &[("time", &clock_words(left))])
 }
 
 /// How many chosen files are named under the circle before the rest are counted. A bound on what is drawn, not on what is sent:
@@ -2067,29 +2072,33 @@ pub fn size_in_words(bytes: u64) -> String {
 /// are, so what is read there is bounded and never a list that grows for ever.
 pub const MOST_UNDER_DEVICE: usize = 5;
 
-/// What passed with the device `peer` that is over, newest first, from the ONE list of transfers (the same that Send, Receive and
-/// Settings read, so that forgetting it there forgets it here). Matched on the identity of the device and never on the name it
-/// gave itself, which two devices can share and anyone can set. A transfer refused before it was ever shown carries no name and
-/// says nothing a person would read, so it is not one.
-pub fn history_with<'a>(peer: &str, transfers: &'a [Progress]) -> Vec<&'a Progress> {
-    // The list keeps transfers in the order they were made, so the newest is the last: no time is invented to sort them by.
+/// The exchanges a history names, in the order of the record: what is still going is not one, and neither is a file refused
+/// before it was ever shown, which carries no name.
+fn exchanges(transfers: &[Progress]) -> impl DoubleEndedIterator<Item = &Progress> {
     transfers
         .iter()
-        .rev()
-        .filter(|item| {
-            item.peer == peer
-                && item.phase.is_over()
-                && (!item.name.is_empty() || !item.item.is_file())
-        })
-        .collect()
+        .filter(|item| item.phase.is_over() && (!item.name.is_empty() || !item.item.is_file()))
 }
 
-/// The part of [`history_with`] a device's page names, and how many more there are than it names.
-pub fn history_shown<'a>(peer: &str, transfers: &'a [Progress]) -> (Vec<&'a Progress>, usize) {
-    let mut all = history_with(peer, transfers);
-    let more = all.len().saturating_sub(MOST_UNDER_DEVICE);
-    all.truncate(MOST_UNDER_DEVICE);
-    (all, more)
+/// What passed with each device that is over, from the ONE list of transfers (the same that Send, Receive and Settings read, so
+/// that forgetting it there forgets it here): per device, its latest [`MOST_UNDER_DEVICE`] newest first, and how many more there
+/// are than its page names. Matched on the identity of the device and never on the name it gave itself, which two devices can
+/// share and anyone can set. A transfer refused before it was ever shown carries no name and says nothing a person would read,
+/// so it is not one. One pass for every device, so a page reads the list once per change and not once per device.
+pub fn histories(
+    transfers: &[Progress],
+) -> std::collections::HashMap<&str, (Vec<&Progress>, usize)> {
+    let mut all = std::collections::HashMap::<&str, (Vec<&Progress>, usize)>::new();
+    // The list keeps transfers in the order they were made, so the newest is the last: no time is invented to sort them by.
+    for item in exchanges(transfers).rev() {
+        let (shown, more) = all.entry(item.peer.as_str()).or_default();
+        if shown.len() < MOST_UNDER_DEVICE {
+            shown.push(item);
+        } else {
+            *more += 1;
+        }
+    }
+    all
 }
 
 /// One line of the history under a device: which way the file went, its name and how it ended.
@@ -2195,7 +2204,10 @@ impl NotificationCard {
 /// its place before any that only passes: a question is never pushed off the screen by sentences that came after it. Of those
 /// that pass, the newest are kept. How far a notification reaches does not matter here: whatever is on show is drawn in the
 /// window, and what else is done with one that reaches outside is not the window's.
-pub fn notification_cards(
+/// The owner's warning that an extension lacks a permission is put in `language` with the permission named in it; an
+/// extension's own words are shown as written.
+pub fn notification_cards_in(
+    language: Language,
     posted: &[peersus_core::model::PostedNotification],
     plugins: &[PluginInfo],
 ) -> Vec<NotificationCard> {
@@ -2223,10 +2235,11 @@ pub fn notification_cards(
                 NotificationSource::MissingPermission(cause) => Some(display_name(&cause.plugin)),
             },
             text: match &posted.source {
-                NotificationSource::MissingPermission(cause) => posted
-                    .notification
-                    .text
-                    .replace("{permission}", &cause.permission.name),
+                NotificationSource::MissingPermission(cause) => i18n::format(
+                    language,
+                    &posted.notification.text,
+                    &[("permission", &cause.permission.name)],
+                ),
                 _ => posted.notification.text.clone(),
             },
             buttons: posted.notification.buttons.clone(),
@@ -2247,7 +2260,11 @@ pub fn outside_cards(snapshot: &peersus_core::model::Snapshot) -> Vec<Notificati
         .filter(|posted| posted.notification.reach == peersus_api::notification::Reach::Outside)
         .cloned()
         .collect();
-    notification_cards(&outside, &snapshot.plugins)
+    notification_cards_in(
+        i18n::shown(&snapshot.languages).language,
+        &outside,
+        &snapshot.plugins,
+    )
 }
 
 /// The name an extension is shown by: the one it is installed under, or its id while it has none.
@@ -2486,19 +2503,12 @@ pub fn unpaired_with_history<'a>(
     devices: &[Device],
     transfers: &'a [Progress],
 ) -> Vec<(&'a str, Option<&'a str>)> {
-    let mut seen: Vec<(&str, Option<&str>)> = Vec::new();
-    for item in transfers
-        .iter()
-        .filter(|item| item.phase.is_over() && (!item.name.is_empty() || !item.item.is_file()))
-    {
-        if devices.iter().any(|device| device.id == item.peer)
-            || seen.iter().any(|(peer, _)| *peer == item.peer)
-        {
-            continue;
-        }
-        seen.push((item.peer.as_str(), item.from.as_deref()));
-    }
-    seen
+    let mut seen: std::collections::HashSet<_> =
+        devices.iter().map(|device| device.id.as_str()).collect();
+    exchanges(transfers)
+        .filter(|item| seen.insert(item.peer.as_str()))
+        .map(|item| (item.peer.as_str(), item.from.as_deref()))
+        .collect()
 }
 
 /// Show waiting and running files first, in their original order, then the newest history.
@@ -2563,35 +2573,27 @@ impl TransferFilter {
     }
 }
 
-/// What the Transfers tab lists: the transfers that pass `filter` and whose file name, the name the other device gave itself, or
-/// the device it was with contain `query` (letters of either case count the same; an empty query admits all). In the order of the
-/// record: the list that draws them puts what is going first and then the newest of what is over ([`transfer_list`]), once. Ordering
-/// here too turned that order over again and put the oldest first. Presentation only: the record is untouched.
-pub fn find_transfers<'a>(
-    transfers: &'a [Progress],
-    query: &str,
-    filter: TransferFilter,
-) -> Vec<&'a Progress> {
+/// Whether the Transfers tab lists `item`: it passes `filter`, and its file name, the name the other device gave itself, or the
+/// device it was with contain `query` (letters of either case count the same; an empty query admits all). Presentation only: the
+/// record is untouched.
+fn transfer_matcher(query: &str, filter: TransferFilter) -> impl Fn(&Progress) -> bool {
     let needle = query.trim().to_lowercase();
-    let matches = |item: &Progress| {
-        needle.is_empty()
-            || item
-                .name_in(Language::ENGLISH)
-                .to_lowercase()
-                .contains(&needle)
-            || item
-                .received_text()
-                .is_some_and(|receipt| receipt.text.as_str().to_lowercase().contains(&needle))
-            || item
-                .from
-                .as_deref()
-                .is_some_and(|from| from.to_lowercase().contains(&needle))
-            || item.peer.to_lowercase().starts_with(&needle)
-    };
-    transfers
-        .iter()
-        .filter(|item| filter.admits(item) && matches(item))
-        .collect()
+    move |item| {
+        filter.admits(item)
+            && (needle.is_empty()
+                || item
+                    .name_in(Language::ENGLISH)
+                    .to_lowercase()
+                    .contains(&needle)
+                || item
+                    .received_text()
+                    .is_some_and(|receipt| receipt.text.as_str().to_lowercase().contains(&needle))
+                || item
+                    .from
+                    .as_deref()
+                    .is_some_and(|from| from.to_lowercase().contains(&needle))
+                || item.peer.to_lowercase().starts_with(&needle))
+    }
 }
 
 /// The transfers that are over and not yet put away with X. X only hides what is over, for the person's eyes: the record is kept,
@@ -3609,12 +3611,24 @@ pub struct Sections<'a> {
     pub history: Vec<&'a Progress>,
 }
 
-pub fn sections<'a>(found: &'a [Progress]) -> Sections<'a> {
-    let going: Vec<&Progress> = transfer_list(found)
-        .filter(|item| !item.phase.is_over())
+/// The [`Sections`] of what `query` and `filter` admit, with at most `history_limit` rows of the history. The bound comes after
+/// the search, so a match is never hidden behind rows that do not match, and the search of the history stops at the bound.
+pub fn sections<'a>(
+    transfers: &'a [Progress],
+    query: &str,
+    filter: TransferFilter,
+    history_limit: usize,
+) -> Sections<'a> {
+    let matches = transfer_matcher(query, filter);
+    let going = transfers
+        .iter()
+        .filter(|item| !item.phase.is_over() && matches(item))
         .collect();
-    let history: Vec<&Progress> = transfer_list(found)
-        .filter(|item| item.phase.is_over())
+    let history = transfers
+        .iter()
+        .rev()
+        .filter(|item| item.phase.is_over() && matches(item))
+        .take(history_limit)
         .collect();
     Sections { going, history }
 }
@@ -3622,6 +3636,10 @@ pub fn sections<'a>(found: &'a [Progress]) -> Sections<'a> {
 #[cfg(test)]
 mod history_sections_tests {
     use super::*;
+
+    fn sections(found: &[Progress]) -> Sections<'_> {
+        super::sections(found, "", TransferFilter::All, usize::MAX)
+    }
 
     fn one(id: &str, phase: Phase) -> Progress {
         Progress {
@@ -3846,7 +3864,7 @@ pub const FADE_MS: u64 = 600;
 
 /// The number of a lap of the circle: files chosen, sent, ended. A fade belongs to the lap it was started for, and does nothing once a newer lap
 /// has begun (new files chosen, or a new send): the same rule as a touch's number, for the same reason.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Lap(u64);
 
 impl Lap {

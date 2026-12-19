@@ -16,7 +16,6 @@ use super::{
 };
 #[cfg(not(target_os = "android"))]
 pub(super) use startup::launch;
-pub(crate) use startup::renderer;
 pub use startup::window_options;
 pub(crate) use state::{Act, State};
 use std::time::Duration;
@@ -40,13 +39,32 @@ pub(crate) fn chord(key: &xen::Keystroke<'_>) -> Option<peersus_api::chord::Chor
     };
     let pressed = match key.key {
         Character(" ") => K::Space,
-        Character(text) if text.len() == 1 => match text.as_bytes()[0] {
-            letter if letter.is_ascii_alphabetic() => {
-                K::Letter(char::from(letter.to_ascii_lowercase()))
+        Character(text) if text.len() == 1 && text.as_bytes()[0].is_ascii_alphabetic() => {
+            K::Letter(char::from(text.as_bytes()[0].to_ascii_lowercase()))
+        }
+        Character(text) if text.len() == 1 && text.as_bytes()[0].is_ascii_digit() => {
+            K::Digit(text.as_bytes()[0] - b'0')
+        }
+        // A shifted digit may print punctuation, and a non-Latin or dead key
+        // may not print a letter in the shortcut alphabet at all.
+        Character(_) | xen::KeyValue::Dead(_) | xen::KeyValue::Unidentified => {
+            use xen::KeyCode::*;
+            let code = key.code?;
+            let digits = [
+                Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+            ];
+            if let Some(n) = digits.iter().position(|k| *k == code) {
+                K::Digit(n as u8)
+            } else {
+                let letters = [
+                    KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM,
+                    KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
+                ];
+                K::Letter(char::from(
+                    b'a' + letters.iter().position(|k| *k == code)? as u8,
+                ))
             }
-            digit @ b'0'..=b'9' => K::Digit(digit - b'0'),
-            _ => return None,
-        },
+        }
         Named(N::Enter) => K::Enter,
         Named(N::Tab) => K::Tab,
         Named(N::Escape) => K::Escape,
@@ -76,7 +94,6 @@ pub(crate) fn chord(key: &xen::Keystroke<'_>) -> Option<peersus_api::chord::Chor
             .position(|k| *k == key)? as u8
                 + 1,
         ),
-        _ => return None,
     };
     Chord::new(held, pressed)
 }

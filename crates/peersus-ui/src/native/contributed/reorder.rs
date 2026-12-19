@@ -82,6 +82,7 @@ impl Order {
         if drag.until.is_none() {
             self.offsets.insert(moved.id.clone(), drag.at - drag.from);
         }
+        self.slides.retain(|id, _| self.offsets.contains_key(id));
     }
 
     pub fn carried(&self, id: &str) -> bool {
@@ -187,4 +188,32 @@ impl Order {
             scene.request_frame_in(until.saturating_duration_since(scene.now()));
         }
     }
+}
+
+#[test]
+fn replacing_siblings_while_dragging_retires_their_slides() {
+    use super::tests::{DESKTOP, centre, host, node, region, replace};
+    use serde_json::json;
+    use xen::Pointer;
+    let tree = |id: &str| {
+        let row = |id: &str| {
+            json!({"k":"box", "id":id, "observe":["press", "reorder"],
+            "style":{"width":{"unit":"px","value":260}, "height":{"unit":"px","value":56}}})
+        };
+        node(json!({"k":"column", "children":[row(id),row("held")]}))
+    };
+    let mut h = host(tree("original"), DESKTOP);
+    let (x, y) = centre(region(&h, Role::Button, "held"));
+    h.press(Pointer::Mouse, x, y);
+    h.move_to(Pointer::Mouse, x, y - 70.);
+    h.frame();
+    for sibling in ["second", "third", "last"] {
+        replace(&mut h, tree(sibling));
+        h.frame();
+        let order = &h.app().pages.page.input.order;
+        assert!(order.carrying("held"));
+        assert!(order.slides.contains_key(sibling));
+        assert_eq!(order.slides.len(), 2);
+    }
+    h.leave(Pointer::Mouse, x, y - 70.);
 }

@@ -153,16 +153,17 @@ fn reduced_motion_keeps_a_clipped_device_status_readable_without_a_running_glide
     snapshot.settings.reduced_motion = true;
     for size in SIZES {
         let mut host = open(&snapshot, size);
-        let before = target(&host, Act::Device(0));
+        let atlas = Act::Device(identity("id-Atlas"));
+        let before = target(&host, atlas);
         assert!(!shows(&host, message));
-        let (x, y) = point(&host, Act::Device(0));
+        let (x, y) = point(&host, atlas);
         host.press(Pointer::Touch(1), x, y);
         host.frame();
         assert!(shows(&host, message));
-        assert!(target(&host, Act::Device(0)).h > before.h);
+        assert!(target(&host, atlas).h > before.h);
         host.leave(Pointer::Touch(1), x, y);
         host.frame();
-        assert_eq!(target(&host, Act::Device(0)).h, before.h);
+        assert_eq!(target(&host, atlas).h, before.h);
         assert!(host.app().send.chosen.is_empty());
     }
 }

@@ -14,6 +14,7 @@ use super::{
 use crate::{
     i18n::{self, Language},
     link::{Link, Platform, UrlOpener},
+    renderer_settings::{self, saved_backend},
     view::{self, View},
 };
 use peersus_core::{
@@ -21,9 +22,7 @@ use peersus_core::{
     model::{CaptureState, Command, TimelineEntry},
 };
 use peersus_diagnostics::trail;
-use xen::{
-    Align, Backend, Editor, Element, Event, Keystroke, Redraw, RendererFailure, RendererStatus,
-};
+use xen::{Align, Backend, Editor, Element, Event, Keystroke, Redraw, RendererStatus};
 use xen_kit::{GlideState, OverflowLine};
 
 const CAPTURE: &str = "Crash capture";
@@ -260,21 +259,7 @@ impl State {
 }
 
 fn backend_name(language: Language, backend: Backend) -> &'static str {
-    match backend {
-        Backend::OpenGl if cfg!(target_os = "android") => "OpenGL ES",
-        Backend::OpenGl => "OpenGL",
-        Backend::Software => i18n::translate(language, "Software"),
-        Backend::Vulkan => "Vulkan",
-    }
-}
-
-fn saved_backend(saved: Renderer) -> Option<Backend> {
-    match saved {
-        Renderer::Auto => None,
-        Renderer::Software => Some(Backend::Software),
-        Renderer::OpenGl => Some(Backend::OpenGl),
-        Renderer::Vulkan => Some(Backend::Vulkan),
-    }
+    i18n::translate(language, renderer_settings::backend_name(backend))
 }
 
 fn saved_name(language: Language, saved: Renderer) -> &'static str {
@@ -308,19 +293,9 @@ fn renderer_lines(
     };
     let mut lines = vec![first];
     for &(backend, failure) in &status.failures {
-        let key = match failure {
-            RendererFailure::NotCompiled => "{renderer} is not included in this build.",
-            RendererFailure::SoftwareAdapter => {
-                "Automatic selection skipped the basic {renderer} software adapter."
-            }
-            RendererFailure::Presentation => {
-                "{renderer} stopped working while this window was open."
-            }
-            _ => "{renderer} could not start on this display.",
-        };
         lines.push(i18n::format(
             language,
-            key,
+            renderer_settings::failure_words(failure),
             &[("renderer", backend_name(language, backend))],
         ));
     }
@@ -591,9 +566,7 @@ impl Frame<'_> {
     fn capture_status(&mut self, flow: &mut Flow, name: &str, state: CaptureState) {
         let status = self.tr(status_words(state));
         let width = if self.form == crate::view::Form::Wide {
-            self.width(status, 14. * self.scene.text_scale, false)
-                .ceil()
-                .min(flow.w * 0.6)
+            self.width(status, 14., false).ceil().min(flow.w * 0.6)
         } else {
             flow.w * 0.6 - 6.
         };

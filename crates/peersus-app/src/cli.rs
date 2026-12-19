@@ -48,7 +48,7 @@ pub struct Preferences {
     pub background: Option<bool>,
     #[arg(long)]
     pub device_name: Option<String>,
-    /// Graphics preference for the next window: auto, vulkan, opengl or software.
+    /// Graphics preference for the next window: auto, metal (macOS), vulkan, opengl or software.
     #[arg(long, value_parser = parse_renderer)]
     pub renderer: Option<Renderer>,
     #[arg(long, value_parser = parse_theme)]
@@ -1242,6 +1242,7 @@ mod tests {
     fn renderer_names_use_the_same_values_as_the_saved_preferences() {
         for (name, expected) in [
             ("auto", Renderer::Auto),
+            ("metal", Renderer::Metal),
             ("vulkan", Renderer::Vulkan),
             ("opengl", Renderer::OpenGl),
             ("software", Renderer::Software),
@@ -1249,7 +1250,7 @@ mod tests {
             let cli = Cli::try_parse_from(["peersus", "--renderer", name]).unwrap();
             assert_eq!(cli.preferences.renderer, Some(expected));
         }
-        for gone in ["gpu", "cpu", "metal"] {
+        for gone in ["gpu", "cpu"] {
             assert!(Cli::try_parse_from(["peersus", "--renderer", gone]).is_err());
         }
     }

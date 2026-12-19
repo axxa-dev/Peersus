@@ -10,7 +10,7 @@ mod receipt;
 mod tests;
 
 pub(super) use actions::{answer, text_action};
-pub(super) use code::{CodeScan, Drawn};
+pub(super) use code::{CodeScan, Drawn, ScannerTap};
 
 use super::{Action, flow::PageArea, room::Cx, shell::Frame, transfers};
 use crate::{
@@ -58,6 +58,11 @@ impl State {
     /// A receipt owns Back and the keyboard. An ordinary offer does not.
     pub(super) fn modal(&self) -> bool {
         self.receipt.open()
+    }
+
+    /// Release the modal without dismissing the receipt in the owner's record.
+    pub(super) fn owner_stopped(&mut self) {
+        self.receipt.clear();
     }
 
     pub(super) fn platform(&mut self, platform: &Platform) {

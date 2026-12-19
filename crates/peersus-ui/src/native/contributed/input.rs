@@ -92,6 +92,10 @@ impl Delivery {
         self.reason = None;
         self.refused = self.now.or_else(|| Some(Instant::now()));
     }
+    pub fn invalid(&mut self) {
+        self.refuse();
+        self.reason = Some(INVALID);
+    }
     fn multiple_files(&mut self) {
         self.refuse();
         self.reason = Some("This page takes one file at a time");

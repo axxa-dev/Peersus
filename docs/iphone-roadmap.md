@@ -15,7 +15,7 @@ Until both change, the work is this document.
 - **One process works.** On Android the owner already runs inside the application process (`crates/peersus-ui-android/src/lib.rs`). iOS forbids child processes, so it needs the same shape.
 - **The extension interpreter needs no JIT.** `wasmi` is a pure interpreter (`crates/peersus-plugin-runtime/Cargo.toml`), so it runs under iOS's ban on executable memory.
 - **Rendering and input are separate from the owner.** Xen can prepare a scene and rasterise it in software. A simulator experiment must still present those pixels on a UIKit surface. The Skia bindings in `peersus-render` concern extension canvases, not the first window.
-- **Winit supplies platform plumbing.** Check the UIKit backend for the version resolved by Xen before deciding which parts need an iOS adapter.
+- **Xen supplies the platform plumbing.** The engine has its own host per window system (Wayland, X11, Win32, AppKit, Android activity) and no UIKit host yet: an iOS window is a new host in the engine, not an adapter here.
 - **iroh lists iOS as supported.**
 
 ## What has to be written
@@ -44,7 +44,7 @@ These change the architecture contract in `AGENTS.md`, so they are decided befor
 Each stage has an entry condition. None has a date.
 
 **M0. One software-rendered Xen screen in the iOS simulator.**
-Entry: a Mac with Xcode and the Rust iOS targets, plus a review of the current Xen and Winit target gates.
+Entry: a Mac with Xcode and the Rust iOS targets, plus a review of the current Xen target gates.
 Work: build a minimal host, isolate desktop-only dependencies, open a UIKit window and present a static Xen scene.
 Result: evidence about actual simulator presentation and input, not just an in-memory raster or a successful link.
 
@@ -90,4 +90,4 @@ Sideloading is the right first route, not only the easy one: App Store review fo
 
 ## Before M0 starts
 
-Re-check the Xen host and Winit UIKit input support, the desktop-only dependency gates, iroh#3038 and Apple's distribution rules before committing to an implementation.
+Re-check the Xen hosts and whether one exists for UIKit, the desktop-only dependency gates, iroh#3038 and Apple's distribution rules before committing to an implementation.
