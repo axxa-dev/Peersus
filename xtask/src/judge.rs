@@ -309,6 +309,11 @@ fn shown(path: &str, value: f64) -> String {
     }
 }
 
+/// The best sample of each side with its unit, or N/A for a side that has none.
+fn sampled(path: &str, values: [Option<f64>; 2]) -> [String; 2] {
+    values.map(|value| value.map_or_else(|| "N/A".into(), |v| shown(path, v)))
+}
+
 /// The numbers a reader looks at first, in words: the size of each product program or
 /// extension package, and what was read from outside each measured program and its heap.
 fn headline(path: &str) -> Option<String> {
@@ -650,6 +655,13 @@ impl Comparison {
                 head.join(", ")
             ));
         }
+        for (path, counts, values) in &self.apart {
+            let [base, head] = sampled(path, *values);
+            lines.push(format!(
+                "Stage not compared: {path} {base} → {head} ({}/{} · {}/{} samples)",
+                counts[0], self.runs.0, counts[1], self.runs.1
+            ));
+        }
         for failure in &self.failures {
             lines.push(format!("Unavailable: {failure}"));
         }
@@ -677,8 +689,7 @@ impl Comparison {
         if let Some((_, counts, values)) = self.incomplete.iter().find(|(name, _, _)| name == path)
             && (*counts != [0, 0] || !optional(path))
         {
-            let [base, head] =
-                values.map(|value| value.map_or_else(|| "N/A".into(), |n| shown(path, n)));
+            let [base, head] = sampled(path, *values);
             return Some(format!("{base} → {head} **INCONCLUSIVE**"));
         }
         None
@@ -836,6 +847,45 @@ impl Comparison {
                 );
             }
         }
+        if !self.divided.is_empty() {
+            let names = |stages: &[String]| match stages {
+                [] => "none".to_owned(),
+                stages => stages
+                    .iter()
+                    .map(|stage| format!("`{stage}`"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            };
+            text.push_str("### Frame stages divided differently\n\n");
+            for (frame, [base, head]) in &self.divided {
+                let _ = writeln!(
+                    text,
+                    "- `{frame}`: baseline {}; after {}.",
+                    names(base),
+                    names(head)
+                );
+            }
+            let _ = writeln!(
+                text,
+                "\nA stage of one revision is not the same interval of work as the stage of that name in the other, so only `{WHOLE_FRAME}` is compared between them; the other stages decide nothing.\n"
+            );
+            let mut body = String::from(
+                "| Metric | Baseline | After | Samples (base / after) |\n|---|---:|---:|---|\n",
+            );
+            for (path, counts, values) in &self.apart {
+                let [base, head] = sampled(path, *values);
+                let _ = writeln!(
+                    body,
+                    "| `{path}` | {base} | {head} | {}/{} · {}/{} |",
+                    counts[0], self.runs.0, counts[1], self.runs.1
+                );
+            }
+            fold(
+                &mut text,
+                format!("Frame stage values not compared ({})", self.apart.len()),
+                &body,
+            );
+        }
         if !resources.is_empty() {
             fold(
                 &mut text,
@@ -849,8 +899,7 @@ impl Comparison {
             );
             for (path, counts, values) in &self.incomplete {
                 let name = headline(path).unwrap_or_else(|| format!("`{path}`"));
-                let [base, head] =
-                    values.map(|value| value.map_or_else(|| "N/A".into(), |v| shown(path, v)));
+                let [base, head] = sampled(path, *values);
                 let _ = writeln!(
                     body,
                     "| {name} | {base} | {head} | N/A | {}/{} · {}/{} |",
@@ -861,44 +910,6 @@ impl Comparison {
             fold(
                 &mut text,
                 format!("Not comparable ({})", self.incomplete.len()),
-                &body,
-            );
-        }
-        if !self.divided.is_empty() {
-            let names = |stages: &[String]| match stages {
-                [] => "none".to_owned(),
-                stages => stages
-                    .iter()
-                    .map(|stage| format!("`{stage}`"))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            };
-            let mut body = String::new();
-            for (frame, [base, head]) in &self.divided {
-                let _ = writeln!(
-                    body,
-                    "- `{frame}`: baseline {}; after {}.",
-                    names(base),
-                    names(head)
-                );
-            }
-            let _ = write!(
-                body,
-                "\nThe two revisions divide a frame into different stages, so a stage of one is not the same interval of work as the stage of that name in the other. Only `{WHOLE_FRAME}` is compared between them; the other stages are shown here and decide nothing.\n\n\
-                 | Metric | Baseline | After | Samples (base / after) |\n|---|---:|---:|---|\n"
-            );
-            for (path, counts, values) in &self.apart {
-                let [base, head] =
-                    values.map(|value| value.map_or_else(|| "N/A".into(), |v| shown(path, v)));
-                let _ = writeln!(
-                    body,
-                    "| `{path}` | {base} | {head} | {}/{} · {}/{} |",
-                    counts[0], self.runs.0, counts[1], self.runs.1
-                );
-            }
-            fold(
-                &mut text,
-                format!("Frame stages divided differently ({})", self.apart.len()),
                 &body,
             );
         }
@@ -1108,15 +1119,22 @@ mod tests {
         // Update, layout, render and present, each by its median and its 95th percentile.
         assert_eq!(result.apart.len(), 8);
         let report = result.markdown();
+        // Which stages each side has is in view; their values are folded below it.
         assert!(report.contains(
-            "- `window_quiet.frame_stages`: baseline `layout`, `present`, `render`, `update_tree`, `whole_frame`; after `present`, `render`, `whole_frame`."
+            "### Frame stages divided differently\n\n- `window_quiet.frame_stages`: baseline `layout`, `present`, `render`, `update_tree`, `whole_frame`; after `present`, `render`, `whole_frame`."
         ));
+        assert!(report.contains("<details><summary>Frame stage values not compared (8)</summary>"));
         assert!(report.contains(
             "| `window_quiet.frame_stages.present.median_us` | 1.4 µs | 512.0 µs | 2/2 · 2/2 |"
         ));
-        assert!(result.lines().iter().any(|line| line.starts_with(
+        let lines = result.lines();
+        assert!(lines.iter().any(|line| line.starts_with(
             "Stages not compared: window_quiet.frame_stages is divided into [layout, present, render, update_tree, whole_frame] (baseline) and [present, render, whole_frame] (after)"
         )));
+        assert!(lines.iter().any(|line| line
+            == "Stage not compared: window_quiet.frame_stages.present.median_us 1.4 µs → 512.0 µs (2/2 · 2/2 samples)"));
+        assert!(lines.iter().any(|line| line
+            == "Stage not compared: window_quiet.frame_stages.layout.median_us 18.0 µs → N/A (2/2 · 0/2 samples)"));
         // The whole frame is still judged: one that costs far more is refused.
         let slower = json!({"window_quiet": {"process": {"cpu_ms": 180}, "frame_stages": {
             "render": stage(27.0), "present": stage(512.0), "whole_frame": stage(4000.0),
