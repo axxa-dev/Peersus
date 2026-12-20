@@ -1257,15 +1257,6 @@ msgstr "De bestands- en mapkiezers van het besturingssysteem."
 msgid "Makes the code that another device scans to join."
 msgstr "Maakt de code die een ander apparaat scant om te verbinden."
 
-msgid "Draws everything on the screen, text and shapes alike."
-msgstr "Tekent alles op het scherm, tekst en vormen."
-
-msgid "Shapes the letters of the text."
-msgstr "Geeft de letters hun vorm."
-
-msgid "A small drawing library used where Skia is not."
-msgstr "Een kleine tekenbibliotheek voor waar Skia niet wordt gebruikt."
-
 msgid "The encryption of those connections."
 msgstr "De versleuteling van die verbindingen."
 
@@ -3773,38 +3764,11 @@ msgstr "Windows kon de servicekeuze van dit account niet lezen of opslaan."
 msgid "The Windows service manager could not be reached."
 msgstr "Het Windows-servicebeheer kon niet worden bereikt."
 
-msgid "The windows, layout and components of this application. Local core/component manifest patches replace the unmaintained paste macro with pastey; upstream MIT attribution is retained."
-msgstr "De vensters, indeling en componenten van deze toepassing. Lokale patches van core-/componentmanifesten vervangen de niet-onderhouden paste-macro door pastey; de upstream MIT-naamsvermelding blijft behouden."
-
 msgid "Enumerates actual Windows monitors for paired desktop layouts and pointer pass-through."
 msgstr "Somt de werkelijke Windows-monitoren op voor gekoppelde bureaubladindelingen en het doorgeven van de aanwijzer."
 
 msgid "Linux desktop bus communication. Direct sleep and theme watchers are migrating to zbus 6; legacy transitive serialization dependencies remain under remediation."
 msgstr "Communicatie via de Linux-desktopbus. Directe slaap- en themawatchers migreren naar zbus 6; verouderde transitieve serialisatieafhankelijkheden worden nog hersteld."
-
-msgid "Desktop appearance and accessibility preferences. A local Linux portal patch migrates to zbus 6 without disabling preference support; platform verification is pending."
-msgstr "Voorkeuren voor bureaubladweergave en toegankelijkheid. Een lokale Linux-portalpatch migreert naar zbus 6 zonder voorkeursondersteuning uit te schakelen; platformverificatie staat nog open."
-
-msgid "Linux assistive-technology protocol. Local common/proxy ports retain XML signature validation on maintained zbus wire APIs. Protocol regressions and isolated bus registration pass; full screen-reader/platform verification remains pending."
-msgstr "Linux-protocol voor hulptechnologie. Lokale common-/proxy-ports behouden XML-handtekeningvalidatie op onderhouden zbus-wire-API's. Protocolregressietests en geïsoleerde busregistratie slagen; volledige verificatie met schermlezers/platforms staat nog open."
-
-msgid "Accessibility tree and Linux platform integration. Local Unix/AT-SPI compatibility ports retain assistive-technology support during the maintained-bus migration."
-msgstr "Toegankelijkheidsboom en Linux-platformintegratie. Lokale Unix-/AT-SPI-compatibiliteitsports behouden ondersteuning voor hulptechnologie tijdens de migratie naar de onderhouden bus."
-
-msgid "Validates accessibility wire signatures against their XML definitions. Local library and macro ports retain these checks with the maintained zbus and introspection XML APIs."
-msgstr "Valideert toegankelijkheidswire-handtekeningen aan de hand van hun XML-definities. Lokale bibliotheek- en macro-ports behouden deze controles met de onderhouden zbus- en introspectie-XML-API's."
-
-msgid "Wayland window decorations. Winit selects the published skrifa title renderer."
-msgstr "Wayland-vensterdecoraties. Winit kiest de gepubliceerde skrifa-renderer voor venstertitels."
-
-msgid "Parses and draws Wayland title fonts instead of the unmaintained ttf-parser chain."
-msgstr "Verwerkt en tekent Wayland-titellettertypen in plaats van de niet-onderhouden ttf-parser-keten."
-
-msgid "Maintained token-pasting macros used by local compatibility patches in Freya and rav1e. Only dependency manifests change; upstream source and licenses are retained."
-msgstr "Onderhouden token-pasting-macro's die door lokale compatibiliteitspatches in Freya en rav1e worden gebruikt. Alleen afhankelijkheidsmanifesten veranderen; upstream broncode en licenties blijven behouden."
-
-msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
-msgstr "AV1-codering in de afhankelijkheidsketen voor afbeeldingen, met een lokale migratie van de pastey-afhankelijkheid."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Downloadt de extensiecatalogus en goedgekeurde extensies, en uploadt bestanden, via HTTPS."
@@ -4706,3 +4670,195 @@ msgstr "Deze overdracht is geen hier ontvangen bestand"
 
 msgid "Could not record where the file was placed"
 msgstr "Kon niet vastleggen waar het bestand is geplaatst"
+
+msgid "Bar position"
+msgstr "Positie van de balk"
+
+msgid "Where the window bar, with the window controls and the main navigation, appears."
+msgstr "Waar de vensterbalk met de vensterbediening en de hoofdnavigatie verschijnt."
+
+msgid "Buttons"
+msgstr "Knoppen"
+
+msgid "Window buttons: settings, minimise, maximise and close, always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Vensterknoppen: instellingen, minimaliseren, maximaliseren en sluiten, altijd in de balk, of erbuiten zolang de aanwijzer bij de knop voor vensterbediening aan het einde ervan is."
+
+msgid "Window"
+msgstr "Venster"
+
+msgid "As the system: the buttons at the left on macOS, at the right elsewhere."
+msgstr "Zoals het systeem: de knoppen links op macOS, elders rechts."
+
+msgid "Buttons side"
+msgstr "Kant van de knoppen"
+
+msgid "Which end of the window bar holds the window buttons, with the state and the menu beside them; the Peersus mark goes to the other end."
+msgstr "Aan welk uiteinde van de vensterbalk de vensterknoppen staan, met de status en het menu ernaast; het Peersus-merkteken gaat naar het andere uiteinde."
+
+msgid "As the system"
+msgstr "Zoals het systeem"
+
+msgid "Reads pictures: the profile picture a person chose and the pictures an extension shows."
+msgstr "Leest afbeeldingen: de profielfoto die iemand heeft gekozen en de afbeeldingen die een extensie toont."
+
+msgid "Reads a large photo at a fraction of its size, so an extension never holds it whole."
+msgstr "Leest een grote foto op een fractie van de grootte, zodat een extensie die nooit in zijn geheel vasthoudt."
+
+msgid "Rasterises vector shapes in the window, and the canvas of an extension in its helper process."
+msgstr "Rastert vectorvormen in het venster, en het canvas van een extensie in het hulpproces ervan."
+
+msgid "Shapes the text in the window and on an extension's canvas: which glyph each letter becomes and where it sits."
+msgstr "Vormt de tekst in het venster en op het canvas van een extensie: welke glyph elke letter wordt en waar die staat."
+
+msgid "Reads font files: the application's own typeface and the fonts installed on the device, for letters it lacks."
+msgstr "Leest lettertypebestanden: het eigen lettertype van de toepassing en de lettertypen die op het apparaat zijn geïnstalleerd, voor letters die het mist."
+
+msgid "Asks the Linux font configuration which installed font has a character."
+msgstr "Vraagt de Linux-lettertypeconfiguratie welk geïnstalleerd lettertype een teken bevat."
+
+msgid "Encrypted connections between your devices. The local 1.7.0 copy keeps its address-discovery connection to a relay and reads it at the next network report, instead of opening a new connection to every relay each time."
+msgstr "Versleutelde verbindingen tussen je apparaten. De lokale kopie 1.7.0 houdt haar verbinding voor adresdetectie met een relay open en leest die bij het volgende netwerkrapport, in plaats van telkens een nieuwe verbinding met elke relay te openen."
+
+msgid "Attaches shared folders to Linux through FUSE."
+msgstr "Koppelt gedeelde mappen via FUSE aan Linux."
+
+msgid "The folder could not be opened"
+msgstr "De map kon niet worden geopend"
+
+msgid "The file is no longer where it was saved"
+msgstr "Het bestand staat niet meer waar het is opgeslagen"
+
+msgid "The file could not be opened"
+msgstr "Het bestand kon niet worden geopend"
+
+msgid "This page takes one file at a time"
+msgstr "Deze pagina accepteert één bestand tegelijk"
+
+msgid "The store offers an older build than the one accepted on this device; the installed one stays."
+msgstr "De store biedt een oudere build aan dan de build die op dit apparaat is geaccepteerd; de geïnstalleerde blijft."
+
+msgid "Joins names in Rust macros during compilation."
+msgstr "Voegt namen samen in Rust-macro’s tijdens het compileren."
+
+msgid "The input visit ended: the other device is not available now"
+msgstr "De sessie voor bediening op afstand is beëindigd: het andere apparaat is nu niet beschikbaar"
+
+msgid "Let this paired device read folders the extension was allowed to share."
+msgstr "Dit gekoppelde apparaat mappen laten lezen die de extensie mocht delen."
+
+msgid "Let this paired device change or delete files in folders you explicitly shared for writing."
+msgstr "Dit gekoppelde apparaat bestanden laten wijzigen of verwijderen in mappen die je uitdrukkelijk voor schrijven hebt gedeeld."
+
+msgid "Allow this extension to ask to attach a filesystem on this device."
+msgstr "Deze extensie laten vragen om een bestandssysteem op dit apparaat te koppelen."
+
+msgid "Folder selection was cancelled"
+msgstr "De mapkeuze is geannuleerd"
+
+msgid "Folder access was not changed"
+msgstr "De toegang tot de map is niet gewijzigd"
+
+msgid "This filesystem facility is unavailable on this device"
+msgstr "Deze bestandssysteemfunctie is niet beschikbaar op dit apparaat"
+
+msgid "The requested resource or lease is not available"
+msgstr "De gevraagde bron of lease is niet beschikbaar"
+
+msgid "The filesystem is busy"
+msgstr "Het bestandssysteem is bezet"
+
+msgid "The filesystem is not attached"
+msgstr "Het bestandssysteem is niet gekoppeld"
+
+msgid "Could not restore the chosen folder"
+msgstr "De gekozen map kon niet worden hersteld"
+
+msgid "The mount location is no longer an empty folder of yours or its own previous mount"
+msgstr "De koppellocatie is niet langer een lege map van jou of de eigen vorige koppeling"
+
+msgid "The folder could not be opened safely"
+msgstr "De map kon niet veilig worden geopend"
+
+msgid "Remembered filesystem settings cannot be read safely"
+msgstr "Onthouden bestandssysteeminstellingen kunnen niet veilig worden gelezen"
+
+msgid "Remembered filesystem settings could not be saved"
+msgstr "Onthouden bestandssysteeminstellingen konden niet worden opgeslagen"
+
+msgid "The filesystem did not answer in time"
+msgstr "Het bestandssysteem heeft niet op tijd geantwoord"
+
+msgid "Request permission"
+msgstr "Machtiging aanvragen"
+
+msgid "Binder"
+msgstr "Binder"
+
+msgid "in use"
+msgstr "in gebruik"
+
+msgid "Allowed"
+msgstr "Toegestaan"
+
+msgid "Not allowed"
+msgstr "Niet toegestaan"
+
+msgid "Not running"
+msgstr "Niet actief"
+
+msgid "Update needed"
+msgstr "Update nodig"
+
+msgid "Runs as root; not used"
+msgstr "Draait als root; niet gebruikt"
+
+msgid "One permission covers all privileged features. Services are tried in this order."
+msgstr "Eén machtiging dekt alle geprivilegieerde functies. De diensten worden in deze volgorde geprobeerd."
+
+msgid "Waiting for an answer"
+msgstr "Wachten op antwoord"
+
+msgid "min left"
+msgstr "min resterend"
+
+msgid "tried first"
+msgstr "eerst geprobeerd"
+
+msgid "Connection failed"
+msgstr "Verbinding mislukt"
+
+msgid "LICENCES"
+msgstr "LICENTIES"
+
+msgid "Licence text unavailable"
+msgstr "Licentietekst niet beschikbaar"
+
+msgid "Showing {current}. Switch to {other}."
+msgstr "{current} wordt getoond. Wissel naar {other}."
+
+msgid "Store"
+msgstr "Store"
+
+msgid "Submit"
+msgstr "Indienen"
+
+msgid "Starting the camera…"
+msgstr "Camera wordt gestart…"
+
+msgid "The store's update channel page could not be opened."
+msgstr "De pagina voor het updatekanaal in de store kon niet worden geopend."
+
+msgid "Unknown non-UTF-8 argument"
+msgstr "Onbekend niet-UTF-8-argument"
+
+msgid "Choosing files is not available on this device."
+msgstr "Bestanden kiezen is niet beschikbaar op dit apparaat."
+
+msgid "Invitation code"
+msgstr "Uitnodigingscode"
+
+msgid "Renderer sample failed"
+msgstr "Renderermonster mislukt"
+
+msgid "Could not save settings"
+msgstr "Kon instellingen niet opslaan"

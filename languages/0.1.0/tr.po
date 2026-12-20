@@ -1257,15 +1257,6 @@ msgstr "İşletim sisteminin dosya ve klasör seçicileri."
 msgid "Makes the code that another device scans to join."
 msgstr "Başka bir cihazın katılmak için taradığı kodu üretir."
 
-msgid "Draws everything on the screen, text and shapes alike."
-msgstr "Ekrandaki her şeyi, metinleri ve şekilleri çizer."
-
-msgid "Shapes the letters of the text."
-msgstr "Metindeki harfleri şekillendirir."
-
-msgid "A small drawing library used where Skia is not."
-msgstr "Skia kullanılmayan yerlerde kullanılan küçük bir çizim kütüphanesi."
-
 msgid "The encryption of those connections."
 msgstr "Bu bağlantıların şifrelenmesi."
 
@@ -3767,38 +3758,11 @@ msgstr "Windows bu hesabın hizmet tercihini okuyamadı veya kaydedemedi."
 msgid "The Windows service manager could not be reached."
 msgstr "Windows hizmet yöneticisine ulaşılamadı."
 
-msgid "The windows, layout and components of this application. Local core/component manifest patches replace the unmaintained paste macro with pastey; upstream MIT attribution is retained."
-msgstr "Bu uygulamanın pencereleri, düzeni ve bileşenleri. Yerel core/component manifest yamaları, bakımı yapılmayan paste makrosunu pastey ile değiştirir; üst kaynak MIT atfı korunur."
-
 msgid "Enumerates actual Windows monitors for paired desktop layouts and pointer pass-through."
 msgstr "Eşleştirilmiş masaüstü düzenleri ve işaretçi geçişi için gerçek Windows monitörlerini listeler."
 
 msgid "Linux desktop bus communication. Direct sleep and theme watchers are migrating to zbus 6; legacy transitive serialization dependencies remain under remediation."
 msgstr "Linux masaüstü veri yolu iletişimi. Doğrudan uyku ve tema izleyicileri zbus 6'ya taşınıyor; eski dolaylı serileştirme bağımlılıklarının giderilmesi sürüyor."
-
-msgid "Desktop appearance and accessibility preferences. A local Linux portal patch migrates to zbus 6 without disabling preference support; platform verification is pending."
-msgstr "Masaüstü görünüm ve erişilebilirlik tercihleri. Yerel bir Linux portal yaması, tercih desteğini devre dışı bırakmadan zbus 6'ya geçiş yapar; platform doğrulaması bekleniyor."
-
-msgid "Linux assistive-technology protocol. Local common/proxy ports retain XML signature validation on maintained zbus wire APIs. Protocol regressions and isolated bus registration pass; full screen-reader/platform verification remains pending."
-msgstr "Linux yardımcı teknoloji protokolü. Yerel common/proxy uyarlamaları, bakımı süren zbus iletim API'leri üzerinde XML imza doğrulamasını korur. Protokol regresyon testleri ve yalıtılmış veri yolu kaydı başarılı; tam ekran okuyucu/platform doğrulaması hâlâ bekleniyor."
-
-msgid "Accessibility tree and Linux platform integration. Local Unix/AT-SPI compatibility ports retain assistive-technology support during the maintained-bus migration."
-msgstr "Erişilebilirlik ağacı ve Linux platform entegrasyonu. Yerel Unix/AT-SPI uyumluluk uyarlamaları, bakımı süren veri yoluna geçiş sırasında yardımcı teknoloji desteğini korur."
-
-msgid "Validates accessibility wire signatures against their XML definitions. Local library and macro ports retain these checks with the maintained zbus and introspection XML APIs."
-msgstr "Erişilebilirlik iletim imzalarını XML tanımlarına göre doğrular. Yerel kütüphane ve makro uyarlamaları, bu denetimleri bakımı süren zbus ve introspection XML API'leriyle korur."
-
-msgid "Wayland window decorations. Winit selects the published skrifa title renderer."
-msgstr "Wayland pencere süslemeleri. Winit, pencere başlıkları için yayımlanan skrifa işleyicisini seçer."
-
-msgid "Parses and draws Wayland title fonts instead of the unmaintained ttf-parser chain."
-msgstr "Wayland başlık yazı tiplerini, bakımı yapılmayan ttf-parser zinciri yerine ayrıştırır ve çizer."
-
-msgid "Maintained token-pasting macros used by local compatibility patches in Freya and rav1e. Only dependency manifests change; upstream source and licenses are retained."
-msgstr "Freya ve rav1e'deki yerel uyumluluk yamalarında kullanılan, bakımı süren token yapıştırma makroları. Yalnızca bağımlılık manifestleri değişir; üst kaynak kodu ve lisansları korunur."
-
-msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
-msgstr "Görüntü bağımlılık zincirinde AV1 kodlama; yerel bir pastey bağımlılık geçişiyle birlikte."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Uzantı kataloğunu ve onaylı uzantıları indirir, dosyaları da HTTPS üzerinden yükler."
@@ -4700,3 +4664,195 @@ msgstr "Bu aktarım burada alınmış bir dosya değil"
 
 msgid "Could not record where the file was placed"
 msgstr "Dosyanın nereye yerleştirildiği kaydedilemedi"
+
+msgid "Bar position"
+msgstr "Çubuğun konumu"
+
+msgid "Where the window bar, with the window controls and the main navigation, appears."
+msgstr "Pencere denetimlerini ve ana gezinmeyi içeren pencere çubuğunun nerede görüneceği."
+
+msgid "Buttons"
+msgstr "Düğmeler"
+
+msgid "Window buttons: settings, minimise, maximise and close, always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Pencere düğmeleri: ayarlar, simge durumuna küçült, ekranı kapla ve kapat; her zaman çubukta ya da işaretçi çubuğun sonundaki pencere denetimleri düğmesine yakınken çubuğun dışında."
+
+msgid "Window"
+msgstr "Pencere"
+
+msgid "As the system: the buttons at the left on macOS, at the right elsewhere."
+msgstr "Sistemdeki gibi: düğmeler macOS’ta solda, diğerlerinde sağda."
+
+msgid "Buttons side"
+msgstr "Düğmelerin tarafı"
+
+msgid "Which end of the window bar holds the window buttons, with the state and the menu beside them; the Peersus mark goes to the other end."
+msgstr "Pencere düğmelerinin, yanlarındaki durum ve menüyle birlikte pencere çubuğunun hangi ucunda duracağı; Peersus işareti diğer uca geçer."
+
+msgid "As the system"
+msgstr "Sistemdeki gibi"
+
+msgid "Reads pictures: the profile picture a person chose and the pictures an extension shows."
+msgstr "Görüntüleri okur: kişinin seçtiği profil resmini ve bir uzantının gösterdiği görüntüleri."
+
+msgid "Reads a large photo at a fraction of its size, so an extension never holds it whole."
+msgstr "Büyük bir fotoğrafı boyutunun küçük bir bölümünde okur; böylece bir uzantı onu asla bütün olarak tutmaz."
+
+msgid "Rasterises vector shapes in the window, and the canvas of an extension in its helper process."
+msgstr "Penceredeki vektör şekillerini, bir uzantının tuvalini ise uzantının yardımcı sürecinde rasterleştirir."
+
+msgid "Shapes the text in the window and on an extension's canvas: which glyph each letter becomes and where it sits."
+msgstr "Penceredeki ve bir uzantının tuvalindeki metni biçimlendirir: her harfin hangi glife dönüştüğünü ve nereye yerleştiğini belirler."
+
+msgid "Reads font files: the application's own typeface and the fonts installed on the device, for letters it lacks."
+msgstr "Yazı tipi dosyalarını okur: uygulamanın kendi yazı tipini ve onda bulunmayan harfler için cihazda yüklü yazı tiplerini."
+
+msgid "Asks the Linux font configuration which installed font has a character."
+msgstr "Linux yazı tipi yapılandırmasına, bir karakterin hangi yüklü yazı tipinde bulunduğunu sorar."
+
+msgid "Encrypted connections between your devices. The local 1.7.0 copy keeps its address-discovery connection to a relay and reads it at the next network report, instead of opening a new connection to every relay each time."
+msgstr "Cihazların arasında şifreli bağlantılar. Yerel 1.7.0 kopyası, bir aktarıcıya olan adres keşfi bağlantısını açık tutar ve her seferinde her aktarıcıya yeni bir bağlantı açmak yerine bir sonraki ağ raporunda bu bağlantıyı okur."
+
+msgid "Attaches shared folders to Linux through FUSE."
+msgstr "Paylaşılan klasörleri FUSE aracılığıyla Linux’a bağlar."
+
+msgid "The folder could not be opened"
+msgstr "Klasör açılamadı"
+
+msgid "The file is no longer where it was saved"
+msgstr "Dosya artık kaydedildiği yerde değil"
+
+msgid "The file could not be opened"
+msgstr "Dosya açılamadı"
+
+msgid "This page takes one file at a time"
+msgstr "Bu sayfa aynı anda yalnızca bir dosya kabul eder"
+
+msgid "The store offers an older build than the one accepted on this device; the installed one stays."
+msgstr "Mağaza, bu cihazda kabul edilenden daha eski bir derleme sunuyor; yüklü olan kalır."
+
+msgid "Joins names in Rust macros during compilation."
+msgstr "Derleme sırasında Rust makrolarındaki adları birleştirir."
+
+msgid "The input visit ended: the other device is not available now"
+msgstr "Uzaktan kontrol oturumu sona erdi: diğer cihaz şu anda kullanılamıyor"
+
+msgid "Let this paired device read folders the extension was allowed to share."
+msgstr "Bu eşleştirilmiş cihazın, uzantının paylaşmasına izin verilen klasörleri okumasına izin ver."
+
+msgid "Let this paired device change or delete files in folders you explicitly shared for writing."
+msgstr "Bu eşleştirilmiş cihazın, yazma için açıkça paylaştığın klasörlerdeki dosyaları değiştirmesine veya silmesine izin ver."
+
+msgid "Allow this extension to ask to attach a filesystem on this device."
+msgstr "Bu uzantının bu cihaza bir dosya sistemi bağlamayı istemesine izin ver."
+
+msgid "Folder selection was cancelled"
+msgstr "Klasör seçimi iptal edildi"
+
+msgid "Folder access was not changed"
+msgstr "Klasör erişimi değiştirilmedi"
+
+msgid "This filesystem facility is unavailable on this device"
+msgstr "Bu dosya sistemi özelliği bu cihazda kullanılamıyor"
+
+msgid "The requested resource or lease is not available"
+msgstr "İstenen kaynak veya kira kullanılamıyor"
+
+msgid "The filesystem is busy"
+msgstr "Dosya sistemi meşgul"
+
+msgid "The filesystem is not attached"
+msgstr "Dosya sistemi bağlı değil"
+
+msgid "Could not restore the chosen folder"
+msgstr "Seçilen klasör geri yüklenemedi"
+
+msgid "The mount location is no longer an empty folder of yours or its own previous mount"
+msgstr "Bağlama konumu artık sana ait boş bir klasör ya da kendi önceki bağlaması değil"
+
+msgid "The folder could not be opened safely"
+msgstr "Klasör güvenli biçimde açılamadı"
+
+msgid "Remembered filesystem settings cannot be read safely"
+msgstr "Hatırlanan dosya sistemi ayarları güvenli biçimde okunamıyor"
+
+msgid "Remembered filesystem settings could not be saved"
+msgstr "Hatırlanan dosya sistemi ayarları kaydedilemedi"
+
+msgid "The filesystem did not answer in time"
+msgstr "Dosya sistemi zamanında yanıt vermedi"
+
+msgid "Request permission"
+msgstr "İzin iste"
+
+msgid "Binder"
+msgstr "Binder"
+
+msgid "in use"
+msgstr "kullanımda"
+
+msgid "Allowed"
+msgstr "İzin verildi"
+
+msgid "Not allowed"
+msgstr "İzin verilmedi"
+
+msgid "Not running"
+msgstr "Çalışmıyor"
+
+msgid "Update needed"
+msgstr "Güncelleme gerekli"
+
+msgid "Runs as root; not used"
+msgstr "Root olarak çalışır; kullanılmaz"
+
+msgid "One permission covers all privileged features. Services are tried in this order."
+msgstr "Tek bir izin tüm ayrıcalıklı özellikleri kapsar. Hizmetler bu sırayla denenir."
+
+msgid "Waiting for an answer"
+msgstr "Yanıt bekleniyor"
+
+msgid "min left"
+msgstr "dk kaldı"
+
+msgid "tried first"
+msgstr "ilk denenir"
+
+msgid "Connection failed"
+msgstr "Bağlantı başarısız"
+
+msgid "LICENCES"
+msgstr "LİSANSLAR"
+
+msgid "Licence text unavailable"
+msgstr "Lisans metni kullanılamıyor"
+
+msgid "Showing {current}. Switch to {other}."
+msgstr "{current} gösteriliyor. {other} seçeneğine geç."
+
+msgid "Store"
+msgstr "Mağaza"
+
+msgid "Submit"
+msgstr "Gönder"
+
+msgid "Starting the camera…"
+msgstr "Kamera başlatılıyor…"
+
+msgid "The store's update channel page could not be opened."
+msgstr "Mağazanın güncelleme kanalı sayfası açılamadı."
+
+msgid "Unknown non-UTF-8 argument"
+msgstr "UTF-8 olmayan bilinmeyen bağımsız değişken"
+
+msgid "Choosing files is not available on this device."
+msgstr "Bu cihazda dosya seçme kullanılamıyor."
+
+msgid "Invitation code"
+msgstr "Davet kodu"
+
+msgid "Renderer sample failed"
+msgstr "İşleyici örneği başarısız oldu"
+
+msgid "Could not save settings"
+msgstr "Ayarlar kaydedilemedi"

@@ -1257,15 +1257,6 @@ msgstr "Os seletores de ficheiros e pastas do sistema."
 msgid "Makes the code that another device scans to join."
 msgstr "Cria o código que outro dispositivo lê para se ligar."
 
-msgid "Draws everything on the screen, text and shapes alike."
-msgstr "Desenha tudo no ecrã, texto e formas."
-
-msgid "Shapes the letters of the text."
-msgstr "Dá forma às letras do texto."
-
-msgid "A small drawing library used where Skia is not."
-msgstr "Uma pequena biblioteca de desenho usada onde não se usa Skia."
-
 msgid "The encryption of those connections."
 msgstr "A cifra dessas ligações."
 
@@ -3773,38 +3764,11 @@ msgstr "O Windows não conseguiu ler nem salvar a escolha de serviço desta cont
 msgid "The Windows service manager could not be reached."
 msgstr "Não foi possível contatar o gerenciador de serviços do Windows."
 
-msgid "The windows, layout and components of this application. Local core/component manifest patches replace the unmaintained paste macro with pastey; upstream MIT attribution is retained."
-msgstr "As janelas, o layout e os componentes deste aplicativo. Patches locais nos manifestos core/component substituem a macro paste, sem manutenção, por pastey; a atribuição MIT original é mantida."
-
 msgid "Enumerates actual Windows monitors for paired desktop layouts and pointer pass-through."
 msgstr "Enumera os monitores reais do Windows para layouts de desktops pareados e passagem do ponteiro."
 
 msgid "Linux desktop bus communication. Direct sleep and theme watchers are migrating to zbus 6; legacy transitive serialization dependencies remain under remediation."
 msgstr "Comunicação pelo barramento de desktop do Linux. Os observadores diretos de suspensão e tema estão migrando para o zbus 6; dependências de serialização transitivas legadas continuam em correção."
-
-msgid "Desktop appearance and accessibility preferences. A local Linux portal patch migrates to zbus 6 without disabling preference support; platform verification is pending."
-msgstr "Preferências de aparência e acessibilidade do desktop. Um patch local do portal do Linux migra para o zbus 6 sem desativar o suporte a preferências; a verificação na plataforma está pendente."
-
-msgid "Linux assistive-technology protocol. Local common/proxy ports retain XML signature validation on maintained zbus wire APIs. Protocol regressions and isolated bus registration pass; full screen-reader/platform verification remains pending."
-msgstr "Protocolo de tecnologias assistivas do Linux. Ports locais de common/proxy mantêm a validação de assinaturas XML nas APIs de transmissão mantidas do zbus. Os testes de regressão do protocolo e o registro em barramento isolado passam; a verificação completa com leitor de tela/plataforma continua pendente."
-
-msgid "Accessibility tree and Linux platform integration. Local Unix/AT-SPI compatibility ports retain assistive-technology support during the maintained-bus migration."
-msgstr "Árvore de acessibilidade e integração com a plataforma Linux. Ports locais de compatibilidade Unix/AT-SPI mantêm o suporte a tecnologias assistivas durante a migração para o barramento mantido."
-
-msgid "Validates accessibility wire signatures against their XML definitions. Local library and macro ports retain these checks with the maintained zbus and introspection XML APIs."
-msgstr "Valida as assinaturas de transmissão de acessibilidade com base nas suas definições XML. Ports locais da biblioteca e das macros mantêm essas verificações com as APIs mantidas do zbus e de XML de introspecção."
-
-msgid "Wayland window decorations. Winit selects the published skrifa title renderer."
-msgstr "Decorações das janelas Wayland. O Winit seleciona a versão publicada do renderizador de títulos baseado em skrifa."
-
-msgid "Parses and draws Wayland title fonts instead of the unmaintained ttf-parser chain."
-msgstr "Analisa e desenha as fontes de título do Wayland em vez da cadeia ttf-parser sem manutenção."
-
-msgid "Maintained token-pasting macros used by local compatibility patches in Freya and rav1e. Only dependency manifests change; upstream source and licenses are retained."
-msgstr "Macros de concatenação de tokens mantidas, usadas por patches locais de compatibilidade no Freya e no rav1e. Apenas os manifestos de dependências mudam; o código-fonte e as licenças originais são mantidos."
-
-msgid "AV1 encoding in the image dependency chain, with a local pastey dependency migration."
-msgstr "Codificação AV1 na cadeia de dependências de imagem, com uma migração local da dependência pastey."
 
 msgid "Downloads the extension catalog and approved extensions, and uploads files, over HTTPS."
 msgstr "Baixa o catálogo de extensões e as extensões aprovadas, e envia arquivos, por HTTPS."
@@ -4706,3 +4670,195 @@ msgstr "Esta transferência não é um ficheiro recebido aqui"
 
 msgid "Could not record where the file was placed"
 msgstr "Não foi possível registar onde o ficheiro foi colocado"
+
+msgid "Bar position"
+msgstr "Posição da barra"
+
+msgid "Where the window bar, with the window controls and the main navigation, appears."
+msgstr "Onde aparece a barra da janela, com os controlos da janela e a navegação principal."
+
+msgid "Buttons"
+msgstr "Botões"
+
+msgid "Window buttons: settings, minimise, maximise and close, always in the bar, or out of it while the pointer is near the window controls button at its end."
+msgstr "Botões da janela: definições, minimizar, maximizar e fechar, sempre na barra, ou fora dela enquanto o ponteiro está perto do botão de controlos da janela no seu extremo."
+
+msgid "Window"
+msgstr "Janela"
+
+msgid "As the system: the buttons at the left on macOS, at the right elsewhere."
+msgstr "Como o sistema: os botões à esquerda no macOS, à direita nos restantes."
+
+msgid "Buttons side"
+msgstr "Lado dos botões"
+
+msgid "Which end of the window bar holds the window buttons, with the state and the menu beside them; the Peersus mark goes to the other end."
+msgstr "Em que extremo da barra da janela ficam os botões da janela, com o estado e o menu ao lado; a marca Peersus vai para o outro extremo."
+
+msgid "As the system"
+msgstr "Como o sistema"
+
+msgid "Reads pictures: the profile picture a person chose and the pictures an extension shows."
+msgstr "Lê imagens: a imagem de perfil que uma pessoa escolheu e as imagens que uma extensão mostra."
+
+msgid "Reads a large photo at a fraction of its size, so an extension never holds it whole."
+msgstr "Lê uma fotografia grande a uma fração do seu tamanho, para que uma extensão nunca a detenha inteira."
+
+msgid "Rasterises vector shapes in the window, and the canvas of an extension in its helper process."
+msgstr "Rasteriza formas vetoriais na janela e a tela de uma extensão no seu processo auxiliar."
+
+msgid "Shapes the text in the window and on an extension's canvas: which glyph each letter becomes and where it sits."
+msgstr "Dá forma ao texto na janela e na tela de uma extensão: em que glifo cada letra se torna e onde fica."
+
+msgid "Reads font files: the application's own typeface and the fonts installed on the device, for letters it lacks."
+msgstr "Lê ficheiros de fontes: o tipo de letra próprio da aplicação e as fontes instaladas no dispositivo, para as letras que lhe faltam."
+
+msgid "Asks the Linux font configuration which installed font has a character."
+msgstr "Pergunta à configuração de fontes do Linux que fonte instalada contém um carácter."
+
+msgid "Encrypted connections between your devices. The local 1.7.0 copy keeps its address-discovery connection to a relay and reads it at the next network report, instead of opening a new connection to every relay each time."
+msgstr "Ligações cifradas entre os teus dispositivos. A cópia local 1.7.0 mantém a ligação de descoberta de endereço a um relé e lê-a no relatório de rede seguinte, em vez de abrir de cada vez uma nova ligação a cada relé."
+
+msgid "Attaches shared folders to Linux through FUSE."
+msgstr "Monta pastas partilhadas no Linux através do FUSE."
+
+msgid "The folder could not be opened"
+msgstr "Não foi possível abrir a pasta"
+
+msgid "The file is no longer where it was saved"
+msgstr "O ficheiro já não está onde foi guardado"
+
+msgid "The file could not be opened"
+msgstr "Não foi possível abrir o ficheiro"
+
+msgid "This page takes one file at a time"
+msgstr "Esta página aceita um ficheiro de cada vez"
+
+msgid "The store offers an older build than the one accepted on this device; the installed one stays."
+msgstr "A loja oferece uma versão mais antiga do que a aceite neste dispositivo; a instalada mantém-se."
+
+msgid "Joins names in Rust macros during compilation."
+msgstr "Junta nomes em macros Rust durante a compilação."
+
+msgid "The input visit ended: the other device is not available now"
+msgstr "A sessão de controlo remoto terminou: o outro dispositivo não está disponível agora"
+
+msgid "Let this paired device read folders the extension was allowed to share."
+msgstr "Permitir que este dispositivo emparelhado leia as pastas que a extensão foi autorizada a partilhar."
+
+msgid "Let this paired device change or delete files in folders you explicitly shared for writing."
+msgstr "Permitir que este dispositivo emparelhado altere ou elimine ficheiros nas pastas explicitamente partilhadas para escrita."
+
+msgid "Allow this extension to ask to attach a filesystem on this device."
+msgstr "Permitir que esta extensão peça para montar um sistema de ficheiros neste dispositivo."
+
+msgid "Folder selection was cancelled"
+msgstr "A seleção da pasta foi cancelada"
+
+msgid "Folder access was not changed"
+msgstr "O acesso à pasta não foi alterado"
+
+msgid "This filesystem facility is unavailable on this device"
+msgstr "Esta funcionalidade do sistema de ficheiros não está disponível neste dispositivo"
+
+msgid "The requested resource or lease is not available"
+msgstr "O recurso ou a concessão pedidos não estão disponíveis"
+
+msgid "The filesystem is busy"
+msgstr "O sistema de ficheiros está ocupado"
+
+msgid "The filesystem is not attached"
+msgstr "O sistema de ficheiros não está montado"
+
+msgid "Could not restore the chosen folder"
+msgstr "Não foi possível restaurar a pasta escolhida"
+
+msgid "The mount location is no longer an empty folder of yours or its own previous mount"
+msgstr "O local de montagem já não é uma pasta vazia tua nem a sua própria montagem anterior"
+
+msgid "The folder could not be opened safely"
+msgstr "Não foi possível abrir a pasta em segurança"
+
+msgid "Remembered filesystem settings cannot be read safely"
+msgstr "As definições memorizadas do sistema de ficheiros não podem ser lidas em segurança"
+
+msgid "Remembered filesystem settings could not be saved"
+msgstr "Não foi possível guardar as definições memorizadas do sistema de ficheiros"
+
+msgid "The filesystem did not answer in time"
+msgstr "O sistema de ficheiros não respondeu a tempo"
+
+msgid "Request permission"
+msgstr "Pedir permissão"
+
+msgid "Binder"
+msgstr "Binder"
+
+msgid "in use"
+msgstr "em uso"
+
+msgid "Allowed"
+msgstr "Permitido"
+
+msgid "Not allowed"
+msgstr "Não permitido"
+
+msgid "Not running"
+msgstr "Não está em execução"
+
+msgid "Update needed"
+msgstr "Atualização necessária"
+
+msgid "Runs as root; not used"
+msgstr "Executa como root; não utilizado"
+
+msgid "One permission covers all privileged features. Services are tried in this order."
+msgstr "Uma única permissão abrange todas as funcionalidades privilegiadas. Os serviços são tentados por esta ordem."
+
+msgid "Waiting for an answer"
+msgstr "A aguardar resposta"
+
+msgid "min left"
+msgstr "min restantes"
+
+msgid "tried first"
+msgstr "tentado primeiro"
+
+msgid "Connection failed"
+msgstr "Falha na ligação"
+
+msgid "LICENCES"
+msgstr "LICENÇAS"
+
+msgid "Licence text unavailable"
+msgstr "Texto da licença indisponível"
+
+msgid "Showing {current}. Switch to {other}."
+msgstr "A mostrar {current}. Mudar para {other}."
+
+msgid "Store"
+msgstr "Loja"
+
+msgid "Submit"
+msgstr "Submeter"
+
+msgid "Starting the camera…"
+msgstr "A iniciar a câmara…"
+
+msgid "The store's update channel page could not be opened."
+msgstr "Não foi possível abrir a página do canal de atualizações da loja."
+
+msgid "Unknown non-UTF-8 argument"
+msgstr "Argumento desconhecido não UTF-8"
+
+msgid "Choosing files is not available on this device."
+msgstr "Escolher ficheiros não está disponível neste dispositivo."
+
+msgid "Invitation code"
+msgstr "Código de convite"
+
+msgid "Renderer sample failed"
+msgstr "Falha na amostra do renderizador"
+
+msgid "Could not save settings"
+msgstr "Não foi possível guardar as definições"
