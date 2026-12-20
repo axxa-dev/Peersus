@@ -278,7 +278,8 @@ pub mod display {
     /// then compact verbs (each `u8` + coordinates): move=0, line=1, quad=2, cubic=3, close=4.
     pub const PATH: u8 = 3;
     /// Font size, colour, x, y (baseline), alignment (`u8`: start=0, center=1, end=2),
-    /// byte length (`u16`), one line of UTF-8.
+    /// byte length (`u16`), one line of UTF-8. Under a transform that neither turns the line nor stretches
+    /// it unevenly, the line is placed on whole pixels.
     pub const TEXT: u8 = 4;
     /// An already defined image ID (`u32`), then x, y, width, height (`f32`).
     pub const IMAGE: u8 = 5;

@@ -11,10 +11,11 @@ pub use display::DisplayList;
 use display::Reader;
 use peersus_api::canvas::{FrameError, display as dl};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
+    hash::{BuildHasher, RandomState},
     time::{Duration, Instant},
 };
-use xen_draw::{Affine, Align, Canvas, Frame, Image, Typeface};
+use xen_draw::{Affine, Align, Canvas, Frame, Image, Stencil, Typeface};
 use xen_fonts::Fonts;
 use xen_scene::{Cap, Fill, FontProvider, Join, Outline, Rect, Segment, Stroke};
 
@@ -32,10 +33,33 @@ pub enum RenderError {
     Frame(#[from] FrameError),
 }
 
-/// The face of canvas text, and the fonts of the system for a character it lacks.
+/// The most bytes of lines a renderer keeps from one frame for the next.
+const KEPT_LINE_BYTES: usize = 1 << 20;
+
+/// A line as the last frame drew it: what was asked for, and where its ink falls at that scale.
+struct Line {
+    text: Box<str>,
+    // The size, the placement and the scale of the map, as bits.
+    cut: (u32, u8, u32),
+    stencil: Stencil,
+    drawn: bool,
+}
+
+impl Line {
+    fn bytes(&self) -> usize {
+        self.text.len() + self.stencil.bytes()
+    }
+}
+
+/// The face of canvas text, the fonts of the system for a character it lacks, and the lines of the last frame.
 struct Text {
     face: Typeface,
     system: FontProvider,
+    // By the hash of what was asked for. A line that stands from one frame to the next is shaped and covered
+    // once; one a frame leaves out is dropped when that frame ends.
+    lines: HashMap<u64, Line>,
+    hasher: RandomState,
+    bytes: usize,
 }
 
 impl Text {
@@ -49,7 +73,67 @@ impl Text {
                 .map_err(|_| RenderError::Resource)?
                 .weight(400),
             system: FontProvider::new(system.into_fallback()),
+            lines: HashMap::new(),
+            hasher: RandomState::new(),
+            bytes: 0,
         })
+    }
+
+    /// Draw one line standing on its baseline at the point (`x`, `y`) of the frame's map. Under an upright,
+    /// even map the line is drawn from its kept coverage, at whole pixels; under any other it is filled.
+    fn draw(
+        &mut self,
+        frame: &mut Frame<'_>,
+        (text, size, align): (&str, f32, Align),
+        (x, y): (f32, f32),
+        (color, opacity): (u32, f32),
+    ) {
+        let map = frame.transform();
+        let upright = map.b == 0. && map.c == 0. && map.a == map.d && map.a > 0.;
+        let cut = (size.to_bits(), align as u8, map.a.to_bits());
+        let key = self.hasher.hash_one((text, cut));
+        if upright
+            && let Some(line) = self.lines.get_mut(&key)
+            && *line.text == *text
+            && line.cut == cut
+        {
+            line.drawn = true;
+            frame.stencil(&line.stencil, x, y, color, opacity);
+            return;
+        }
+        let outline = self
+            .face
+            .outline(text, size, align, &[], Some(&self.system));
+        if upright && let Some(stencil) = Stencil::new(&outline, map.a) {
+            frame.stencil(&stencil, x, y, color, opacity);
+            let line = Line {
+                text: text.into(),
+                cut,
+                stencil,
+                drawn: true,
+            };
+            // Past the budget a line is drawn and not kept, so what a guest draws bounds nothing here.
+            if self.bytes + line.bytes() <= KEPT_LINE_BYTES {
+                self.bytes += line.bytes();
+                if let Some(other) = self.lines.insert(key, line) {
+                    self.bytes -= other.bytes();
+                }
+            }
+            return;
+        }
+        frame.push_transform(Affine {
+            e: x,
+            f: y,
+            ..Affine::default()
+        });
+        frame.fill(&outline, Fill::NonZero, color, opacity);
+        frame.pop();
+    }
+
+    /// End a frame: keep the lines it drew, drop the others.
+    fn settle(&mut self) {
+        self.lines.retain(|_, line| std::mem::take(&mut line.drawn));
+        self.bytes = self.lines.values().map(Line::bytes).sum();
     }
 }
 
@@ -104,7 +188,11 @@ impl Renderer {
             .begin(&mut self.pixels, layout.width(), layout.height())
             .ok_or(RenderError::Resource)?;
         frame.push_transform(Affine::scale(list.scale as f32 / 1000.));
-        draw_commands(&mut frame, &mut self.text, list, deadline, now)?;
+        let drawn = draw_commands(&mut frame, &mut self.text, list, deadline, now);
+        if let Some(text) = &mut self.text {
+            text.settle();
+        }
+        drawn?;
         Ok(&self.pixels)
     }
 }
@@ -371,17 +459,6 @@ fn draw_text(
             prepared
         }
     };
-    // One line, standing on its baseline at the point given.
-    let line = fonts
-        .face
-        .outline(text, size, align, &[], Some(&fonts.system));
-    let (color, opacity) = ink(colour);
-    frame.push_transform(Affine {
-        e: x,
-        f: y,
-        ..Affine::default()
-    });
-    frame.fill(&line, Fill::NonZero, color, opacity);
-    frame.pop();
+    fonts.draw(frame, (text, size, align), (x, y), ink(colour));
     Ok(())
 }

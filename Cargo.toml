@@ -25,14 +25,14 @@ peersus-clipboard-platform = { path = "crates/peersus-clipboard-platform" }
 # The Xen engine (https://github.com/axxa-dev/Xen), from crates.io. Its development pre-releases may change the API
 # between any two of them, so every Xen crate names the same one exactly; moving to another is a deliberate change.
 # Without the engine's Wayland title bar: the application paints its own frame on every platform.
-xen = { package = "xen-ui", version = "=0.1.0-dev.3", default-features = false, features = ["bundled-font"] }
-xen-kit = { version = "=0.1.0-dev.3", default-features = false, features = ["bundled-font"] }
-xen-vector = "=0.1.0-dev.3"
-xen-fonts = "=0.1.0-dev.3"
+xen = { package = "xen-ui", version = "=0.1.0-dev.4", default-features = false, features = ["bundled-font"] }
+xen-kit = { version = "=0.1.0-dev.4", default-features = false, features = ["bundled-font"] }
+xen-vector = "=0.1.0-dev.4"
+xen-fonts = "=0.1.0-dev.4"
 # What Xen draws with, without its window host: the canvas of an extension is drawn in the extension's helper
 # process, which must not link a window (on Android the host needs an activity's entry point).
-xen-draw = { version = "=0.1.0-dev.3", default-features = false }
-xen-scene = "=0.1.0-dev.3"
+xen-draw = { version = "=0.1.0-dev.4", default-features = false }
+xen-scene = "=0.1.0-dev.4"
 # The NDK types of Xen's `AndroidApp` (its configuration): the version the activity crate Xen uses was built with.
 ndk = { version = "0.9", default-features = false }
 tracing = "0.1.41"
