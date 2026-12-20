@@ -12,10 +12,15 @@ publish.workspace = true
 test-clock = []
 
 [dependencies]
-# `webp`: the decoder of `picture`, and the same feature set the window enables, so one Skia build serves both.
-freya-skia-safe = { workspace = true, features = ["textlayout", "webp"] }
+# The formats `picture` reads beside the PNG and JPEG of the workspace.
+image = { workspace = true, features = ["webp", "gif", "bmp"] }
 peersus-api.workspace = true
 thiserror.workspace = true
+xen-draw.workspace = true
+xen-fonts.workspace = true
+xen-scene.workspace = true
+# The JPEG decoder `image` already builds, asked directly for a photo decoded smaller than it is stored.
+zune-jpeg.workspace = true
 
 [lints]
 workspace = true

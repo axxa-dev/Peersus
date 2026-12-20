@@ -23,6 +23,9 @@ import rikka.shizuku.Shizuku;
  * while the app runs is the person's choice and turns the switch off; it is never undone.
  */
 final class InputRecoveryProvider {
+    /** Said where remote control is asked for before the person agreed to it (see {@link InputConsent}). */
+    static final String UNAGREED = "Open Settings in Peersus on this phone, then Remote input accessibility, and agree to remote control before a paired device can control this phone";
+    private static volatile boolean agreed;
     static final String MISSING = "Turn on Peersus remote control in the phone's accessibility settings to let a paired device control this phone";
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final int REQUEST = 7242;
@@ -38,6 +41,8 @@ final class InputRecoveryProvider {
     private static int pending = -1;
     private static long attemptedAt = -30000;
     private static long switchRevision;
+    /** The agreement is asked for by itself once while the application runs; after a refusal only the person's own press asks again. */
+    private static boolean asked;
     /** A provider change during a bounded repair is handled once that repair has finished. */
     private static boolean recheck;
     /** Only the explicit switch action may ask for a new grant. */
@@ -69,13 +74,50 @@ final class InputRecoveryProvider {
 
     static String status() {
         String connection = RemoteInput.connected() ? "Connected." : "Not connected.";
+        if (context != null && !agreed(context) && (enabled || RemoteInput.connected()))
+            return "Waiting for your agreement. Open this to read what remote control does and agree. " + connection;
         if (!enabled) return "Off. " + connection + " Turn on to let paired devices you allowed control this phone.";
         String note = wanted ? "" : " No device is allowed to control this phone yet.";
         return status + " " + connection + note;
     }
-    static boolean on() { return enabled; }
+    /** What the switch shows. A service that is on in Android but not agreed to is not used, so it is not shown as on. */
+    static boolean on() { return enabled && context != null && agreed(context); }
 
-    /** The switch: the person's flip is the consent. On may first show the provider's own permission prompt. */
+    /** Whether the person agreed to remote control through the accessibility service. Any thread. */
+    static boolean agreed(Context owner) {
+        if (!agreed) agreed = owner.getApplicationContext().getSharedPreferences("input-recovery", 0).getBoolean("agreed", false);
+        return agreed;
+    }
+
+    /**
+     * Run {@code then} once the person agreed to what the accessibility service does: at once when they did before, otherwise
+     * after they read the application's own words and agree. Refusing or leaving runs nothing and asks again next time.
+     */
+    private static void withAgreement(Activity owner, Runnable then) {
+        InputConsent.require(new InputConsent.Store() {
+            @Override public boolean agreed() { return InputRecoveryProvider.agreed(owner); }
+            @Override public void agree() {
+                agreed = true;
+                owner.getApplicationContext().getSharedPreferences("input-recovery", 0).edit().putBoolean("agreed", true).apply();
+            }
+        }, accepted -> {
+            Context words = AppLanguage.context(owner);
+            AlertDialog.Builder dialog = new AlertDialog.Builder(owner);
+            // The system's own title is cut after two lines; what the service is used for has to be read whole.
+            android.widget.TextView title = new android.widget.TextView(dialog.getContext());
+            title.setText(words.getString(R.string.remote_input_consent_title));
+            title.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_DialogWindowTitle);
+            int edge = Math.round(24 * owner.getResources().getDisplayMetrics().density);
+            title.setPadding(edge, edge, edge, 0);
+            dialog.setCustomTitle(title)
+                .setMessage(words.getString(R.string.remote_input_consent_body))
+                .setNegativeButton(words.getString(R.string.remote_input_consent_decline), null)
+                .setPositiveButton(words.getString(R.string.remote_input_consent_agree), (shown, which) -> accepted.run())
+                .show();
+        }, then);
+    }
+
+    /** The switch. On first asks for the person's agreement, then may show the provider's own permission prompt. */
     static void set(Activity owner, boolean value) {
         if (context == null) initialize(owner);
         main.post(() -> {
@@ -90,7 +132,7 @@ final class InputRecoveryProvider {
                 return;
             }
             // Athena before Shizuku; asked on the worker, it is not reached on the main thread.
-            withProvider(provider -> {
+            withAgreement(owner, () -> withProvider(provider -> {
                 if (revision != switchRevision) return;
                 if (provider != null) {
                     save(true);
@@ -104,7 +146,7 @@ final class InputRecoveryProvider {
                         catch (Exception gone) { status = provider.name() + " went away."; }
                     }
                 } else shizukuOn(owner);
-            }, message -> toast(owner, message));
+            }, message -> toast(owner, message)));
         });
     }
     private static void shizukuOn(Activity owner) {
@@ -144,11 +186,45 @@ final class InputRecoveryProvider {
             main.post(() -> then.accept(provider));
         });
     }
+    /** The window in front, if any: the words are shown there even when the background service passed the change on. */
+    private static java.lang.ref.WeakReference<Activity> inFront = new java.lang.ref.WeakReference<>(null);
+
     static void wanted(Context owner, boolean value) {
         if (context == null) initialize(owner);
         wanted = value;
+        if (!value) main.post(() -> asked = false);
+        else if (owner instanceof Activity) ask((Activity) owner);
+        else main.post(() -> {
+            Activity front = inFront.get();
+            if (front != null) ask(front);
+        });
     }
-    static void resumed(Activity owner) { request(); }
+    static void resumed(Activity owner) {
+        main.post(() -> inFront = new java.lang.ref.WeakReference<>(owner));
+        request();
+        ask(owner);
+    }
+    static void paused(Activity owner) {
+        main.post(() -> { if (inFront.get() == owner) inFront = new java.lang.ref.WeakReference<>(null); });
+    }
+
+    /**
+     * Where a device is allowed to control this phone and the person has not agreed to what the service does, the words are
+     * shown by themselves, in the window the person is using: they are not left to be found in Settings. Agreeing goes on to
+     * turning the service on.
+     */
+    private static void ask(Activity owner) {
+        main.post(() -> {
+            // Only the window that is in front now: a request queued for one that has since gone behind waits for
+            // the next window to come to the front, which asks again.
+            if (!wanted || asked || inFront.get() != owner || agreed(owner) || owner.isFinishing() || owner.isDestroyed()) return;
+            asked = true;
+            withAgreement(owner, () -> {
+                request();
+                if (!RemoteInput.connected()) details(owner);
+            });
+        });
+    }
 
     static void initialize(Context owner) {
         Context application = owner.getApplicationContext();
@@ -195,7 +271,7 @@ final class InputRecoveryProvider {
     /** Keep a switched-on service on and connected; event driven, at most one bounded repair at a time. */
     static void request() {
         main.post(() -> {
-            if (context == null || !enabled || busy) return;
+            if (context == null || !enabled || busy || !agreed(context)) return;
             withProvider(provider -> {
                 if (!enabled || busy) return;
                 if (provider != null) keepWith(provider);
@@ -344,13 +420,16 @@ final class InputRecoveryProvider {
         status = message;
         Toast.makeText(owner, message, Toast.LENGTH_LONG).show();
     }
-    /** Details and the way to Android's own settings. */
+    /** The person's agreement first; then details and the way to Android's own settings. */
     static void open(Activity owner) {
         if (context == null) initialize(owner);
-        main.post(() -> new AlertDialog.Builder(owner).setTitle("Remote control of this phone")
+        main.post(() -> withAgreement(owner, () -> { request(); details(owner); }));
+    }
+    private static void details(Activity owner) {
+        new AlertDialog.Builder(owner).setTitle("Remote control of this phone")
             .setMessage(status() + "\n\nThe switch turns this app's accessibility service on or off through Athena, or through a Shizuku-compatible provider when Athena is not running, and keeps it connected after the app restarts. Other services are not changed. Turning it off in Android settings also turns the switch off.")
             .setNeutralButton("Android settings", (dialog, which) -> owner.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
-            .setPositiveButton("Close", null).show());
+            .setPositiveButton("Close", null).show();
     }
     /** The privileged providers as Settings shows them (see {@link Privileged#states}). */
     static String providers(Context owner) {

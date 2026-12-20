@@ -1,42 +1,26 @@
 package dev.peersus.app;
 
-import android.app.NativeActivity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
-import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
-import android.view.SurfaceView;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.WindowInsets;
-import android.window.OnBackInvokedDispatcher;
+import dev.xen.ui.XenActivity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
-// The interface is drawn by Rust onto a SurfaceView. This class only gives that surface keyboard focus, which
-// a NativeActivity does not do on its own, so that the soft keyboard has somewhere to type. It is the same
-// strategy as the upstream toolkit's own host. No application logic is written in Java.
-public class MainActivity extends NativeActivity {
+/** XenActivity owns the editor, window insets and system Back. This class bridges Peersus services. */
+public class MainActivity extends XenActivity {
     private final ExtensionFiles extensionFiles = new ExtensionFiles(this);
     private final ExtensionClipboard extensionClipboard = new ExtensionClipboard(this);
     private final ExtensionAuthorization extensionAuthorization = new ExtensionAuthorization(this);
     private final ManagedAppUpdate managedUpdate = AppUpdate.store(this);
-    private TextInputTarget textInput;
-
-    /** Called by the text-input adapter (any thread) whenever the focused field, and so the editor the keyboard needs, changes. */
-    public void setTextEditor(int kind, boolean show) {
-        runOnUiThread(() -> { if (textInput != null) textInput.setEditor(kind, show); });
-    }
-
-    /** What the focused field holds, told by Rust whenever it changes: see {@link TextInputTarget#setState}. */
-    public void setTextState(String text, int anchor, int cursor, int composeFrom, int composeTo) {
-        runOnUiThread(() -> { if (textInput != null) textInput.setState(text, anchor, cursor, composeFrom, composeTo); });
-    }
 
     public byte[] extensionCredentialAccess(String caller, String origin, int operation, byte[] supplied)
             throws Exception {
@@ -69,96 +53,56 @@ public class MainActivity extends NativeActivity {
     /** On asks for consent (and Android approval when missing); off stops recovery at once. */
     public void setRemoteInputRecovery(boolean on) { runOnUiThread(() -> InputRecoveryProvider.set(this, on)); }
 
-    /**
-     * Explicit, foreground text editing of the person's own typing (copy, cut and paste in an input). It is separate from the extension
-     * clipboard and needs none of its consent: nothing here is read in the background or kept. A masked field never copies (the toolkit
-     * refuses it), so nothing secret is written through here.
-     */
-    public String inputClipboardRead() {
-        requireEditingWindow();
-        android.content.ClipData clip = ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
-        if (clip == null || clip.getItemCount() != 1) return null;
-        android.content.ClipData.Item item = clip.getItemAt(0);
-        if (item.getUri() != null || item.getIntent() != null || item.getText() == null) return null;
-        return item.getText().toString();
+    // Xen reads and writes synchronously. Check focus on the activity thread and bound the
+    // native caller's wait; a queued copy must not run after the caller has given up.
+    private <T> T editingClipboard(Callable<T> action) throws Exception {
+        FutureTask<T> call = new FutureTask<>(() -> {
+            if (!hasWindowFocus() || isFinishing() || isDestroyed())
+                throw new IllegalStateException("Text editing requires a focused activity");
+            return action.call();
+        });
+        getMainExecutor().execute(call);
+        try {
+            return call.get(250, TimeUnit.MILLISECONDS);
+        } finally {
+            call.cancel(false);
+        }
     }
 
-    public void inputClipboardWrite(String text) {
-        requireEditingWindow();
-        ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-            .setPrimaryClip(android.content.ClipData.newPlainText("Text", text));
+    /** Explicit foreground editing only, separate from the extension clipboard and its consent. */
+    public String inputClipboardRead() throws Exception {
+        return editingClipboard(() -> {
+            ClipData clip = getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+            if (clip == null || clip.getItemCount() != 1) return null;
+            ClipData.Item item = clip.getItemAt(0);
+            if (item.getUri() != null || item.getIntent() != null || !ClipboardAccess.bounded(item.getText())) return null;
+            return item.getText().toString();
+        });
     }
 
-    private void requireEditingWindow() {
-        // Android refuses a clipboard read to an application that is not in the foreground; say so rather than answer as if it were empty.
-        if (!hasWindowFocus() || isFinishing() || isDestroyed())
-            throw new IllegalStateException("Text editing requires a focused activity");
+    public void inputClipboardWrite(String text) throws Exception {
+        editingClipboard(() -> {
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Text", text));
+            return null;
+        });
     }
 
     static {
-        // The base class loads this library for its own entry point, which does not bind the native methods of this
-        // subclass: the runtime looks for them through the class that declares them. Loaded here too, it is the same
-        // library, found already loaded, and its symbols are bound to this class before the first of them is called.
+        // Bind both XenActivity's and Peersus's JNI methods before starting NativeActivity.
         System.loadLibrary("peersus_android");
-    }
-
-    private View findSurface(View view) {
-        if (view instanceof SurfaceView) return view;
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View found = findSurface(group.getChildAt(i));
-                if (found != null) return found;
-            }
-        }
-        return null;
     }
 
     @Override
     public void onCreate(Bundle state) {
+        // NativeActivity starts android_main in super.onCreate; TLS and the service bridge must be ready first.
         PluginBridge.attach(this);
         super.onCreate(state);
         if (state != null) documentGeneration = state.getLong("pickerGeneration", 0);
         if (state != null) pluginPickerOpen = state.getBoolean("pluginPickerOpen", false);
-        View decor = getWindow().getDecorView();
-        // From targetSdk 35 the system draws the window edge to edge. This listener makes the system report the
-        // usable area, without the status bar, the navigation bar and the keyboard, as the activity's content
-        // rectangle; the interface (Rust) reads that rectangle and keeps its own content inside it, at the
-        // window's own scale. Nothing about the bars is written down here or there: the system says.
-        decor.setOnApplyWindowInsetsListener((view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime()
-                    | WindowInsets.Type.displayCutout());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            // The very same bars, kept for Rust to ask for (see `usableAreaMargins`): one source, written where it is applied.
-            usableMargins = new int[] {bars.left, bars.top, bars.right, bars.bottom};
-            if (textInput != null) textInput.keyboardInsetChanged(insets.getInsets(WindowInsets.Type.ime()).bottom);
-            return WindowInsets.CONSUMED;
-        });
-        decor.requestApplyInsets();
-        textInput = new TextInputTarget(this);
-        addContentView(textInput, new ViewGroup.LayoutParams(1, 1));
-        decor.post(() -> {
-            View surface = findSurface(decor);
-            if (surface != null) {
-                surface.setFocusable(true);
-                surface.setFocusableInTouchMode(true);
-                surface.requestFocus();
-            }
-        });
         handleOfferIntent(getIntent());
         handleSharedItems(getIntent());
         handleOpenedNotification(getIntent());
-        // Back: the window closes what is open on top first, and with nothing open asks for `toBackground`. From Android 13 the
-        // system gives Back to this callback; a Back key (a button bar, a container, a keyboard) also reaches the window as a key, and
-        // some systems give one press both ways: the window acts on each press once.
-        if (Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, MainActivity::backPressed);
-        }
     }
-
-    /** The system's Back reached the activity. Declared in Rust (bridge.rs). */
-    private static native void backPressed();
 
     /** Back with nothing open in the window, asked by Rust: the activity goes behind the others, as the system's Back would. */
     public void toBackground() {
@@ -436,24 +380,6 @@ public class MainActivity extends NativeActivity {
     /** Whether the panel of an offer can be drawn over other applications: the person allowed it by hand, in the system's settings. */
     public boolean overlayAllowed() {
         return android.provider.Settings.canDrawOverlays(this);
-    }
-
-    /** The margins the system's bars, the keyboard and the cutout take, as the window applied them last: left, top, right, bottom, in pixels. */
-    private volatile int[] usableMargins = new int[] {0, 0, 0, 0};
-
-    /**
-     * The usable area as a rectangle (left, top, right, bottom, in pixels of the screen) for Rust to ask from a thread of its own, the same thing the
-     * native application state reports as its content rectangle: the window minus the bars, the keyboard and the cutout. All zero until the window has
-     * a size and the system has said what it takes ("not known yet"). Never read from the native application state: that is destroyed with the
-     * activity, and a thread that reads it afterwards takes a lock that no longer exists and the process is aborted.
-     */
-    public int[] usableAreaRectangle() {
-        View decor = getWindow().getDecorView();
-        int[] margins = usableMargins;
-        int width = decor.getWidth();
-        int height = decor.getHeight();
-        if (width <= 0 || height <= 0) return new int[] {0, 0, 0, 0};
-        return new int[] {margins[0], margins[1], width - margins[2], height - margins[3]};
     }
 
     /**
@@ -1055,6 +981,7 @@ public class MainActivity extends NativeActivity {
         PluginBridge.pause(this);
         windowInFront(false);
         TransferService.paused();
+        InputRecoveryProvider.paused(this);
         TransferNotifications.visible(this, false);
         PostedNotifications.visible(this, false);
         // A camera must not stay open when the application is not in front: it is closed, and opened again if asked.

@@ -45,13 +45,11 @@ Builds:
       - rustup toolchain install 1.96.1 --profile minimal
       - rustup target add aarch64-linux-android x86_64-linux-android
       - cargo install cargo-ndk@4.1.2 --locked
-      - python3 scripts/skia-sources.py fetch "$PWD/target/skia-sources" > skia.env
     build:
       - cd ../..
       - export PATH="$HOME/.cargo/bin:$PATH"
       - export ANDROID_NDK_HOME="$$NDK$$" ANDROID_JAR="$$SDK$$/platforms/android-36/android.jar"
         PEERSUS_BUILD_NUMBER="$$VERCODE$$"
-      - . ./skia.env
       - cargo xtask android-community-native
     ndk: 27.2.12479018
 

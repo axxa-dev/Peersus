@@ -25,7 +25,14 @@ impl Runtime {
         Stream { send, receive }: Stream,
     ) -> Result<(), &'static str> {
         if matches!(stream, PluginStream::Duplex) {
-            self.receive_duplex(peer, service, version, connection, Stream { send, receive });
+            self.receive_duplex(
+                peer,
+                service,
+                version,
+                #[cfg(target_os = "linux")]
+                connection,
+                Stream { send, receive },
+            );
             return Ok(());
         }
         // Everything that may refuse comes before anything is kept, and the peer list is
@@ -352,19 +359,26 @@ impl Runtime {
         }
     }
 
-    /// Hands the folder a received file was saved into to this device's file manager. The folder comes from the owner's own
-    /// record of that transfer, never from the one who asks; the opener runs beside the loop and its failure is said when it ends.
-    /// Opens, through the system, a received file the platform placed (`Transfer::placed_file`). The address comes from the
-    /// owner's own record of that transfer, never from the one who asks; the platform's opener runs beside the loop and its
-    /// failure is said when it ends.
+    /// Opens, through the system, a received file: the one the platform placed (`Transfer::placed_file`) or, on a desktop
+    /// whose opener takes a path, the one saved here (`Transfer::saved_file`). The address or path comes from the owner's
+    /// own record of that transfer, never from the one who asks; the platform's opener runs beside the loop and its failure
+    /// is said when it ends.
     pub(super) fn open_received_file(&mut self, transfer: &str) -> Result<(), &'static str> {
-        let address = self
-            .network
-            .transfers()
+        const NOTHING_TO_OPEN: &str = "This transfer has no saved file to open";
+        let transfers = self.network.transfers();
+        let found = transfers
             .iter()
             .find(|candidate| candidate.id == transfer)
-            .and_then(|found| found.placed_file().map(str::to_owned))
-            .ok_or("This transfer has no saved file to open")?;
+            .ok_or(NOTHING_TO_OPEN)?;
+        let placed = found.placed_file().map(str::to_owned);
+        // Only a Linux desktop's opener takes a path; elsewhere a file is opened only by the platform's address.
+        let saved = cfg!(target_os = "linux")
+            .then(|| found.saved_file().map(std::path::Path::to_path_buf))
+            .flatten();
+        drop(transfers);
+        if placed.is_none() && saved.is_none() {
+            return Err(NOTHING_TO_OPEN);
+        }
         let platform = self
             .platform_services
             .clone()
@@ -372,11 +386,19 @@ impl Runtime {
         if self.folder_reveals.len() >= SHOWN_AT_ONCE {
             return Err("A file is already being opened");
         }
-        self.folder_reveals
-            .spawn(async move { platform.open_received(address).await });
+        // The platform's own address first, then the path it was saved at.
+        self.folder_reveals.spawn(async move {
+            match (placed, saved) {
+                (Some(address), _) => platform.open_received(address).await,
+                (None, Some(path)) => platform.open_saved_file(path).await,
+                (None, None) => Err(NOTHING_TO_OPEN),
+            }
+        });
         Ok(())
     }
 
+    /// Hands the folder a received file was saved into to this device's file manager. The folder comes from the owner's own
+    /// record of that transfer, never from the one who asks; the opener runs beside the loop and its failure is said when it ends.
     pub(super) fn show_transfer_folder(&mut self, transfer: &str) -> Result<(), &'static str> {
         let folder = self
             .network

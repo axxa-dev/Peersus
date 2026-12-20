@@ -237,6 +237,7 @@ pub(super) async fn owner(
         device_name: "Map benchmark device".into(),
         theme: Theme::Dark,
         reduced_motion: true,
+        tutorial_seen: true,
         plugins: [(plugin.clone(), values)].into(),
         ..Settings::default()
     };

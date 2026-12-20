@@ -1,20 +1,7 @@
-//! The palettes of the approved prototype (warm light, deep green dark), defined once, and the
-//! toolkit theme built from the one in use.
-//!
-//! Components of the toolkit (buttons, inputs, scroll views, progress bars) look their colours
-//! up by NAME in the theme's sheet each time they are drawn, so replacing the sheet restyles all
-//! of them with no per-component code. Our own elements read the same [`Palette`].
-use freya::prelude::*;
+//! The application palettes, shared by every page and the offer panel.
 use peersus_core::config::{CustomTheme, Theme as Choice, ThemeBase, ThemeColor};
 
 type Rgb = (u8, u8, u8);
-/// The edge of a settings card: the accent while what it controls is on, so on and off differ at a glance and not only by the switch.
-pub(crate) fn state_border(palette: Palette, on: bool) -> Border {
-    Border::new()
-        .fill(if on { palette.send } else { palette.border })
-        .width(if on { 2. } else { 1. })
-        .alignment(BorderAlignment::Inner)
-}
 
 /// Every colour the screens use. Two are accents with a meaning: `send` is for what goes out,
 /// `receive` for what comes in.
@@ -331,81 +318,119 @@ fn toward(from: Rgb, to: Rgb, part: f32) -> Rgb {
     (mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2))
 }
 
-fn colour((r, g, b): Rgb) -> Color {
-    Color::from_rgb(r, g, b)
-}
-
-fn switch_preferences(palette: Palette) -> SwitchColorsThemePreference {
-    // The accent, so an enabled switch reads as "on" in the same colour as the rest of what is active.
-    let on_track = palette.send;
-    let light_thumb = (0xff, 0xff, 0xff);
-    let dark_thumb = (0x16, 0x1b, 0x1d);
-    let on_thumb = if contrast_ratio(on_track, light_thumb) >= 3.0 {
-        light_thumb
-    } else {
-        dark_thumb
-    };
-    SwitchColorsThemePreference {
-        background: Preference::Specific(colour(palette.border)),
-        thumb_background: Preference::Specific(colour(palette.muted)),
-        toggled_background: Preference::Specific(colour(on_track)),
-        toggled_thumb_background: Preference::Specific(colour(on_thumb)),
-        focus_border_fill: Preference::Specific(colour(palette.send)),
-    }
-}
-
-/// The theme every window of this program is drawn with.
-///
-/// It starts from the toolkit's own theme for the same brightness and replaces only these colour
-/// roles AFTERWARDS. A theme built empty has no entry for any component, and the first button
-/// drawn would panic; and the toolkit's builder lets the operating system's accent colour
-/// overwrite the brand colours, which the assignments below put back.
-pub fn theme(palette: Palette, dark: bool) -> Theme {
-    let mut theme = if dark { dark_theme() } else { light_theme() };
-    for (role, rgb) in [
-        (ColorRole::Primary, palette.button),
-        (ColorRole::Secondary, palette.button),
-        (ColorRole::Tertiary, palette.button),
-        (ColorRole::Background, palette.background),
-        (ColorRole::SurfacePrimary, palette.surface),
-        (ColorRole::SurfaceSecondary, palette.raised),
-        (ColorRole::SurfaceTertiary, palette.raised),
-        (ColorRole::Border, palette.border),
-        (ColorRole::TextPrimary, palette.text),
-        (ColorRole::TextSecondary, palette.muted),
-        (ColorRole::TextInverse, palette.button_text),
-    ] {
-        theme.set_var(role.key(), colour(rgb));
-    }
-    // The default switch uses primary and secondary for thumb/track. Our monochrome
-    // button palette makes those identical, hiding the thumb entirely when enabled.
-    theme.set_theme("switch", switch_preferences(palette));
-    theme
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    use peersus_core::Settings;
+
     #[test]
-    fn enabled_switch_keeps_its_thumb_distinct_from_the_track() {
-        for palette in [LIGHT, DARK] {
-            let colors = switch_preferences(palette);
-            let Preference::Specific(track) = colors.toggled_background else {
-                panic!("the enabled track must not inherit the monochrome button color")
-            };
-            let Preference::Specific(thumb) = colors.toggled_thumb_background else {
-                panic!("the enabled thumb must not inherit the monochrome button color")
-            };
-            assert_ne!(colors.background, colors.toggled_background);
-            assert_ne!(colors.thumb_background, colors.background);
-            assert_ne!(track, thumb);
+    fn the_first_choice_is_the_value_the_owner_starts_with_so_the_brand_colours_stay() {
+        let brand = crate::theme::DARK.receive;
+        assert_eq!(ACCENTS[0].send, Settings::default().accent);
+        assert_eq!(ACCENTS[0].receive, [brand.0, brand.1, brand.2]);
+        // Choosing it must read as "none chosen" to the palette, which leaves the brand colours alone.
+        assert_eq!(
+            Palette::of_choice(peersus_core::config::Theme::Dark, true, ACCENTS[0].send),
+            crate::theme::DARK
+        );
+    }
+
+    #[test]
+    fn every_other_choice_recolours_both_tones_and_each_can_be_seen_on_both_pages() {
+        use peersus_core::config::Theme;
+        let rgb = |[r, g, b]: [u8; 3]| (r, g, b);
+        for accent in ACCENTS.iter().skip(1) {
+            for (theme, base) in [
+                (Theme::Dark, crate::theme::DARK),
+                (Theme::Light, crate::theme::LIGHT),
+            ] {
+                let palette = Palette::of_choice(theme, true, accent.send);
+                // Moved only as far as the page needs: on the black page the offered colours are seen as they are.
+                if theme == Theme::Dark {
+                    assert_eq!(palette.send, rgb(accent.send), "{}", accent.name);
+                    assert_eq!(palette.receive, rgb(accent.receive), "{}", accent.name);
+                }
+                for (tone, colour) in [("send", palette.send), ("receive", palette.receive)] {
+                    let ratio = crate::theme::contrast_ratio(colour, base.background);
+                    assert!(
+                        ratio >= 3.0,
+                        "{} {tone} gives only {ratio} on {theme:?}",
+                        accent.name
+                    );
+                }
+                // Nothing else of the theme changes.
+                assert_eq!(
+                    Palette {
+                        send: base.send,
+                        receive: base.receive,
+                        ..palette
+                    },
+                    base
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_two_tones_of_a_choice_stand_apart_and_no_two_choices_look_or_read_the_same() {
+        let apart = |a: (u8, u8, u8), b: (u8, u8, u8)| -> i32 {
+            [(a.0, b.0), (a.1, b.1), (a.2, b.2)]
+                .iter()
+                .map(|(x, y)| (i32::from(*x) - i32::from(*y)).abs())
+                .sum()
+        };
+        let brand = crate::theme::DARK;
+        for (i, accent) in ACCENTS.iter().enumerate() {
+            // What is drawn: the brand's own pair for the first.
+            let Palette { send, receive, .. } = Palette::of_choice(Choice::Dark, true, accent.send);
             assert!(
-                contrast_ratio(
-                    (track.r(), track.g(), track.b()),
-                    (thumb.r(), thumb.g(), thumb.b())
-                ) >= 3.0
+                apart(send, receive) >= 120,
+                "{}: its two tones are too alike to tell going from coming",
+                accent.name
             );
+            for other in ACCENTS.iter().skip(i + 1) {
+                assert_ne!(
+                    (accent.send, accent.receive),
+                    (other.send, other.receive),
+                    "{} and {} are the same pair",
+                    accent.name,
+                    other.name
+                );
+                assert_ne!(
+                    accent.name, other.name,
+                    "two choices are called {}",
+                    accent.name
+                );
+            }
+        }
+        // The point of a pair: no other choice is one colour beside the brand's sky blue.
+        for accent in ACCENTS.iter().skip(1) {
+            let receive = Palette::of_choice(Choice::Dark, true, accent.send).receive;
+            assert!(
+                apart(receive, brand.receive) >= 60,
+                "{} still pairs with the brand's sky blue",
+                accent.name
+            );
+        }
+    }
+
+    #[test]
+    fn a_colour_that_is_not_a_choice_recolours_only_what_goes_out() {
+        let palette =
+            Palette::of_choice(peersus_core::config::Theme::Dark, true, [0xe0, 0x30, 0x90]);
+        assert_eq!(palette.send, (0xe0, 0x30, 0x90));
+        assert_eq!(palette.receive, crate::theme::DARK.receive);
+    }
+
+    #[test]
+    fn every_choice_is_a_colour_the_owner_accepts() {
+        for accent in ACCENTS {
+            let settings = Settings {
+                accent: accent.send,
+                ..Settings::default()
+            };
+            assert_eq!(settings.validate(), Ok(()), "{} is refused", accent.name);
         }
     }
 

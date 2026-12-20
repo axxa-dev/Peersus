@@ -1,6 +1,53 @@
 //! The Extensions screen's rules: permissions, what an extension's install, staging, store and update rows say and allow, its
 //! main page and actions, and the confirmations before removing one. Pure rules, no toolkit.
 use super::*;
+use peersus_api::{
+    contributions::{Action, ActionInput},
+    permission::Permission,
+};
+use peersus_core::model::{ActionStatus, PluginStatus, Standing};
+
+/// Send and Settings apply the same grants before offering an extension action.
+pub(crate) fn action_ready(
+    view: &View,
+    info: &PluginInfo,
+    action: &Action,
+    device: Option<&Device>,
+) -> bool {
+    if info.standing != Standing::Ready || info.status != PluginStatus::Running {
+        return false;
+    }
+    let held = match device {
+        Some(device) if device.presence != Presence::Online => return false,
+        Some(device) => device.grants.get(&info.id),
+        None => view.grants.get(&info.id),
+    };
+    let allowed = |owner, name: &str| {
+        Permission::new(owner, name).is_some_and(|p| held.is_some_and(|grants| grants.allows(&p)))
+    };
+    (action.input != ActionInput::SharedText
+        || allowed(
+            peersus_api::HOST,
+            peersus_app::runtime::PEERS_SEND_CAPABILITY,
+        ))
+        && action
+            .capability
+            .as_deref()
+            .is_none_or(|name| allowed(info.id.as_str(), name))
+}
+
+pub(crate) fn action_status<'a>(
+    view: &'a View,
+    info: &PluginInfo,
+    action: &Action,
+    device: Option<&Device>,
+) -> Option<&'a ActionStatus> {
+    view.actions.iter().find(|state| {
+        state.plugin == info.id
+            && state.action == action.id
+            && state.peer.as_ref().map(|p| &p.0) == device.map(|d| &d.id)
+    })
+}
 
 /// One row of the Permissions tab: one permission the owner says can be granted, what it lets a
 /// plugin do, in words a person can read, and whether it is allowed now.
@@ -279,7 +326,7 @@ impl StoreAction {
             })
     }
 
-    /// The word on the button, as an English message id for `i18n::tr`. `None` for a row with no install button.
+    /// The word on the button, as an English message id for `i18n::translate`. `None` for a row with no install button.
     pub fn button(&self) -> Option<&'static str> {
         match self {
             Self::Install => Some("Install"),
@@ -473,7 +520,7 @@ pub enum StoreOrder {
 impl StoreOrder {
     pub const ALL: [Self; 3] = [Self::AvailableFirst, Self::InstalledFirst, Self::Name];
 
-    /// Its id in the selector, which is also its English words as a message id for `i18n::tr`.
+    /// Its id in the selector, which is also its English words as a message id for `i18n::translate`.
     pub fn words(self) -> &'static str {
         match self {
             Self::AvailableFirst => "Not installed first",
@@ -560,7 +607,7 @@ pub fn staged_apart<'a>(
         .collect()
 }
 
-/// What to say about the store as a whole, as an English message id for `i18n::tr`, from where it has got to. Fixed
+/// What to say about the store as a whole, as an English message id for `i18n::translate`, from where it has got to. Fixed
 /// words: what a download or a package said is never repeated.
 pub fn store_notice(state: &peersus_core::model::StoreState) -> Option<&'static str> {
     use peersus_core::model::StoreStatus;
@@ -585,7 +632,7 @@ pub enum UpdateAction {
 }
 
 impl UpdateAction {
-    /// The words on its button, as an English message id for `i18n::tr`.
+    /// The words on its button, as an English message id for `i18n::translate`.
     pub const fn label(self) -> &'static str {
         match self {
             UpdateAction::Check => "Check for updates",
@@ -624,7 +671,7 @@ pub fn running_version(state: &peersus_core::model::UpdateState) -> &str {
     }
 }
 
-/// Where updates of the application stand, in a word, as an English message id for `i18n::tr`. Unlike the Updates section,
+/// Where updates of the application stand, in a word, as an English message id for `i18n::translate`. Unlike the Updates section,
 /// which a build without updates does not draw, the Overview says it in every build: such a build says it has none.
 pub const fn update_word(status: peersus_core::model::UpdateStatus) -> &'static str {
     use peersus_core::model::UpdateStatus;

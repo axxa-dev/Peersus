@@ -33,4 +33,10 @@
         <item quantity="many">Pliki oczekujące na Twoją zgodę: %1$d. Dotknij, aby je sprawdzić.</item>
         <item quantity="other">Pliki oczekujące na Twoją zgodę: %1$d. Dotknij, aby je sprawdzić.</item>
     </plurals>
+    <string name="remote_input_label">Zdalne sterowanie Peersus</string>
+    <string name="remote_input_description">Pozwala sparowanemu urządzeniu, któremu zezwolono w Peersus, poruszać wskaźnikiem, dotykać, przesuwać i pisać na tym telefonie. Z ekranu nie jest odczytywane nic poza polem, w którym się pisze.</string>
+    <string name="remote_input_consent_title">Zdalne sterowanie korzysta z interfejsu ułatwień dostępu</string>
+    <string name="remote_input_consent_body">Peersus korzysta z interfejsu ułatwień dostępu Androida (AccessibilityService) do jednej funkcji: zdalnego sterowania tym telefonem.\n\nJeśli wyrazisz zgodę i je włączysz, sparowane urządzenie, któremu na to pozwolisz w Peersus, może na tym telefonie, w dowolnej aplikacji, poruszać wskaźnikiem, dotykać, przesuwać, pisać oraz używać Wstecz i Ekranu głównego, dopóki nim steruje.\n\nDo czego usługa ma dostęp: do tekstu pola, w którym się pisze, wyłącznie po to, aby dodać wpisywany tekst. Nic innego na ekranie nie jest odczytywane.\n\nPeersus niczego nie zbiera, nie przechowuje ani nie udostępnia za pośrednictwem tej usługi. Polecenia docierają szyfrowanym połączeniem między Twoimi sparowanymi urządzeniami.\n\nZdalne sterowanie pozostaje wyłączone, dopóki go nie włączysz, i możesz je wyłączyć w dowolnej chwili tutaj lub w ustawieniach ułatwień dostępu Androida.\n\nCzy zgadzasz się, aby Peersus korzystał z interfejsu ułatwień dostępu do zdalnego sterowania tym telefonem?</string>
+    <string name="remote_input_consent_agree">Zgadzam się</string>
+    <string name="remote_input_consent_decline">Odmawiam</string>
 </resources>

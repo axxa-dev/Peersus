@@ -27,4 +27,8 @@
     </plurals>
     <string name="remote_input_label">Peersus remote control</string>
     <string name="remote_input_description">Lets a paired device you allowed in Peersus move a pointer, tap, swipe and type on this phone. Nothing on the screen is read except the field being typed into.</string>
+    <string name="remote_input_consent_title">Remote control uses the Accessibility API</string>
+    <string name="remote_input_consent_body">Peersus uses Android\'s Accessibility API (AccessibilityService) for one feature: remote control of this phone.\n\nIf you agree and turn it on, a paired device that you allowed in Peersus can move a pointer, tap, swipe, type, and go Back and Home on this phone, in any app, while it is controlling it.\n\nWhat the service accesses: the text of the field being typed into, only to add the typed text to it. Nothing else on the screen is read.\n\nPeersus does not collect, store or share anything through this service. The input arrives over the encrypted connection between your paired devices.\n\nRemote control stays off until you turn it on, and you can turn it off at any time here or in Android\'s accessibility settings.\n\nDo you agree to Peersus using the Accessibility API for remote control of this phone?</string>
+    <string name="remote_input_consent_agree">Agree</string>
+    <string name="remote_input_consent_decline">Decline</string>
 </resources>

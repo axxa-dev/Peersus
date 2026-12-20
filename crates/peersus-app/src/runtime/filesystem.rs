@@ -146,6 +146,7 @@ impl Runtime {
             .lane(Lane {
                 caller,
                 peer: peer.id.clone(),
+                #[cfg(target_os = "linux")]
                 connection: connection.stable_id(),
                 inbound: false,
                 guard,
@@ -185,7 +186,7 @@ impl Runtime {
         peer: &PeerId,
         service: &str,
         version: u32,
-        connection: usize,
+        #[cfg(target_os = "linux")] connection: usize,
         stream: Stream,
     ) {
         if self.duplex_admissions.len() >= MAX_INBOUND_ANNOUNCEMENTS {
@@ -225,6 +226,7 @@ impl Runtime {
                 instance,
             },
             peer: peer.clone(),
+            #[cfg(target_os = "linux")]
             connection,
             inbound: true,
             guard: admitted.guard,

@@ -7,7 +7,7 @@
 ### Build and renderer
 
 - `./dev.sh desktop` and `./build.sh desktop` end in the `xtask` step that compiles the native extension helper (`crates/peersus-plugin-runtime/native/host.c`). In the early guest run, the file itself compiled with `-Wall -Wextra -Werror` (Apple's headers do define `MSG_NOSIGNAL`), but `-pie` was reported as unused and treated as an error; Apple's linker rejected `-Wl,-z,relro,-z,now`. `xtask` now omits both linker flags on macOS. The [2026-11-17 guest record](engineering-log-through-E150.md) (E-147) reports that `cargo xtask build` completed (release, 34 min on 4 virtual CPUs), produced a Mach-O helper, and the staged bundle carried it. Plain `cargo build -p peersus-app` does not compile that file.
-- The renderer is built from source (`FORCE_SKIA_BUILD=1`). In the early guest run it built in 13 min 24 s on 4 virtual CPUs for the `peersus-ui` development build, after adding `ninja`. The current vendored Freya window code tries Software if Metal startup fails; that fallback is read from source, not a new guest or hardware result.
+- `peersus-ui` uses Xen. Automatic selection tries Metal first, then Vulkan (which requires a loader and a driver such as MoltenVK), then software. OpenGL is not compiled in on macOS. The extension canvas helper draws with Xen's CPU canvas (`xen-draw`) and builds no Skia. The guest measurements below predate Xen; neither the current macOS window nor its fallback path was verified by those runs.
 - In the early guest run, `cargo metadata`, `cargo check` of the interface-independent crates and of `peersus-app`, and the development builds of the owner (with the test identity) and of `peersus-ui` passed. One test file did not compile (see below).
 
 ### Would compile and then refuse, or do less
@@ -19,7 +19,7 @@
 | Monitors and their arrangement | Nothing enumerates them, so the device tells its peers of none; no refusal says so |
 | Pointer and keyboard carried across screen edges | Not started |
 | Telling peers the computer sleeps | Not started |
-| Following the system's light or dark theme | No watcher; the toolkit's default stays |
+| Following the system's light or dark theme | `system_theme::watch` has no macOS watcher. System colours default to dark while no preference is available. |
 | Clipboard change events | None: the clipboard is read by looking at it again, not on a change |
 | Re-opening a file being sent | The `/proc` path does not exist; falls back to a copy |
 | Where data is kept | **Seen:** `~/.local/share/peersus` (the Linux convention), not `~/Library/Application Support` |
@@ -32,6 +32,8 @@ The guest exercised the device identity's Keychain prompt, brought up the local 
 
 ## Tried in a guest
 
+This section records the earlier window implementation. Its timings, renderer choices, test flags and bundle environment are historical observations, not instructions for Xen. For the current commands see [Development](development.md#the-macos-bundle).
+
 The owner decided to run the guest (it is not Apple hardware; see the licence paragraph below) and accepted Apple's licence in it himself. Guest: macOS 14.8.9 (23J631), x86-64, 4 CPUs, 8 GiB, from `dockur/macos` under rootless Podman with KVM; software graphics. The sources were copied to the guest's own disk (without build output, version control or the VM images); Rust is the version the repository pins (1.96.1) through rustup; Apple's Command Line Tools 16.2.
 
 | Step | Result |
@@ -43,9 +45,9 @@ The owner decided to run the guest (it is not Apple hardware; see the licence pa
 | `cargo build -p peersus-ui` (Skia from source) | builds, 13 min 24 s; needed `ninja` |
 | Unit and integration tests of `-api`, `-core`, `-net`, `-plugin`, `-app` | **one compile error, six failures, all explained** (below); everything else passed |
 | `cargo test -p peersus-ui --lib` | 648 passed, 0 failed, 2 ignored, 25 s |
-| The screens opened, pressed and drawn with no display (`--features headless`, the gate's own step) | 15 passed, 0 failed |
+| The earlier screen suite, run without a display | 15 passed, 0 failed |
 | Native helper step of `xtask` | failed on the early guest build; see the later E-147 result above |
-| `peersus-ui` started in the logged-in desktop session | **aborted at once on the early guest build**: `freya-winit … metal.rs:66: No Metal-capable device found`, a panic that could not unwind. The guest had no Metal device and that build did not fall back. This did not test Metal on Apple hardware |
+| `peersus-ui` started in the logged-in desktop session | **Aborted on the early guest build** with `No Metal-capable device found`. That build had no working fallback in the guest; the result does not test the current Xen host or Apple hardware. |
 
 What the failures were:
 
@@ -55,7 +57,7 @@ What the failures were:
 - **Tools the guest script needs:** `~/bin` (holds `ninja`) must be on `PATH`, or any change to a file that makes cargo run the Skia build script again fails at once with *failed to run `ninja`*; and `ifconfig lo0 alias 127.0.0.2` for the four `127.0.0.2` tests.
 - **The window was seen on macOS on 2026-11-12, with the toolkit's software renderer** (screenshots of the guest's display: `shots/macos_first_window.png`, `macos_name_typed.png`, `macos_send_current.png`, `macos_keychain_prompt.png`). What it took, in the order it was found:
   - *A logged-in desktop session.* Started over SSH with nobody logged in at the console, the program stays alive, shows nothing and its owner log says `Identity unavailable: Cannot save identity in system credential store`: an SSH session cannot reach the keychain the graphical login unlocks. The login was typed into the login window from the host (`virsh send-key`), and the program was started from that session by `open` on a `.command` file (`~/run-peersus.command` in the guest).
-  - *`FREYA_RENDERER=software`.* On that build, without it the logged-in session hit the same `No Metal-capable device found` abort as E-042. With it both processes ran (the window and the owner) and the window drew. **The Metal path was never seen working.** The explicit override was needed for that build, before the current startup fallback.
+  - *Software rendering was explicitly selected on that build.* Without it the logged-in session hit the same `No Metal-capable device found` abort as E-042. With it both the window and the owner ran and the window drew. This was not a test of the current renderer selection.
   - *What was done in the window:* first run asked for the device's name; a click put the caret in the field, five keys typed `macvm`, `Continue` went to the Send page; on a second start the name was kept. The brand, the pages in the bar, the state (`CONNECTED`), the three window buttons drawn by the application and the Send page of the current tree (no numbered labels) were all seen. In the bar `RECEI…` and `TRANS…` are cut at this window width.
   - *The keychain asks again after every rebuild.* The first start of a rebuilt, unsigned owner showed the system's prompt *"peersus wants to use your confidential information stored in "Peersus" in your keychain. The authenticity of "peersus" cannot be verified"*, with the login keychain's password required; the window appeared only after `Allow`. An item is tied to the program that made it, and an unsigned build is a different program each time. A signed release should not ask (not verified: nothing is signed).
   - *What misled earlier the same day, kept as a warning:* the guest's display, read with `virsh screenshot`, runs 20 to 40 s behind (compare the clock in the picture with `date` over SSH), and for the first minutes after `virsh start` it still shows the Apple logo; two "logo only, the display does not work" conclusions and a swap of the display device to `vmware-svga` (undone) came from pictures taken too early. Clicks sent as absolute pointer events (`input-send-event` on the USB tablet) and keys (`send-key`) do arrive.

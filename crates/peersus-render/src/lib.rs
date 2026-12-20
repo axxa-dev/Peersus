@@ -9,22 +9,17 @@ mod raster_tests;
 pub use display::DisplayList;
 
 use display::Reader;
-use peersus_api::canvas::{FrameError, FrameLayout, display as dl};
-use skia_safe::{
-    AlphaType, Canvas, Color, ColorSpace, ColorType, Data, FontMgr, Image, ImageInfo, Matrix,
-    Paint, PathBuilder, Rect, images, paint, surfaces,
-    textlayout::{
-        FontCollection, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle,
-        TypefaceFontProvider,
-    },
-};
+use peersus_api::canvas::{FrameError, display as dl};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
+    hash::{BuildHasher, RandomState},
     time::{Duration, Instant},
 };
+use xen_draw::{Affine, Align, Canvas, Frame, Image, Stencil, Typeface};
+use xen_fonts::Fonts;
+use xen_scene::{Cap, Fill, FontProvider, Join, Outline, Rect, Segment, Stroke};
 
 const FONT: &[u8] = include_bytes!("../../peersus-ui/assets/fonts/Quicksand[wght].ttf");
-const FONT_FAMILY: &str = "Quicksand";
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RenderError {
@@ -38,11 +33,116 @@ pub enum RenderError {
     Frame(#[from] FrameError),
 }
 
+/// The most bytes of lines a renderer keeps from one frame for the next.
+const KEPT_LINE_BYTES: usize = 1 << 20;
+
+/// A line as the last frame drew it: what was asked for, and where its ink falls at that scale.
+struct Line {
+    text: Box<str>,
+    // The size, the placement and the scale of the map, as bits.
+    cut: (u32, u8, u32),
+    stencil: Stencil,
+    drawn: bool,
+}
+
+impl Line {
+    fn bytes(&self) -> usize {
+        self.text.len() + self.stencil.bytes()
+    }
+}
+
+/// The face of canvas text, the fonts of the system for a character it lacks, and the lines of the last frame.
+struct Text {
+    face: Typeface,
+    system: FontProvider,
+    // By the hash of what was asked for. A line that stands from one frame to the next is shaped and covered
+    // once; one a frame leaves out is dropped when that frame ends.
+    lines: HashMap<u64, Line>,
+    hasher: RandomState,
+    bytes: usize,
+}
+
+impl Text {
+    fn new() -> Result<Self, RenderError> {
+        let mut system = Fonts::system();
+        // A frame is drawn once, so a character is looked for to the end the first time it is met: an answer
+        // put off to a later frame would leave it out of this one.
+        system.set_inspection_limit(std::num::NonZeroUsize::MAX);
+        Ok(Self {
+            face: Typeface::embedded(FONT)
+                .map_err(|_| RenderError::Resource)?
+                .weight(400),
+            system: FontProvider::new(system.into_fallback()),
+            lines: HashMap::new(),
+            hasher: RandomState::new(),
+            bytes: 0,
+        })
+    }
+
+    /// Draw one line standing on its baseline at the point (`x`, `y`) of the frame's map. Under an upright,
+    /// even map the line is drawn from its kept coverage, at whole pixels; under any other it is filled.
+    fn draw(
+        &mut self,
+        frame: &mut Frame<'_>,
+        (text, size, align): (&str, f32, Align),
+        (x, y): (f32, f32),
+        (color, opacity): (u32, f32),
+    ) {
+        let map = frame.transform();
+        let upright = map.b == 0. && map.c == 0. && map.a == map.d && map.a > 0.;
+        let cut = (size.to_bits(), align as u8, map.a.to_bits());
+        let key = self.hasher.hash_one((text, cut));
+        if upright
+            && let Some(line) = self.lines.get_mut(&key)
+            && *line.text == *text
+            && line.cut == cut
+        {
+            line.drawn = true;
+            frame.stencil(&line.stencil, x, y, color, opacity);
+            return;
+        }
+        let outline = self
+            .face
+            .outline(text, size, align, &[], Some(&self.system));
+        if upright && let Some(stencil) = Stencil::new(&outline, map.a) {
+            frame.stencil(&stencil, x, y, color, opacity);
+            let line = Line {
+                text: text.into(),
+                cut,
+                stencil,
+                drawn: true,
+            };
+            // Past the budget a line is drawn and not kept, so what a guest draws bounds nothing here.
+            if self.bytes + line.bytes() <= KEPT_LINE_BYTES {
+                self.bytes += line.bytes();
+                if let Some(other) = self.lines.insert(key, line) {
+                    self.bytes -= other.bytes();
+                }
+            }
+            return;
+        }
+        frame.push_transform(Affine {
+            e: x,
+            f: y,
+            ..Affine::default()
+        });
+        frame.fill(&outline, Fill::NonZero, color, opacity);
+        frame.pop();
+    }
+
+    /// End a frame: keep the lines it drew, drop the others.
+    fn settle(&mut self) {
+        self.lines.retain(|_, line| std::mem::take(&mut line.drawn));
+        self.bytes = self.lines.values().map(Line::bytes).sum();
+    }
+}
+
 /// One reusable raster buffer per helper, no retained display lists or guest-supplied fonts.
 #[derive(Default)]
 pub struct Renderer {
     pixels: Vec<u8>,
-    fonts: Option<FontCollection>,
+    canvas: Canvas,
+    text: Option<Text>,
 }
 
 impl Renderer {
@@ -57,13 +157,13 @@ impl Renderer {
         self.render_with_clock(list, || at)
     }
 
-    /// Return the raster buffer and font collection to the allocator. A canvas-sized buffer is
+    /// Return the raster buffer, the clip mask and the fonts to the allocator. A canvas-sized buffer is
     /// several MiB; the next frame allocates what it needs again.
     pub fn release(&mut self) {
         *self = Self::default();
     }
 
-    /// Bytes reserved for the reusable pixel raster, excluding fonts and decoder resources.
+    /// Bytes reserved for the reusable pixel raster, excluding fonts and the clip mask.
     pub fn raster_capacity(&self) -> usize {
         self.pixels.capacity()
     }
@@ -78,32 +178,23 @@ impl Renderer {
         let deadline = now() + Duration::from_millis(dl::MAX_RENDER_MILLIS);
         let layout = list.header.layout;
         let len = layout.byte_len();
+        self.pixels.clear();
         self.pixels
-            .try_reserve_exact(len.saturating_sub(self.pixels.len()))
+            .try_reserve_exact(len)
             .map_err(|_| RenderError::Resource)?;
         self.pixels.resize(len, 0);
-        let info = image_info(layout, AlphaType::Premul);
-        {
-            let mut raster =
-                surfaces::wrap_pixels(&info, &mut self.pixels, layout.stride() as usize, None)
-                    .ok_or(RenderError::Resource)?;
-            let canvas = raster.canvas();
-            canvas.clear(Color::TRANSPARENT);
-            let scale = list.scale as f32 / 1000.;
-            canvas.scale((scale, scale));
-            draw_commands(canvas, &mut self.fonts, list, deadline, now)?;
+        let mut frame = self
+            .canvas
+            .begin(&mut self.pixels, layout.width(), layout.height())
+            .ok_or(RenderError::Resource)?;
+        frame.push_transform(Affine::scale(list.scale as f32 / 1000.));
+        let drawn = draw_commands(&mut frame, &mut self.text, list, deadline, now);
+        if let Some(text) = &mut self.text {
+            text.settle();
         }
+        drawn?;
         Ok(&self.pixels)
     }
-}
-
-fn image_info(layout: FrameLayout, alpha: AlphaType) -> ImageInfo {
-    ImageInfo::new(
-        (layout.width() as i32, layout.height() as i32),
-        ColorType::RGBA8888,
-        alpha,
-        ColorSpace::new_srgb(),
-    )
 }
 
 fn color(
@@ -123,8 +214,9 @@ fn color(
     }
 }
 
-fn rgba([r, g, b, a]: [u8; 4]) -> Color {
-    Color::from_argb(a, r, g, b)
+/// A colour as the canvas takes it: opaque `0xRRGGBB` and an opacity.
+fn ink([r, g, b, a]: [u8; 4]) -> (u32, f32) {
+    (u32::from_be_bytes([0, r, g, b]), f32::from(a) / 255.)
 }
 
 fn point(bytes: &mut Reader<'_>) -> Result<(f32, f32), RenderError> {
@@ -137,7 +229,7 @@ fn rect(bytes: &mut Reader<'_>) -> Result<Rect, RenderError> {
     if w < 0. || h < 0. {
         return Err(RenderError::Invalid);
     }
-    Ok(Rect::from_xywh(x, y, w, h))
+    Ok(Rect::new(x, y, w, h))
 }
 
 fn before(now: Instant, deadline: Instant) -> Result<(), RenderError> {
@@ -155,8 +247,8 @@ enum Scope {
 }
 
 fn draw_commands(
-    canvas: &Canvas,
-    fonts: &mut Option<FontCollection>,
+    frame: &mut Frame<'_>,
+    text: &mut Option<Text>,
     list: DisplayList<'_>,
     mut deadline: Instant,
     now: impl Fn() -> Instant,
@@ -166,8 +258,6 @@ fn draw_commands(
     let mut depth = 0usize;
     let mut verbs_left = dl::MAX_FRAME_PATH_VERBS;
     let mut images = BTreeMap::<u32, Image>::new();
-    let mut paint = Paint::default();
-    paint.set_anti_alias(true);
     for command in 0..=dl::MAX_COMMANDS {
         before(now(), deadline)?;
         let op = bytes.u8()?;
@@ -183,23 +273,11 @@ fn draw_commands(
         }
         match op {
             dl::CLEAR => {
-                canvas.clear(rgba(color(&mut bytes, &list.palette)?));
+                let (color, opacity) = ink(color(&mut bytes, &list.palette)?);
+                frame.clear(color, opacity);
             }
-            dl::PATH => draw_path(
-                canvas,
-                &mut paint,
-                &mut bytes,
-                &list.palette,
-                &mut verbs_left,
-            )?,
-            dl::TEXT => draw_text(
-                canvas,
-                fonts,
-                &mut bytes,
-                &list.palette,
-                &mut deadline,
-                &now,
-            )?,
+            dl::PATH => draw_path(frame, &mut bytes, &list.palette, &mut verbs_left)?,
+            dl::TEXT => draw_text(frame, text, &mut bytes, &list.palette, &mut deadline, &now)?,
             dl::IMAGE_DATA => {
                 let id = bytes.u32()?;
                 if images.len() >= dl::MAX_IMAGES {
@@ -208,30 +286,23 @@ fn draw_commands(
                 if images.contains_key(&id) {
                     return Err(RenderError::Invalid);
                 }
-                let layout = FrameLayout::tight(u32::from(bytes.u16()?), u32::from(bytes.u16()?))?;
-                let pixels = bytes.bytes(layout.byte_len())?;
-                let info = image_info(layout, AlphaType::Unpremul);
-                let image = images::raster_from_data(
-                    &info,
-                    Data::new_copy(pixels),
-                    layout.stride() as usize,
-                )
-                .ok_or(RenderError::Resource)?;
+                let (width, height) = (u32::from(bytes.u16()?), u32::from(bytes.u16()?));
+                let layout = peersus_api::canvas::FrameLayout::tight(width, height)?;
+                let image = Image::rgba(width, height, bytes.bytes(layout.byte_len())?)
+                    .ok_or(RenderError::Resource)?;
                 images.insert(id, image);
             }
             dl::IMAGE => {
                 let image = images.get(&bytes.u32()?).ok_or(RenderError::Invalid)?;
-                paint.set_color(Color::WHITE).set_style(paint::Style::Fill);
-                canvas.draw_image_rect(image, None, rect(&mut bytes)?, &paint);
+                frame.image(image, rect(&mut bytes)?);
             }
             dl::CLIP_PUSH | dl::TRANSFORM_PUSH => {
                 let scope = scopes.get_mut(depth).ok_or(RenderError::Limit)?;
-                canvas.save();
                 if op == dl::CLIP_PUSH {
-                    canvas.clip_rect(rect(&mut bytes)?, None, true);
+                    frame.push_clip(rect(&mut bytes)?);
                     *scope = Scope::Clip;
                 } else {
-                    transform(canvas, &mut bytes)?;
+                    transform(frame, &mut bytes)?;
                     *scope = Scope::Transform;
                 }
                 depth += 1;
@@ -246,7 +317,7 @@ fn draw_commands(
                 if scopes[depth] != expected {
                     return Err(RenderError::Invalid);
                 }
-                canvas.restore();
+                frame.pop();
             }
             _ => return Err(RenderError::Invalid),
         }
@@ -254,29 +325,32 @@ fn draw_commands(
     Err(RenderError::Limit)
 }
 
-fn transform(canvas: &Canvas, bytes: &mut Reader<'_>) -> Result<(), RenderError> {
+fn transform(frame: &mut Frame<'_>, bytes: &mut Reader<'_>) -> Result<(), RenderError> {
     let (a, b) = point(bytes)?;
     let (c, d) = point(bytes)?;
     let (e, f) = point(bytes)?;
-    let next = Matrix::new_all(a, c, e, b, d, f, 0., 0., 1.);
-    let composed = Matrix::concat(&canvas.local_to_device_as_3x3(), &next);
-    if !(0..6).all(|i| composed[i].abs() <= dl::MAX_COORDINATE) {
-        return Err(RenderError::Limit);
+    frame.push_transform(Affine { a, b, c, d, e, f });
+    // A failed frame is never published, so what was pushed need not be taken back.
+    let Affine { a, b, c, d, e, f } = frame.transform();
+    if [a, b, c, d, e, f]
+        .into_iter()
+        .all(|n| n.abs() <= dl::MAX_COORDINATE)
+    {
+        Ok(())
+    } else {
+        Err(RenderError::Limit)
     }
-    canvas.concat(&next);
-    Ok(())
 }
 
 fn draw_path(
-    canvas: &Canvas,
-    paint: &mut Paint,
+    frame: &mut Frame<'_>,
     bytes: &mut Reader<'_>,
     palette: &[u8; dl::PALETTE_BYTES],
     verbs_left: &mut usize,
 ) -> Result<(), RenderError> {
-    let style = match bytes.u8()? {
-        0 => paint::Style::Fill,
-        1 => paint::Style::Stroke,
+    let stroked = match bytes.u8()? {
+        0 => false,
+        1 => true,
         _ => return Err(RenderError::Invalid),
     };
     let mut colour = color(bytes, palette)?;
@@ -285,15 +359,15 @@ fn draw_path(
         return Err(RenderError::Invalid);
     }
     let cap = match bytes.u8()? {
-        0 => paint::Cap::Butt,
-        1 => paint::Cap::Round,
-        2 => paint::Cap::Square,
+        0 => Cap::Butt,
+        1 => Cap::Round,
+        2 => Cap::Square,
         _ => return Err(RenderError::Invalid),
     };
     let join = match bytes.u8()? {
-        0 => paint::Join::Miter,
-        1 => paint::Join::Round,
-        2 => paint::Join::Bevel,
+        0 => Join::Miter,
+        1 => Join::Round,
+        2 => Join::Bevel,
         _ => return Err(RenderError::Invalid),
     };
     let opacity = u16::from(bytes.u8()?);
@@ -303,45 +377,49 @@ fn draw_path(
         return Err(RenderError::Limit);
     }
     *verbs_left -= count;
-    let mut path = PathBuilder::new();
+    let mut outline = Outline::new();
     let mut contour = false;
     for _ in 0..count {
-        match bytes.u8()? {
+        let step = match bytes.u8()? {
             0 => {
-                path.move_to(point(bytes)?);
                 contour = true;
+                let (x, y) = point(bytes)?;
+                Segment::Move(x, y)
             }
             1 if contour => {
-                path.line_to(point(bytes)?);
+                let (x, y) = point(bytes)?;
+                Segment::Line(x, y)
             }
             2 if contour => {
-                path.quad_to(point(bytes)?, point(bytes)?);
+                let ((cx, cy), (x, y)) = (point(bytes)?, point(bytes)?);
+                Segment::Quad(cx, cy, x, y)
             }
             3 if contour => {
-                path.cubic_to(point(bytes)?, point(bytes)?, point(bytes)?);
+                let ((ax, ay), (bx, by), (x, y)) = (point(bytes)?, point(bytes)?, point(bytes)?);
+                Segment::Cubic(ax, ay, bx, by, x, y)
             }
             4 if contour => {
-                path.close();
                 contour = false;
+                Segment::Close
             }
             _ => return Err(RenderError::Invalid),
-        }
+        };
+        outline.extend([step]);
     }
     if colour[3] != 0 {
-        paint
-            .set_style(style)
-            .set_color(rgba(colour))
-            .set_stroke_width(width)
-            .set_stroke_cap(cap)
-            .set_stroke_join(join);
-        canvas.draw_path(&path.detach(), paint);
+        let (color, opacity) = ink(colour);
+        if stroked {
+            frame.stroke(&outline, Stroke { width, cap, join }, color, opacity);
+        } else {
+            frame.fill(&outline, Fill::NonZero, color, opacity);
+        }
     }
     Ok(())
 }
 
 fn draw_text(
-    canvas: &Canvas,
-    fonts: &mut Option<FontCollection>,
+    frame: &mut Frame<'_>,
+    fonts: &mut Option<Text>,
     bytes: &mut Reader<'_>,
     palette: &[u8; dl::PALETTE_BYTES],
     deadline: &mut Instant,
@@ -353,57 +431,34 @@ fn draw_text(
     }
     let colour = color(bytes, palette)?;
     let (x, y) = point(bytes)?;
-    let align = bytes.u8()?;
+    let align = match bytes.u8()? {
+        0 => Some(Align::Start),
+        1 => Some(Align::Center),
+        2 => Some(Align::End),
+        _ => None,
+    };
     let len = usize::from(bytes.u16()?);
     if len > dl::MAX_TEXT_BYTES {
         return Err(RenderError::Limit);
     }
     let text = bytes.utf8(len)?;
-    if align > 2 || text.chars().any(char::is_control) {
+    let Some(align) = align.filter(|_| !text.chars().any(char::is_control)) else {
         return Err(RenderError::Invalid);
-    }
+    };
     if text.is_empty() || colour[3] == 0 {
         return Ok(());
     }
-    if fonts.is_none() {
-        // The font set is built once per renderer (system font discovery can be slow on a cold
-        // cache); that one-time setup is not frame work, so it does not spend this frame's budget.
-        let started = now();
-        *fonts = Some(font_collection()?);
-        *deadline += now().duration_since(started);
-    }
-    let fonts = fonts.as_ref().ok_or(RenderError::Resource)?;
-    let mut text_style = TextStyle::new();
-    text_style
-        .set_font_families(&[FONT_FAMILY])
-        .set_font_size(size)
-        .set_color(rgba(colour));
-    let mut style = ParagraphStyle::new();
-    style
-        .set_text_style(&text_style)
-        .set_max_lines(1)
-        .set_text_align(TextAlign::Left);
-    let mut builder = ParagraphBuilder::new(&style, fonts);
-    builder.push_style(&text_style).add_text(text);
-    let mut paragraph = builder.build();
-    paragraph.layout(f32::MAX);
-    let x = x - paragraph.max_intrinsic_width() * f32::from(align) / 2.;
-    paragraph.paint(canvas, (x, y - paragraph.alphabetic_baseline()));
+    let fonts = match fonts {
+        Some(fonts) => fonts,
+        None => {
+            // The face and the system's font list are prepared once per renderer (font discovery can be slow
+            // on a cold cache); that one-time setup is not frame work, so it does not spend this frame's budget.
+            let started = now();
+            let prepared = fonts.insert(Text::new()?);
+            *deadline += now().duration_since(started);
+            prepared
+        }
+    };
+    fonts.draw(frame, (text, size, align), (x, y), ink(colour));
     Ok(())
-}
-
-fn font_collection() -> Result<FontCollection, RenderError> {
-    let system = FontMgr::new();
-    let manager = FontMgr::custom_empty().unwrap_or_else(|| system.clone());
-    let face = manager
-        .new_from_data(Data::new_with_owner(FONT), None)
-        .ok_or(RenderError::Resource)?;
-    let mut embedded = TypefaceFontProvider::new();
-    embedded.register_typeface(face, FONT_FAMILY);
-    let mut fonts = FontCollection::new();
-    fonts.set_default_font_manager(system, None);
-    fonts.set_dynamic_font_manager(FontMgr::from(embedded));
-    fonts.enable_font_fallback();
-    fonts.paragraph_cache_mut().turn_on(false);
-    Ok(fonts)
 }

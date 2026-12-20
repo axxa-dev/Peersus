@@ -99,13 +99,13 @@ class Staging(unittest.TestCase):
     def test_a_variable_is_carried_only_when_asked_for(self):
         with tempfile.TemporaryDirectory() as temporary:
             root, tools = self.workspace(temporary, profile="debug")
-            result = self.stage(root, tools, "--profile", "debug", "--environment", "FREYA_RENDERER=software")
+            result = self.stage(root, tools, "--profile", "debug", "--environment", "PEERSUS_PAGE=receive")
             self.assertEqual(result.returncode, 0, result.stderr)
             with open(root / "target/distribution/macos/Peersus.app/Contents/Info.plist", "rb") as file:
-                self.assertEqual(plistlib.load(file)["LSEnvironment"], {"FREYA_RENDERER": "software"})
+                self.assertEqual(plistlib.load(file)["LSEnvironment"], {"PEERSUS_PAGE": "receive"})
 
     def test_what_is_not_a_variable_is_refused(self):
-        for pair in ("FREYA_RENDERER", "=software", "A B=1"):
+        for pair in ("PEERSUS_PAGE", "=receive", "A B=1"):
             with tempfile.TemporaryDirectory() as temporary:
                 root, tools = self.workspace(temporary)
                 result = self.stage(root, tools, "--environment", pair)

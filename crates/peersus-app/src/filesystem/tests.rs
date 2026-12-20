@@ -10,6 +10,7 @@ fn lane(caller: Caller, peer: &str, inbound: bool) -> Lane {
     Lane {
         caller,
         peer: PeerId(peer.into()),
+        #[cfg(target_os = "linux")]
         connection: 1,
         inbound,
         lease: Lease::new(),

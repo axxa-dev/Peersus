@@ -4,7 +4,6 @@
 //! modules, and a picture is one node. It is always black on white with a quiet zone around it,
 //! in both themes, because scanners need that contrast; and it is drawn with whole pixels per
 //! module and no smoothing, so no module edge is blurred.
-use freya::{elements::image::ImageHandle, engine::prelude::AlphaType, prelude::*};
 use qrcodegen::{QrCode, QrCodeEcc};
 use rxing::{
     Binarizer, DecodeHints, Luma8Source, Point,
@@ -758,19 +757,6 @@ pub fn portal_raster(text: &str, diameter: f32, reserved: f32) -> Option<Raster>
     })
 }
 
-/// The decoded picture for a drawing from [`portal_raster`]. Made once and kept: it is shared by
-/// reference, so the page can hand out as many cheap copies as it draws, and a copy is the same
-/// image to the toolkit, which then does not repaint it.
-pub fn portal_handle(raster: &Raster) -> Option<ImageHandle> {
-    // Unpremultiplied: the corners outside the disc are see-through and must stay so.
-    ImageHandle::from_rgba(
-        raster.side,
-        raster.side,
-        Bytes::from(raster.rgba.clone()),
-        AlphaType::Unpremul,
-    )
-}
-
 /// The width and height, in the toolkit's logical units, at which a picture of `pixels` pixels on a side is shown
 /// on a screen of `scale` physical pixels to a logical unit, so that it is `pixels` physical pixels on the glass.
 ///
@@ -785,43 +771,38 @@ pub fn logical_side(pixels: f32, scale: f64) -> f32 {
     }
 }
 
-/// The picture node for a handle from [`portal_handle`], shown at the size on the glass it was drawn for. Cheap,
-/// so it may be made on every draw.
-pub fn picture_from(handle: &ImageHandle, scale: f64) -> Element {
-    let side = logical_side(handle.image.width() as f32, scale);
-    image(handle.clone())
-        .sampling_mode(SamplingMode::Nearest)
-        .width(Size::px(side))
-        .height(Size::px(side))
-        .into()
-}
-
-/// The code for `text` as an element that lies wholly inside a disc of `diameter` pixels, with
-/// `reserved` pixels of height left for a caption, shown at `scale` physical pixels to a logical unit.
-pub fn picture(text: &str, diameter: f32, reserved: f32, scale: f64) -> Option<Element> {
-    Some(picture_from(
-        &portal_handle(&portal_raster(text, diameter, reserved)?)?,
-        scale,
-    ))
-}
-
 /// The drawing of a code that was made last, with what it was made for. Asked for a code and a disc, it gives
 /// the drawing it has if it was made for exactly those and makes a new one otherwise.
 ///
 /// This is the answer to a drawing that kept its first size: a memo that captures a size by value never sees it
 /// change, so a window that was resized or turned went on showing a code drawn for the old one. What decides here
 /// is the pair (code, disc), compared, and nothing the toolkit has to track.
-#[derive(Default)]
-pub struct Drawn {
+pub struct Drawn<H> {
     made_for: Option<(String, u32)>,
-    handle: Option<ImageHandle>,
+    handle: Option<H>,
     made: u32,
 }
 
-impl Drawn {
+impl<H> Default for Drawn<H> {
+    fn default() -> Self {
+        Self {
+            made_for: None,
+            handle: None,
+            made: 0,
+        }
+    }
+}
+
+impl<H> Drawn<H> {
     /// The drawing of `code` for a disc of `diameter` physical pixels, from the last one if it was made for the
     /// same code and the same disc. A disc is compared by its whole pixels: a fraction of one is no change.
-    pub fn of(&mut self, code: &str, diameter: f32) -> Option<&ImageHandle> {
+    /// `picture` turns the pixels into what the one who draws keeps of them; it is asked only for a new drawing.
+    pub fn of(
+        &mut self,
+        code: &str,
+        diameter: f32,
+        picture: impl FnOnce(&Raster) -> Option<H>,
+    ) -> Option<&H> {
         let disc = diameter.max(0.).round() as u32;
         if self
             .made_for
@@ -830,7 +811,7 @@ impl Drawn {
             != Some((code, disc))
         {
             self.handle = portal_raster(&for_disc(code, diameter), diameter, 0.)
-                .and_then(|raster| portal_handle(&raster));
+                .and_then(|raster| picture(&raster));
             self.made = self.made.saturating_add(1);
             self.made_for = Some((code.to_owned(), disc));
         }
@@ -857,6 +838,11 @@ impl Drawn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a test keeps of a drawing: nothing of it needs a toolkit.
+    fn side_of(raster: &Raster) -> Option<u32> {
+        Some(raster.side)
+    }
 
     fn pixel(raster: &Raster, x: u32, y: u32) -> u8 {
         raster.rgba[((y * raster.side + x) * 4) as usize]
@@ -1207,18 +1193,18 @@ mod tests {
     #[test]
     fn a_drawing_is_kept_for_the_same_code_and_disc_and_made_again_when_either_changes() {
         let code = phone_invitation();
-        let mut drawn = Drawn::default();
+        let mut drawn = Drawn::<u32>::default();
         assert!(
             !drawn.is_for(&code, 989.),
             "a drawing was said to exist before anything was drawn"
         );
         assert_eq!(drawn.drawings_made(), 0);
-        assert!(drawn.of(&code, 989.).is_some());
+        assert!(drawn.of(&code, 989., side_of).is_some());
         assert_eq!(drawn.drawings_made(), 1);
         // Same code, same disc: the drawing already made is given again. Counted, because a drawing made again is
         // identical to the first and could not be told apart by what it looks like.
-        assert!(drawn.of(&code, 989.).is_some());
-        assert!(drawn.of(&code, 989.).is_some());
+        assert!(drawn.of(&code, 989., side_of).is_some());
+        assert!(drawn.of(&code, 989., side_of).is_some());
         assert_eq!(
             drawn.drawings_made(),
             1,
@@ -1226,14 +1212,14 @@ mod tests {
         );
         // A disc that is a fraction of a pixel different is no change: no redraw for a rounding of the scale.
         assert!(drawn.is_for(&code, 989.4));
-        assert!(drawn.of(&code, 989.4).is_some());
+        assert!(drawn.of(&code, 989.4, side_of).is_some());
         assert_eq!(
             drawn.drawings_made(),
             1,
             "a fraction of a pixel made it draw again"
         );
         // The window was turned: a different disc is a different drawing, and it is the one held now.
-        assert!(drawn.of(&code, 700.).is_some());
+        assert!(drawn.of(&code, 700., side_of).is_some());
         assert_eq!(drawn.drawings_made(), 2);
         assert!(drawn.is_for(&code, 700.));
         assert!(
@@ -1242,7 +1228,7 @@ mod tests {
         );
         // Another code is another drawing.
         let other = format!("{code}ab");
-        assert!(drawn.of(&other, 700.).is_some());
+        assert!(drawn.of(&other, 700., side_of).is_some());
         assert_eq!(drawn.drawings_made(), 3);
         assert!(drawn.is_for(&other, 700.));
         assert!(!drawn.is_for(&code, 700.));
@@ -1258,7 +1244,7 @@ mod tests {
         .encode()
         .unwrap();
         // What is drawn is the compact form, and a scan of it joins exactly the invitation that was made.
-        assert!(Drawn::default().of(&code, 700.).is_some());
+        assert!(Drawn::default().of(&code, 700., side_of).is_some());
         assert!(invitation_to_join(&for_code(&code)).as_deref() == Some(code.as_str()));
         // A code in the long form still joins too: scanning does not depend on which form was on a screen.
         assert!(invitation_to_join(&long_form_for_code(&code)).as_deref() == Some(code.as_str()));
@@ -1271,9 +1257,9 @@ mod tests {
         // again for the same code and disc cannot succeed where it failed; the refusal is remembered and a page does
         // not repeat the work each time it is drawn.
         let too_long = "7".repeat(8000);
-        let mut drawn = Drawn::default();
+        let mut drawn = Drawn::<u32>::default();
         assert!(
-            drawn.of(&too_long, 989.).is_none(),
+            drawn.of(&too_long, 989., side_of).is_none(),
             "a text no code can hold was drawn"
         );
         assert!(
@@ -1281,7 +1267,7 @@ mod tests {
             "the failure of a drawing was not remembered"
         );
         assert_eq!(drawn.drawings_made(), 1);
-        assert!(drawn.of(&too_long, 989.).is_none());
+        assert!(drawn.of(&too_long, 989., side_of).is_none());
         assert_eq!(
             drawn.drawings_made(),
             1,

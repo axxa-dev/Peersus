@@ -14,7 +14,6 @@
         default = import ./packaging/nix/source-package.nix {
           pkgs = import nixpkgs { inherit system; };
           sourceRoot = ./.;
-          skiaPins = ./nix/skia-externals.json;
         };
       });
       devShells = eachSystem (system:
@@ -25,11 +24,6 @@
               python3 git curl fontconfig freetype openssl dbus alsa-lib libGL libxkbcommon
               wayland libx11 libxcursor libxi libxrandr libxcb ];
             LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
-            FORCE_SKIA_BUILD = "1";
-            shellHook = ''
-              echo "Source Skia builds require network access in this development shell."
-              echo "The Nix package uses separately pinned offline Skia sources.";
-            '';
           };
         });
     };

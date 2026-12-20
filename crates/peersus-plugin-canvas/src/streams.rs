@@ -174,7 +174,7 @@ impl<S: Write> CanvasStreams<S> for Streams<S> {
         let Ok(encoded) = header.encode(&mut encoded) else {
             return PRESENT_INVALID;
         };
-        // Reserve before touching Skia, even if the full command stream turns out to be invalid.
+        // Reserve before rasterizing, even if the full command stream turns out to be invalid.
         if !self
             .budget
             .admit(self.clock.now(), encoded.len() + header.layout.byte_len())

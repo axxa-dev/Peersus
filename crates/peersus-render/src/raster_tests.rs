@@ -1,4 +1,4 @@
-use super::{DisplayList, RenderError, Renderer, dl};
+use super::{DisplayList, KEPT_LINE_BYTES, RenderError, Renderer, dl};
 use std::{
     cell::Cell,
     time::{Duration, Instant},
@@ -35,6 +35,17 @@ fn path(out: &mut Vec<u8>, stroke: bool, color: &[u8], opacity: u8) {
         floats(out, &point);
     }
     out.push(4); // close
+}
+
+// A line in the accent colour, starting at `at`.
+fn line(out: &mut Vec<u8>, text: &str, size: f32, at: [f32; 2]) {
+    out.push(dl::TEXT);
+    floats(out, &[size]);
+    out.push(8);
+    floats(out, &at);
+    out.push(0);
+    out.extend(u16::try_from(text.len()).unwrap().to_le_bytes());
+    out.extend(text.as_bytes());
 }
 
 fn pixel(rgba: &[u8], width: usize, x: usize, y: usize) -> &[u8] {
@@ -80,7 +91,7 @@ fn release_returns_the_raster_buffer_and_the_next_frame_still_renders() {
 
     renderer.release();
     assert_eq!(renderer.pixels.capacity(), 0);
-    assert!(renderer.fonts.is_none());
+    assert!(renderer.text.is_none());
 
     let bytes = render_fixture(&mut renderer, DisplayList::parse(&frame).unwrap()).unwrap();
     assert_eq!(bytes.len(), 32 * 24 * 4);
@@ -185,26 +196,22 @@ fn refuses_byte_dimension_operation_and_stack_limits() {
 
 #[test]
 fn uses_system_fallback_when_quicksand_lacks_glyphs() {
-    use skia_safe::{FontMgr, FontStyle};
-
-    let system = FontMgr::new();
+    let system = xen_fonts::Fonts::system().into_fallback();
     if ['北', '京'].into_iter().any(|ch| {
-        system
-            .match_family_style_character("sans-serif", FontStyle::normal(), &[], ch as i32)
-            .is_none_or(|face| face.unichar_to_glyph(ch as i32) == 0)
+        // A walk that is not finished yet is asked again; it ends with a face or with none.
+        std::iter::repeat_with(|| system(ch))
+            .find_map(|answer| match answer {
+                std::task::Poll::Ready(face) => Some(face.is_none()),
+                std::task::Poll::Pending => None,
+            })
+            .unwrap_or(true)
     }) {
         return; // An OS image without a CJK font cannot exercise its fallback.
     }
 
     let list = |text: &str| {
         let mut out = begin(32, 32, 1000);
-        out.push(dl::TEXT);
-        floats(&mut out, &[22.]);
-        out.push(8);
-        floats(&mut out, &[3., 25.]);
-        out.push(0);
-        out.extend((text.len() as u16).to_le_bytes());
-        out.extend(text.as_bytes());
+        line(&mut out, text, 22., [3., 25.]);
         out.push(dl::END);
         out
     };
@@ -237,4 +244,102 @@ fn a_valid_frame_expires_at_the_render_deadline() {
             assert_eq!(result, Err(RenderError::Limit));
         }
     }
+}
+
+#[test]
+fn a_line_that_stands_is_kept_as_drawn_and_one_left_out_is_dropped() {
+    let frame = |text: &str, stretch: f32| {
+        let mut out = begin(96, 48, 1500);
+        out.push(dl::TRANSFORM_PUSH);
+        floats(&mut out, &[1., 0., 0., stretch, 0., 0.]);
+        line(&mut out, text, 18., [4., 20.]);
+        out.extend([dl::TRANSFORM_POP, dl::END]);
+        out
+    };
+    let mut renderer = Renderer::default();
+    let mut draw = |bytes: &[u8]| {
+        render_fixture(&mut renderer, DisplayList::parse(bytes).unwrap())
+            .unwrap()
+            .to_vec()
+    };
+    let first = draw(&frame("Peersus", 1.));
+    assert!(first.chunks_exact(4).any(|rgba| rgba[3] == 255));
+    assert_eq!(
+        draw(&frame("Peersus", 1.)),
+        first,
+        "drawn from what was kept"
+    );
+    // A map stretched by a hair is filled, not kept: the same picture to within what the edges can tell.
+    let filled = draw(&frame("Peersus", 1.0001));
+    let apart = first.iter().zip(&filled).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(
+        apart <= Some(24),
+        "the kept line differs by {apart:?} levels"
+    );
+
+    let kept = |renderer: &Renderer| {
+        let text = renderer.text.as_ref().unwrap();
+        let lines: Vec<_> = text
+            .lines
+            .values()
+            .map(|line| line.text.to_string())
+            .collect();
+        (lines, text.bytes)
+    };
+    assert_eq!(
+        kept(&renderer).0,
+        [""; 0],
+        "the filled frame left the line out"
+    );
+    render_fixture(
+        &mut renderer,
+        DisplayList::parse(&frame("Peersus", 1.)).unwrap(),
+    )
+    .unwrap();
+    render_fixture(
+        &mut renderer,
+        DisplayList::parse(&frame("Xen", 1.)).unwrap(),
+    )
+    .unwrap();
+    let (lines, bytes) = kept(&renderer);
+    assert_eq!(lines, ["Xen"]);
+    assert!(bytes > 3 && bytes < 96 * 48);
+}
+
+#[test]
+fn lines_past_the_budget_are_drawn_and_not_kept() {
+    let names: Vec<String> = (0..24).map(|n| format!("Peersus {n}")).collect();
+    let mut out = begin(64, 64, 1000);
+    for name in &names {
+        out.extend([dl::CLEAR, 1]); // transparent: the frame ends showing the last line alone
+        line(&mut out, name, 120., [2., 60.]);
+    }
+    out.push(dl::END);
+    let mut renderer = Renderer::default();
+    let crowded = render_fixture(&mut renderer, DisplayList::parse(&out).unwrap())
+        .unwrap()
+        .to_vec();
+    let text = renderer.text.as_ref().unwrap();
+    assert!(
+        (1..names.len()).contains(&text.lines.len()),
+        "{}",
+        text.lines.len()
+    );
+    assert!(text.bytes <= KEPT_LINE_BYTES);
+    assert_eq!(
+        text.bytes,
+        text.lines.values().map(super::Line::bytes).sum::<usize>()
+    );
+
+    assert!(text.lines.values().all(|line| *line.text != *names[23]));
+
+    // The last line was past the budget: it is the same line a renderer that keeps it draws.
+    let mut last = begin(64, 64, 1000);
+    line(&mut last, &names[23], 120., [2., 60.]);
+    last.push(dl::END);
+    let alone = render_fixture(&mut Renderer::default(), DisplayList::parse(&last).unwrap())
+        .unwrap()
+        .to_vec();
+    assert!(alone.chunks_exact(4).any(|rgba| rgba[3] == 255));
+    assert_eq!(crowded, alone);
 }

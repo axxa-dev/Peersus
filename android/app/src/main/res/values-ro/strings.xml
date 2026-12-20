@@ -29,4 +29,10 @@
         <item quantity="few">Fișiere care așteaptă aprobarea ta: %1$d. Atinge pentru a verifica.</item>
         <item quantity="other">Fișiere care așteaptă aprobarea ta: %1$d. Atinge pentru a verifica.</item>
     </plurals>
+    <string name="remote_input_label">Control de la distanță Peersus</string>
+    <string name="remote_input_description">Permite unui dispozitiv asociat, căruia i-ai dat voie în Peersus, să miște un cursor, să atingă, să gliseze și să scrie pe acest telefon. De pe ecran nu se citește nimic în afară de câmpul în care se scrie.</string>
+    <string name="remote_input_consent_title">Controlul de la distanță folosește API-ul de accesibilitate</string>
+    <string name="remote_input_consent_body">Peersus folosește API-ul de accesibilitate Android (AccessibilityService) pentru o singură funcție: controlul de la distanță al acestui telefon.\n\nDacă ești de acord și îl pornești, un dispozitiv asociat căruia i-ai permis în Peersus poate mișca un cursor, atinge, glisa, scrie și apăsa Înapoi și Acasă pe acest telefon, în orice aplicație, cât timp îl controlează.\n\nCe accesează serviciul: textul câmpului în care se scrie, doar pentru a adăuga textul tastat. Nimic altceva de pe ecran nu este citit.\n\nPeersus nu colectează, nu stochează și nu partajează nimic prin acest serviciu. Comenzile sosesc prin conexiunea criptată dintre dispozitivele tale asociate.\n\nControlul de la distanță rămâne oprit până îl pornești și îl poți opri oricând aici sau în setările de accesibilitate Android.\n\nEști de acord ca Peersus să folosească API-ul de accesibilitate pentru controlul de la distanță al acestui telefon?</string>
+    <string name="remote_input_consent_agree">Sunt de acord</string>
+    <string name="remote_input_consent_decline">Refuz</string>
 </resources>

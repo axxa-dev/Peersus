@@ -110,7 +110,7 @@ impl DesktopModules {
                 abi: EXECUTION_ABI_VERSION,
             } => {
                 // A canvas may appear only after the guest answers or offers a page.
-                // Its declared host import, not a static page shape, selects Skia; so does
+                // Its declared host import, not a static page shape, selects the helper that draws; so does
                 // declaring that it decodes pictures or sounds in its own process.
                 let canvas = manifest.imports.iter().any(|import| {
                     import.provider == crate::hub::HOST

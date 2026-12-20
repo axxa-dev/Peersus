@@ -349,11 +349,6 @@ pub fn unbound(
     bindings
 }
 
-/// The most the page can be scrolled: its height less the window it is seen through, never below 0.
-pub fn scroll_range(content: f32, viewport: f32) -> f32 {
-    (content - viewport).max(0.)
-}
-
 /// The edges an offer can be announced at, with the word for each, in the order they are offered. A screen that is held in the
 /// hand has a top and a bottom to choose from; a desktop has its sides as well.
 pub fn notice_places(sides: bool) -> &'static [(peersus_core::config::NoticePlace, &'static str)] {

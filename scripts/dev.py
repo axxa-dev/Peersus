@@ -261,15 +261,23 @@ def preflight_phones(apk, previous, tools):
     return digest(apk)
 
 
-def install_phone(apk, device, directory, expected_digest):
-    actual_identity = capture(["adb", "-s", device.transport, "shell", "getprop", "ro.serialno"])
-    if actual_identity != device.identity:
+def rediscover(device):
+    """The same physical phone now. A wireless transport is renamed when the phone reconnects (a long build is enough), so the
+    device is found again by its alias and identity; a different phone under the alias is refused."""
+    fresh = choose_devices(discover([device.alias]), [device.alias])[0]
+    if fresh.identity != device.identity:
         raise Failure(f"{device.alias.upper()}: device changed after preflight; update refused")
+    return fresh
+
+
+def install_phone(apk, device, directory, expected_digest):
+    device = rediscover(device)
     capture(["adb", "-s", device.transport, "install", "-r", str(apk)])
     installed = installed_apk(device, directory / f"{device.alias}-after.apk")
     if installed is None or digest(installed) != expected_digest:
         raise Failure(f"{device.alias.upper()}: installation returned, but installed APK differs; no automatic retry")
     print(f"{device.alias.upper()}: development APK installed and byte-for-byte verified; no uninstall or data clear")
+    return device
 
 
 def restart_phone(device):
@@ -615,6 +623,15 @@ def deploy_selected(requested, *, private_store=False, app_only=False,
         if devices:
             apk = build_apk(max(version for _, version in previous.values()), directory, private_store=private_store)
             expected_digest = preflight_phones(apk, previous, tools)
+            # A long build can outlast a wireless connection: each phone is found again, by its identity, before
+            # anything reads or changes it.
+            for alias in list(devices):
+                try:
+                    devices[alias] = rediscover(devices[alias])
+                except Offline:
+                    del devices[alias]
+                    offline.add(alias)
+                    print(f"{alias.upper()}: offline after the build; not updated")
         eligible = [alias for alias in requested if alias not in offline]
         failed = bool(offline)
         archives = {}
@@ -644,7 +661,7 @@ def deploy_selected(requested, *, private_store=False, app_only=False,
                 if phone is None:
                     migration = deploy_desktops(stage, [alias], programs)
                 else:
-                    install_phone(apk, phone, directory, expected_digest)
+                    phone = install_phone(apk, phone, directory, expected_digest)
                 phase = "restart"
                 if phone is None:
                     restart_desktop(alias, migration[alias][0])

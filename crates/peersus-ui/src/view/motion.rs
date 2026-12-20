@@ -21,7 +21,7 @@ pub fn fuse_tip(left: f32, radius: f32, centre: f32) -> (f32, f32) {
     (centre + radius * turn.sin(), centre - radius * turn.cos())
 }
 
-/// The part of the ring that is still lit, as the two numbers a drawn arc is made from, in degrees as Skia counts them (0 at three o'clock, growing
+/// The part of the ring that is still lit, as the two numbers a drawn arc is made from, in degrees counted as a drawn arc counts them (0 at three o'clock, growing
 /// clockwise): where it starts and how far it goes. The fuse burns clockwise from the top, so what is left runs from the tip (where the burning has
 /// got to) round to the top again: it starts at the tip and sweeps the share `left` of the whole turn. The same place as [`fuse_tip`] puts the tip,
 /// and no other. `None` for a fuse that is gone (nothing to draw) or a number that is not one; a whole fuse sweeps the whole turn.
@@ -154,7 +154,7 @@ impl TopSheet {
     /// The darkest the layer under the sheet gets, as the alpha of black (of 255): the page is still seen under it.
     pub const SCRIM: u8 = 170;
 
-    /// How strongly the page under the open sheet is blurred, in pixels of radius.
+    /// Standard deviation of the page blur under an open sheet, in logical pixels.
     pub const BLUR: f32 = 14.;
 
     /// Where the top edge of a sheet `height` tall is when it is `progress` (0 to 1) of the way down, in a usable area that begins `top` from
@@ -275,14 +275,6 @@ impl Motion {
     /// finished going away. Taking it off earlier would make it disappear at once.
     pub fn mounted(wanted: bool, progress: f32) -> bool {
         wanted || progress > 0.
-    }
-}
-
-impl Motion {
-    /// The progress to start the next move from: where the thing is now, as it was last drawn,
-    /// kept within its two ends. Never the end the last move was heading for, which would be a jump.
-    pub fn start_from(last_drawn: f32) -> f32 {
-        last_drawn.clamp(0., 1.)
     }
 
     /// Whether a thing that is going toward `target` has arrived, to within a hair.

@@ -13,7 +13,7 @@
 //! names, which is this device's picture and one for each paired device. A window left open for a month
 //! while devices come and go lets each one go as soon as no snapshot names it.
 
-use peersus_core::profile::{Digest, Image, KEPT_EDGE, MAX_EDGE};
+use peersus_core::profile::{Digest, Image, MAX_EDGE};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -89,10 +89,6 @@ impl<const EDGE: u32> Held<EDGE> {
         self.0.get(digest).cloned()
     }
 }
-
-/// What the window holds of the pictures extensions keep for their pages, shared with the pages that place them.
-#[derive(Clone, Copy)]
-pub struct KeptPictures(pub freya::prelude::State<Held<KEPT_EDGE>>);
 
 impl<const EDGE: u32> Shelf<EDGE> {
     /// What is held now, shared and not copied.

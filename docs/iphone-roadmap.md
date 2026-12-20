@@ -1,10 +1,10 @@
 # iPhone roadmap
 
-Status on 2026-12-07: **planned, not started.** This is a plan with entry conditions, not a schedule. No iOS code exists, nothing here was built or run, and nothing can be built or tested from the Linux workstation.
+Status: **planned, not started.** There is no Peersus iOS entry point or verified iOS build. This is a plan with entry conditions, not a schedule.
 
 Two things hold the start:
 
-1. **The toolkit.** Freya has no iOS code path (checked in the 0.6.0-alpha.3 sources; the alpha.4 release notes list no iOS change). The owner reports that upstream is working on iOS support; that was not verified here.
+1. **The window host.** The shared Rust UI composes Xen scenes. The engine's host (`src/host.rs` in the `xen-ui` package) has an Android activity path and a Winit path for non-Android targets. Neither constitutes a verified UIKit integration. Starting, suspending and restoring an iOS window and editing text are open work.
 2. **Resources.** An iOS build needs a Mac with Xcode and the iOS SDK, and a physical iPhone to test on. The project has neither available for this today.
 
 Until both change, the work is this document.
@@ -14,17 +14,17 @@ Until both change, the work is this document.
 - **The platform boundary exists.** The interface asks a platform for capabilities (safe area, file picker, camera, folder sink, notifications, clipboard, settings) and never names a platform: `crates/peersus-ui/src/link/platform.rs`. Android is the second column of that boundary (`crates/peersus-ui-android`); iOS would be a third.
 - **One process works.** On Android the owner already runs inside the application process (`crates/peersus-ui-android/src/lib.rs`). iOS forbids child processes, so it needs the same shape.
 - **The extension interpreter needs no JIT.** `wasmi` is a pure interpreter (`crates/peersus-plugin-runtime/Cargo.toml`), so it runs under iOS's ban on executable memory.
-- **Skia knows iOS.** The vendored bindings carry rust-skia's iOS build support (`vendor/freya-skia-bindings/build_support/platform/ios.rs`) and a Metal layer wrapper. Never exercised in this repository.
-- **winit has an iOS backend** (`winit-uikit`, same 0.31 beta line as the vendored winit).
+- **Rendering and input are separate from the owner.** Xen can prepare a scene and rasterise it in software. A simulator experiment must still present those pixels on a UIKit surface. `peersus-render` concerns extension canvases, not the first window.
+- **Xen supplies the platform plumbing.** The engine has its own host per window system (Wayland, X11, Win32, AppKit, Android activity) and no UIKit host yet: an iOS window is a new host in the engine, not an adapter here.
 - **iroh lists iOS as supported.**
 
 ## What has to be written
 
 | Gap | Where | Note |
 |---|---|---|
-| No iOS renderer | `vendor/freya-winit/src/drivers/` | Drivers are gated to Linux, Windows, Android and macOS. The Metal driver accepts only an AppKit window. The software driver is always compiled, and softbuffer's CoreGraphics backend accepts a UIKit view, so software rendering is the shortest first path; Metal on UIKit comes after. |
-| Toolkit dependencies without an iOS backend | Freya's own tree | `rfd` (file dialogs) is required on every non-Android target and has no iOS backend; `arboard` (clipboard) has none either. Needs platform gating inside Freya. |
-| Text input | winit-uikit | It implements `UIKeyInput` only: Latin typing works, but there is no composition (dead keys, autocorrect preedit, CJK) and the caret position is ignored. Options: accept that limit, contribute `UITextInput` to winit, or drive a hidden native text field from the platform crate. This is the largest schedule risk. |
+| iOS window and renderer | `src/host.rs` and `src/raster.rs` in the `xen-ui` package | Prove a UIKit lifecycle, input and software presentation on a simulator. The engine's GPU choices are Vulkan and OpenGL ES, not a native Metal backend. Treat accelerated presentation as separate work. |
+| Desktop services on non-Android targets | `crates/peersus-ui/Cargo.toml`, the `xen-ui` package's `Cargo.toml` | Audit target gates for desktop dialogs, clipboard and owner startup. Replace desktop actions with iOS platform capabilities. |
+| Text input | Xen editor and UIKit adapter | Verify selection, caret placement, marked text and composition with a real iOS keyboard. Xen's Android editor bridge is not a UIKit implementation. |
 | Platform adapter | new crate | UIKit implementations of the capability handles: safe-area insets, document picker and share sheet, notifications, clipboard, camera for QR, appearance. |
 | Process model | owner, window, extension host | One process hosts all three. |
 | Background behaviour | lifecycle | iOS suspends an app about five seconds after it leaves the foreground; there is no foreground-service equivalent. Transfers run only while the app is open (plus a short grace period) and must resume at the protocol level. Receiving while closed is not possible. |
@@ -43,14 +43,14 @@ These change the architecture contract in `AGENTS.md`, so they are decided befor
 
 Each stage has an entry condition. None has a date.
 
-**M0. One Freya screen in the iOS simulator, software-rendered.**
-Entry: a Mac with Xcode and the Rust iOS targets; Freya either supports iOS upstream or accepts local gating patches.
-Work: make Freya compile for the simulator target (gate `rfd`, clipboard, and whatever else breaks), open a UIKit window, draw one static screen through the software driver.
-Result: the answer to the biggest unknown, whether the toolkit compiles and draws on iOS at all.
+**M0. One software-rendered Xen screen in the iOS simulator.**
+Entry: a Mac with Xcode and the Rust iOS targets, plus a review of the current Xen target gates.
+Work: build a minimal host, isolate desktop-only dependencies, open a UIKit window and present a static Xen scene.
+Result: evidence about actual simulator presentation and input, not just an in-memory raster or a successful link.
 
 **M1. The same screen on a real iPhone.**
 Entry: M0, a physical iPhone, an Apple ID.
-Work: app shell (bundle id, launch screen, permission texts), a Rust `main` that launches Freya, development signing, install on the device. Safe-area insets through the new platform crate. Metal driver branch for UIKit.
+Work: app shell (bundle id, launch screen, permission texts), a Rust entry that hosts Xen, development signing and installation on the device. Exercise safe-area changes and suspend/resume through the new platform adapter before evaluating GPU presentation.
 
 **M2. A usable interface.**
 Entry: M1 and decision 1.
@@ -82,13 +82,12 @@ Sideloading is the right first route, not only the easy one: App Store review fo
 
 ## Not known yet
 
-- Whether Freya compiles for iOS today with only gating changes. No build was attempted.
-- Whether the vendored Skia fork builds for iOS; the support code is present and untested here.
-- Whether the existing macOS test machine has Xcode, the iOS SDK and room for a Skia source build. It has no Metal, so it could only do the simulator stage.
+- Whether the Xen host and its dependencies compile for the simulator and can present on UIKit. No iOS build was attempted.
+- Whether the extension renderer builds for iOS (it is Rust only; not built there yet), if the extension-isolation decision calls for it. It is not a prerequisite for the first Xen scene.
+- Whether a suitable Mac with Xcode, an iOS SDK and a simulator is available.
 - Software-rendering frame rate on a phone.
 - Whether iroh needs iOS-specific handling around suspension beyond what it documents.
-- What upstream Freya's iOS work will cover and when; this roadmap should be re-read against it before M0 starts.
 
 ## Before M0 starts
 
-Re-check, in this order: Freya's iOS state at that date; the winit-uikit text-input state; iroh#3038; Apple's sideloading and EU distribution rules, which change often. Then update this file.
+Re-check the Xen hosts and whether one exists for UIKit, the desktop-only dependency gates, iroh#3038 and Apple's distribution rules before committing to an implementation.

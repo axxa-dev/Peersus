@@ -33,4 +33,10 @@
         <item quantity="many">Soubory čekající na váš souhlas: %1$d. Klepnutím je zkontrolujte.</item>
         <item quantity="other">Soubory čekající na váš souhlas: %1$d. Klepnutím je zkontrolujte.</item>
     </plurals>
+    <string name="remote_input_label">Vzdálené ovládání Peersus</string>
+    <string name="remote_input_description">Umožňuje spárovanému zařízení, které jste povolili v Peersus, na tomto telefonu pohybovat ukazatelem, klepat, přejíždět a psát. Z obrazovky se nečte nic kromě pole, do kterého se píše.</string>
+    <string name="remote_input_consent_title">Vzdálené ovládání používá rozhraní usnadnění přístupu</string>
+    <string name="remote_input_consent_body">Peersus používá rozhraní usnadnění přístupu Androidu (AccessibilityService) k jediné funkci: vzdálenému ovládání tohoto telefonu.\n\nPokud souhlasíte a zapnete je, může spárované zařízení, kterému jste to v Peersus povolili, na tomto telefonu v jakékoli aplikaci pohybovat ukazatelem, klepat, přejíždět, psát a používat Zpět a Domů, dokud telefon ovládá.\n\nK čemu má služba přístup: k textu pole, do kterého se píše, pouze aby do něj přidala psaný text. Nic jiného na obrazovce se nečte.\n\nPeersus prostřednictvím této služby nic neshromažďuje, neukládá ani nesdílí. Vstup přichází šifrovaným spojením mezi vašimi spárovanými zařízeními.\n\nVzdálené ovládání zůstává vypnuté, dokud je nezapnete, a můžete je kdykoli vypnout zde nebo v nastavení usnadnění přístupu Androidu.\n\nSouhlasíte s tím, aby Peersus používal rozhraní usnadnění přístupu ke vzdálenému ovládání tohoto telefonu?</string>
+    <string name="remote_input_consent_agree">Souhlasím</string>
+    <string name="remote_input_consent_decline">Odmítám</string>
 </resources>

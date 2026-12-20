@@ -6,7 +6,6 @@
 //! from; a language file translates some or all of it, and whatever it leaves out, or translates with placeholders that are
 //! not exactly the English text's, is shown in English. Each distinct file is read once and kept for the life of the
 //! process: a window asks for `&str`s it holds while it draws them, and a person changes language or imports a file rarely.
-use freya::prelude::{State, try_consume_context};
 use peersus_api::language::{Catalog, PluralRule};
 use peersus_core::model::LanguageState;
 use std::{
@@ -23,15 +22,6 @@ pub use peersus_core::config::Language;
 pub struct Shown {
     pub language: Language,
     pub revision: u64,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Current(pub State<Shown>);
-
-pub fn language() -> Language {
-    try_consume_context::<Current>()
-        .map(|current| current.0().language)
-        .unwrap_or_default()
 }
 
 /// The template as written: what a person saves to start a translation from.
@@ -163,10 +153,6 @@ pub async fn follow(client: &peersus_app::runtime::Client, state: &LanguageState
     shown(state)
 }
 
-pub fn tr(english: &str) -> &str {
-    translate(language(), english)
-}
-
 pub fn translate(language: Language, english: &str) -> &str {
     catalog(language)
         .and_then(|catalog| catalog.get(None, english))
@@ -263,7 +249,7 @@ pub fn ago(language: Language, count: u64, unit: TimeUnit) -> String {
 }
 
 /// Language files for tests: a few messages in a few languages, the same in every test, installed once.
-#[cfg(any(test, feature = "headless"))]
+#[cfg(test)]
 pub mod fixture {
     use super::*;
 

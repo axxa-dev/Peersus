@@ -29,6 +29,29 @@ pub(crate) async fn start_with(
     plugins: peersus_app::plugin_host::Registry,
     prepare: impl FnOnce(peersus_app::runtime::Runtime) -> peersus_app::runtime::Runtime,
 ) -> Result<(Client, tokio::task::JoinHandle<()>), &'static str> {
+    start_device(
+        root,
+        name,
+        held,
+        plugins,
+        prepare,
+        iroh::SecretKey::generate(),
+        None,
+    )
+    .await
+}
+
+/// A test can restart the same temporary device and receive into a private folder
+/// without opening a platform dialog. The key never leaves memory.
+pub(crate) async fn start_device(
+    root: &Path,
+    name: &str,
+    held: peersus_net::held::Held,
+    plugins: peersus_app::plugin_host::Registry,
+    prepare: impl FnOnce(peersus_app::runtime::Runtime) -> peersus_app::runtime::Runtime,
+    key: iroh::SecretKey,
+    save_folder: Option<std::path::PathBuf>,
+) -> Result<(Client, tokio::task::JoinHandle<()>), &'static str> {
     use peersus_core::{Settings, config::NetworkSettings};
     use peersus_net::{
         grants::StandaloneGrants, history::History, network_host::NetworkHost, peers::Peers,
@@ -37,7 +60,7 @@ pub(crate) async fn start_with(
     const NOT_STARTED: &str = "The demo's own owner could not be started";
     let root = root.join(name);
     std::fs::create_dir_all(&root).map_err(|_| NOT_STARTED)?;
-    let settings = Settings {
+    let mut settings = Settings {
         network: NetworkSettings {
             bind: Some(std::net::Ipv4Addr::LOCALHOST.into()),
             allow_relay: false,
@@ -47,9 +70,13 @@ pub(crate) async fn start_with(
         tutorial_seen: true,
         ..Settings::default()
     };
+    if let Some(folder) = save_folder {
+        settings.save_folder = Some(folder);
+        settings.auto_save = true;
+    }
     let mut store = SettingsStore::open(root.join("preferences.json")).map_err(|_| NOT_STARTED)?;
     store.replace(settings.clone()).map_err(|_| NOT_STARTED)?;
-    let endpoint = transport::bind(iroh::SecretKey::generate(), &settings.network)
+    let endpoint = transport::bind(key, &settings.network)
         .await
         .map_err(|_| NOT_STARTED)?;
     let network = NetworkHost::new(

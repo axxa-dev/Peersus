@@ -1,4 +1,4 @@
-{ pkgs, sourceRoot, skiaPins }:
+{ pkgs, sourceRoot }:
 let
   rustEnvironment = pkgs.rust.override {
     stdenv = pkgs.clangStdenv;
@@ -12,7 +12,6 @@ let
       stdenv = pkgs.clangStdenv;
       rust = rustEnvironment;
     });
-  skia = import ./skia-source.nix { inherit pkgs; lockFile = skiaPins; };
 in rustPlatform.buildRustPackage {
   pname = "peersus";
   version = (builtins.fromTOML (builtins.readFile (sourceRoot + "/Cargo.toml"))).workspace.package.version;
@@ -26,20 +25,11 @@ in rustPlatform.buildRustPackage {
   cargoBuildFlags = [ "-p" "peersus-ui" "-p" "peersus-app" "-p" "peersus-plugin-runtime" "-p" "peersus-plugin-canvas" "-p" "peersus-store-fetch" "-p" "peersus-diag" "-p" "peersus-mount" ];
   # Runtime and full workspace tests belong to cargo xtask gate, not this GUI package builder.
   doCheck = false;
-  # Ninja/CMake are Skia build tools, not the workspace's top-level build system.
-  dontUseNinjaBuild = true;
-  dontUseNinjaInstall = true;
+  # CMake builds one dependency's C library (the TLS provider), not the workspace.
   dontUseCmakeConfigure = true;
-  nativeBuildInputs = with pkgs; [ pkg-config rustPlatform.bindgenHook llvmPackages.lld python3 gn ninja cmake makeWrapper ];
+  nativeBuildInputs = with pkgs; [ pkg-config llvmPackages.lld python3 cmake makeWrapper ];
   buildInputs = with pkgs; [ openssl dbus alsa-lib fontconfig freetype libGL wayland libxkbcommon
     libx11 libxcursor libxi libxrandr libxcb ];
-  SKIA_GN_COMMAND = "${pkgs.gn}/bin/gn";
-  SKIA_NINJA_COMMAND = "${pkgs.ninja}/bin/ninja";
-  preBuild = ''
-    cp -R ${skia} "$TMPDIR/peersus-skia"
-    chmod -R u+w "$TMPDIR/peersus-skia"
-    export SKIA_SOURCE_DIR="$TMPDIR/peersus-skia"
-  '';
   postInstall = ''
     $CC -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -fPIE -pie \
       crates/peersus-plugin-runtime/native/host.c -Wl,-z,relro,-z,now -ldl -o "$out/bin/peersus-native-host"

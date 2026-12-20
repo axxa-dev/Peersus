@@ -289,6 +289,18 @@ impl Transfer {
             .filter(|folder| !folder.as_os_str().is_empty())
     }
 
+    /// Where a file received here was saved, by name: only for a file that came in and arrived whole, whose place is known.
+    /// `None` for anything else, so that nothing offers to open a file that has no such place. Whether the file is still
+    /// there is asked when it is opened.
+    pub fn saved_file(&self) -> Option<&std::path::Path> {
+        if !self.incoming || self.state != TransferState::Complete || !self.item.is_file() {
+            return None;
+        }
+        self.saved_as
+            .as_deref()
+            .filter(|path| path.file_name().is_some())
+    }
+
     /// The address the platform gave a file received here when it put it in its person's folder: only for a file that came
     /// in and arrived whole. `None` for anything else, so that nothing offers to open a file that has no such address.
     pub fn placed_file(&self) -> Option<&str> {
@@ -692,7 +704,8 @@ pub enum Command {
     /// the platform's own adapter when the copy is whole; recorded only for a file that came in and arrived whole, and only an
     /// address a platform gives (see [`is_placed_address`]).
     TransferPlaced { transfer: String, address: String },
-    /// Open, through the system, a file received here that the platform placed (see [`Transfer::placed_file`]). The address
+    /// Open, through the system, a file received here: the one the platform placed (see [`Transfer::placed_file`]) or,
+    /// where the desktop's opener takes a path, the one saved here (see [`Transfer::saved_file`]). The address or path
     /// comes from the owner's own record of that transfer, never from the one who asks; refused in words where the platform
     /// cannot open one, and when the file is no longer there.
     OpenReceivedFile { transfer: String },

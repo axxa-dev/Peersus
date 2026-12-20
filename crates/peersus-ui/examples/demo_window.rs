@@ -7,8 +7,8 @@
 //! Run it:
 //!     cargo run --release -p peersus-ui --example demo_window --features demo -- \
 //!         --demo --demo-probe=10 --demo-replay=30 --demo-page=transfers
-//! The report's meaning and limits are in `peersus_ui::probe`. The heap is counted
-//! (`benchmark_support/counted_heap.rs`), which the product program's is not.
+//! Xen's frame hooks time the actual window. The measuring examples install a heap counter;
+//! the shipped program does not.
 
 #[path = "benchmark_support/counted_heap.rs"]
 mod counted_heap;
@@ -20,6 +20,10 @@ mod map_zoom;
 #[cfg(target_os = "linux")]
 #[path = "benchmark_support/canvas.rs"]
 mod canvas;
+
+#[cfg(target_os = "linux")]
+#[path = "benchmark_support/window.rs"]
+mod window;
 
 fn main() -> std::process::ExitCode {
     peersus_ui::probe::mark_start();
@@ -56,12 +60,11 @@ fn main() -> std::process::ExitCode {
         eprintln!("demo_window opens only the demo: pass --demo or a --demo-* argument");
         return std::process::ExitCode::FAILURE;
     }
-    match peersus_ui::config_from(&arguments) {
-        Ok(config) => freya::prelude::launch(config),
+    match peersus_ui::native::run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
         Err(reason) => {
             eprintln!("{reason}");
-            return std::process::ExitCode::FAILURE;
+            std::process::ExitCode::FAILURE
         }
     }
-    std::process::ExitCode::SUCCESS
 }

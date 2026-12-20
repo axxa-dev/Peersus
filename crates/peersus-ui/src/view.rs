@@ -426,7 +426,7 @@ pub struct View {
     pub devices: Vec<Device>,
     pub approvals: Vec<Approval>,
     pub extension_prompts: Vec<peersus_core::model::ExtensionPrompt>,
-    /// The notifications to show now, as cards (see [`notification_cards`]).
+    /// The notifications to show now, as cards, in the language shown (see [`notification_cards_in`]).
     pub notifications: Vec<NotificationCard>,
     /// What the owner keeps for the person to read later, as cards, newest first (see [`kept_cards`]).
     pub kept: Vec<KeptCard>,
@@ -566,7 +566,11 @@ impl View {
                 .collect(),
             approvals,
             extension_prompts: snapshot.extension_prompts.clone(),
-            notifications: notification_cards(&snapshot.notifications, &snapshot.plugins),
+            notifications: notification_cards_in(
+                i18n::shown(&snapshot.languages).language,
+                &snapshot.notifications,
+                &snapshot.plugins,
+            ),
             kept: kept_cards(&snapshot.kept, &snapshot.plugins),
             transfers: snapshot
                 .transfers
@@ -822,20 +826,31 @@ impl Progress {
                 .is_some_and(|folder| !folder.as_os_str().is_empty())
     }
 
-    /// Whether the file itself can be opened through the system: a file that came in and arrived whole, which the platform put
-    /// in its person's folder at an address of its own, on a device whose platform opens such an address (`opens`, see
-    /// [`OPENS_FILES`]). The owner's own rule (`Transfer::placed_file`), which refuses any other.
-    pub fn file_openable(&self, opens: bool) -> bool {
-        opens && self.incoming && self.phase == Phase::Done && self.item.is_file() && self.placed
+    /// Whether the file itself can be opened through the system: a file that came in and arrived whole, in the way this kind
+    /// of device opens one (`opens`, see [`OPENS_FILES`]): by the address the platform gave when it put the file in its
+    /// person's folder, or by the path it was saved at. The owner's own rules (`Transfer::placed_file`,
+    /// `Transfer::saved_file`), which refuse any other.
+    pub fn file_openable(&self, opens: Opens) -> bool {
+        self.incoming
+            && self.phase == Phase::Done
+            && self.item.is_file()
+            && match opens {
+                Opens::Nothing => false,
+                Opens::Placed => self.placed,
+                Opens::Saved => self
+                    .saved_as
+                    .as_deref()
+                    .is_some_and(|path| path.file_name().is_some()),
+            }
     }
 
-    /// What the one button of its row in the history does, if it has one: show the folder where a folder can be shown, else
-    /// open the file where the platform opens it. `None` leaves the row without a button, never with one that would be refused.
-    pub fn history_action(&self, folders: bool, opens: bool) -> Option<HistoryAction> {
-        if self.folder_showable(folders) {
-            Some(HistoryAction::ShowFolder)
-        } else if self.file_openable(opens) {
+    /// What a press on its row does, if anything: open the file where the device opens it, else show the folder where a
+    /// folder can be shown. `None` leaves the row without a press, never with one that would be refused.
+    pub fn history_action(&self, folders: bool, opens: Opens) -> Option<HistoryAction> {
+        if self.file_openable(opens) {
             Some(HistoryAction::OpenFile)
+        } else if self.folder_showable(folders) {
+            Some(HistoryAction::ShowFolder)
         } else {
             None
         }
@@ -1307,13 +1322,15 @@ pub fn circle_words_in(
     }
 }
 
-pub fn circle_time_in(
-    language: Language,
+/// How long the files of the drawn code still wait for an answer, in whole seconds, by the earliest of their deadlines: `None`
+/// unless the circle waits for approval and a waiting file has a deadline. A number, so that whoever draws the clock knows when
+/// it stops whatever the words of the language shown.
+pub(crate) fn circle_seconds_left(
     circle: &CodeCircle,
     drawn: u64,
     transfers: &[Progress],
     now: u64,
-) -> Option<String> {
+) -> Option<u64> {
     if !matches!(circle, CodeCircle::WaitingForApproval { .. }) {
         return None;
     }
@@ -1322,13 +1339,12 @@ pub fn circle_time_in(
         .filter(|item| !item.incoming && item.code == Some(drawn) && item.phase == Phase::Waiting)
         .filter_map(|item| item.expires_at)
         .min()?;
-    time_left(Some(soonest), now).map(|seconds| {
-        i18n::format(
-            language,
-            "ENDS IN {time}",
-            &[("time", &clock_words(seconds))],
-        )
-    })
+    time_left(Some(soonest), now)
+}
+
+/// A countdown as the Send circle and an offer say it.
+pub(crate) fn countdown_in(language: Language, left: u64) -> String {
+    i18n::format(language, "ENDS IN {time}", &[("time", &clock_words(left))])
 }
 
 /// How many chosen files are named under the circle before the rest are counted. A bound on what is drawn, not on what is sent:
@@ -1533,22 +1549,6 @@ pub fn back_step(
     }
 }
 
-/// Where a press of the platform's Back arrived: the activity's back callback, or a Back key reaching the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BackFrom {
-    Callback,
-    Key,
-}
-
-/// How close the callback and the key of one press of Back arrive, in milliseconds. Some systems give one press both ways (a phone's
-/// gesture), others only one (a key from a button bar or a container); two presses of a person are never this close by the other way.
-pub const SAME_BACK_MS: u64 = 400;
-
-/// Whether a Back from `from` at `now` is the press `last` already acted on, arriving the other way.
-pub fn same_back_press(last: Option<(BackFrom, u64)>, from: BackFrom, now: u64) -> bool {
-    last.is_some_and(|(was, at)| was != from && now.saturating_sub(at) < SAME_BACK_MS)
-}
-
 #[cfg(test)]
 mod back_step_tests {
     use super::*;
@@ -1574,39 +1574,6 @@ mod back_step_tests {
             BackStep::Again
         );
         assert_eq!(back_step(true, true, false, None, 10_000), BackStep::Leave);
-    }
-
-    #[test]
-    fn one_press_given_both_ways_acts_once_and_presses_given_one_way_all_act() {
-        assert!(!same_back_press(None, BackFrom::Key, 1_000));
-        // A gesture that arrives as the callback and then as a key, either order, is one press.
-        assert!(same_back_press(
-            Some((BackFrom::Callback, 1_000)),
-            BackFrom::Key,
-            1_050
-        ));
-        assert!(same_back_press(
-            Some((BackFrom::Key, 1_000)),
-            BackFrom::Callback,
-            1_399
-        ));
-        // Only keys (a button bar), or only the callback: every press is its own, however quick.
-        assert!(!same_back_press(
-            Some((BackFrom::Key, 1_000)),
-            BackFrom::Key,
-            1_010
-        ));
-        assert!(!same_back_press(
-            Some((BackFrom::Callback, 1_000)),
-            BackFrom::Callback,
-            1_010
-        ));
-        // The other way, but too late to be the same press.
-        assert!(!same_back_press(
-            Some((BackFrom::Callback, 1_000)),
-            BackFrom::Key,
-            1_400
-        ));
     }
 }
 
@@ -2105,29 +2072,33 @@ pub fn size_in_words(bytes: u64) -> String {
 /// are, so what is read there is bounded and never a list that grows for ever.
 pub const MOST_UNDER_DEVICE: usize = 5;
 
-/// What passed with the device `peer` that is over, newest first, from the ONE list of transfers (the same that Send, Receive and
-/// Settings read, so that forgetting it there forgets it here). Matched on the identity of the device and never on the name it
-/// gave itself, which two devices can share and anyone can set. A transfer refused before it was ever shown carries no name and
-/// says nothing a person would read, so it is not one.
-pub fn history_with<'a>(peer: &str, transfers: &'a [Progress]) -> Vec<&'a Progress> {
-    // The list keeps transfers in the order they were made, so the newest is the last: no time is invented to sort them by.
+/// The exchanges a history names, in the order of the record: what is still going is not one, and neither is a file refused
+/// before it was ever shown, which carries no name.
+fn exchanges(transfers: &[Progress]) -> impl DoubleEndedIterator<Item = &Progress> {
     transfers
         .iter()
-        .rev()
-        .filter(|item| {
-            item.peer == peer
-                && item.phase.is_over()
-                && (!item.name.is_empty() || !item.item.is_file())
-        })
-        .collect()
+        .filter(|item| item.phase.is_over() && (!item.name.is_empty() || !item.item.is_file()))
 }
 
-/// The part of [`history_with`] a device's page names, and how many more there are than it names.
-pub fn history_shown<'a>(peer: &str, transfers: &'a [Progress]) -> (Vec<&'a Progress>, usize) {
-    let mut all = history_with(peer, transfers);
-    let more = all.len().saturating_sub(MOST_UNDER_DEVICE);
-    all.truncate(MOST_UNDER_DEVICE);
-    (all, more)
+/// What passed with each device that is over, from the ONE list of transfers (the same that Send, Receive and Settings read, so
+/// that forgetting it there forgets it here): per device, its latest [`MOST_UNDER_DEVICE`] newest first, and how many more there
+/// are than its page names. Matched on the identity of the device and never on the name it gave itself, which two devices can
+/// share and anyone can set. A transfer refused before it was ever shown carries no name and says nothing a person would read,
+/// so it is not one. One pass for every device, so a page reads the list once per change and not once per device.
+pub fn histories(
+    transfers: &[Progress],
+) -> std::collections::HashMap<&str, (Vec<&Progress>, usize)> {
+    let mut all = std::collections::HashMap::<&str, (Vec<&Progress>, usize)>::new();
+    // The list keeps transfers in the order they were made, so the newest is the last: no time is invented to sort them by.
+    for item in exchanges(transfers).rev() {
+        let (shown, more) = all.entry(item.peer.as_str()).or_default();
+        if shown.len() < MOST_UNDER_DEVICE {
+            shown.push(item);
+        } else {
+            *more += 1;
+        }
+    }
+    all
 }
 
 /// One line of the history under a device: which way the file went, its name and how it ended.
@@ -2233,7 +2204,10 @@ impl NotificationCard {
 /// its place before any that only passes: a question is never pushed off the screen by sentences that came after it. Of those
 /// that pass, the newest are kept. How far a notification reaches does not matter here: whatever is on show is drawn in the
 /// window, and what else is done with one that reaches outside is not the window's.
-pub fn notification_cards(
+/// The owner's warning that an extension lacks a permission is put in `language` with the permission named in it; an
+/// extension's own words are shown as written.
+pub fn notification_cards_in(
+    language: Language,
     posted: &[peersus_core::model::PostedNotification],
     plugins: &[PluginInfo],
 ) -> Vec<NotificationCard> {
@@ -2261,11 +2235,11 @@ pub fn notification_cards(
                 NotificationSource::MissingPermission(cause) => Some(display_name(&cause.plugin)),
             },
             text: match &posted.source {
-                NotificationSource::MissingPermission(cause) => i18n::tr(&posted.notification.text)
-                    .replace("{permission}", &cause.permission.name),
-                NotificationSource::UnavailableRecipient => {
-                    i18n::tr(&posted.notification.text).to_owned()
-                }
+                NotificationSource::MissingPermission(cause) => i18n::format(
+                    language,
+                    &posted.notification.text,
+                    &[("permission", &cause.permission.name)],
+                ),
                 _ => posted.notification.text.clone(),
             },
             buttons: posted.notification.buttons.clone(),
@@ -2286,7 +2260,11 @@ pub fn outside_cards(snapshot: &peersus_core::model::Snapshot) -> Vec<Notificati
         .filter(|posted| posted.notification.reach == peersus_api::notification::Reach::Outside)
         .cloned()
         .collect();
-    notification_cards(&outside, &snapshot.plugins)
+    notification_cards_in(
+        i18n::shown(&snapshot.languages).language,
+        &outside,
+        &snapshot.plugins,
+    )
 }
 
 /// The name an extension is shown by: the one it is installed under, or its id while it has none.
@@ -2525,19 +2503,12 @@ pub fn unpaired_with_history<'a>(
     devices: &[Device],
     transfers: &'a [Progress],
 ) -> Vec<(&'a str, Option<&'a str>)> {
-    let mut seen: Vec<(&str, Option<&str>)> = Vec::new();
-    for item in transfers
-        .iter()
-        .filter(|item| item.phase.is_over() && (!item.name.is_empty() || !item.item.is_file()))
-    {
-        if devices.iter().any(|device| device.id == item.peer)
-            || seen.iter().any(|(peer, _)| *peer == item.peer)
-        {
-            continue;
-        }
-        seen.push((item.peer.as_str(), item.from.as_deref()));
-    }
-    seen
+    let mut seen: std::collections::HashSet<_> =
+        devices.iter().map(|device| device.id.as_str()).collect();
+    exchanges(transfers)
+        .filter(|item| seen.insert(item.peer.as_str()))
+        .map(|item| (item.peer.as_str(), item.from.as_deref()))
+        .collect()
 }
 
 /// Show waiting and running files first, in their original order, then the newest history.
@@ -2602,35 +2573,27 @@ impl TransferFilter {
     }
 }
 
-/// What the Transfers tab lists: the transfers that pass `filter` and whose file name, the name the other device gave itself, or
-/// the device it was with contain `query` (letters of either case count the same; an empty query admits all). In the order of the
-/// record: the list that draws them puts what is going first and then the newest of what is over ([`transfer_list`]), once. Ordering
-/// here too turned that order over again and put the oldest first. Presentation only: the record is untouched.
-pub fn find_transfers<'a>(
-    transfers: &'a [Progress],
-    query: &str,
-    filter: TransferFilter,
-) -> Vec<&'a Progress> {
+/// Whether the Transfers tab lists `item`: it passes `filter`, and its file name, the name the other device gave itself, or the
+/// device it was with contain `query` (letters of either case count the same; an empty query admits all). Presentation only: the
+/// record is untouched.
+fn transfer_matcher(query: &str, filter: TransferFilter) -> impl Fn(&Progress) -> bool {
     let needle = query.trim().to_lowercase();
-    let matches = |item: &Progress| {
-        needle.is_empty()
-            || item
-                .name_in(Language::ENGLISH)
-                .to_lowercase()
-                .contains(&needle)
-            || item
-                .received_text()
-                .is_some_and(|receipt| receipt.text.as_str().to_lowercase().contains(&needle))
-            || item
-                .from
-                .as_deref()
-                .is_some_and(|from| from.to_lowercase().contains(&needle))
-            || item.peer.to_lowercase().starts_with(&needle)
-    };
-    transfers
-        .iter()
-        .filter(|item| filter.admits(item) && matches(item))
-        .collect()
+    move |item| {
+        filter.admits(item)
+            && (needle.is_empty()
+                || item
+                    .name_in(Language::ENGLISH)
+                    .to_lowercase()
+                    .contains(&needle)
+                || item
+                    .received_text()
+                    .is_some_and(|receipt| receipt.text.as_str().to_lowercase().contains(&needle))
+                || item
+                    .from
+                    .as_deref()
+                    .is_some_and(|from| from.to_lowercase().contains(&needle))
+                || item.peer.to_lowercase().starts_with(&needle))
+    }
 }
 
 /// The transfers that are over and not yet put away with X. X only hides what is over, for the person's eyes: the record is kept,
@@ -3565,7 +3528,7 @@ pub fn handoffs(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 // The send circle's own rules (its batches, stages, touches and what waits under it), with their tests.
 mod circle;
@@ -3587,24 +3550,50 @@ pub use extensions::*;
 mod layout;
 pub use layout::*;
 
-/// The height of one row of the history, in pixels: the same for every row. A row is one line of text and its state, never a card with buttons.
+/// The height of one row of the history, in pixels: the same for every row. A row is one line of text and its state, never a card with buttons: the row itself is what is pressed.
 pub const HISTORY_ROW_HEIGHT: f32 = 56.;
 /// Whether the owner on this kind of device can hand a folder to a file manager (`Command::ShowTransferFolder`): Linux, by the
 /// desktop's own opener. Elsewhere the owner refuses in words, so no button is drawn for what would only be refused. On Android
 /// a received file is moved on from the application's own staging into the folder the person chose, which no path here names.
 pub const SHOWS_FOLDERS: bool = cfg!(target_os = "linux");
-/// Whether the platform of this kind of device opens a received file by the address it gave when it put the file in its person's
-/// folder (`Command::OpenReceivedFile`): Android, through the system's own choice of application. Elsewhere the owner refuses in
-/// words, so no button is drawn for it.
-pub const OPENS_FILES: bool = cfg!(target_os = "android");
+/// How a kind of device opens a received file through the system (`Command::OpenReceivedFile`), if it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opens {
+    /// The owner refuses in words, so no row offers it.
+    Nothing,
+    /// By the address the platform gave when it put the file in its person's folder: Android, through the system's own
+    /// choice of application.
+    Placed,
+    /// By the path the file was saved at: Linux, through the desktop's own opener.
+    Saved,
+}
 
-/// What the button of a row of the history asks of the owner (see [`Progress::history_action`]).
+/// How this kind of device opens a received file.
+pub const OPENS_FILES: Opens = if cfg!(target_os = "android") {
+    Opens::Placed
+} else if cfg!(target_os = "linux") {
+    Opens::Saved
+} else {
+    Opens::Nothing
+};
+
+/// What a press on a row of the history asks of the owner (see [`Progress::history_action`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HistoryAction {
     /// `Command::ShowTransferFolder`.
     ShowFolder,
     /// `Command::OpenReceivedFile`.
     OpenFile,
+}
+
+impl HistoryAction {
+    /// What a press on the row does, in words, before translation: the name a screen reader says before the file's.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ShowFolder => "Open folder",
+            Self::OpenFile => "Open",
+        }
+    }
 }
 
 /// The space between two rows of the history, in pixels.
@@ -3622,12 +3611,24 @@ pub struct Sections<'a> {
     pub history: Vec<&'a Progress>,
 }
 
-pub fn sections<'a>(found: &'a [Progress]) -> Sections<'a> {
-    let going: Vec<&Progress> = transfer_list(found)
-        .filter(|item| !item.phase.is_over())
+/// The [`Sections`] of what `query` and `filter` admit, with at most `history_limit` rows of the history. The bound comes after
+/// the search, so a match is never hidden behind rows that do not match, and the search of the history stops at the bound.
+pub fn sections<'a>(
+    transfers: &'a [Progress],
+    query: &str,
+    filter: TransferFilter,
+    history_limit: usize,
+) -> Sections<'a> {
+    let matches = transfer_matcher(query, filter);
+    let going = transfers
+        .iter()
+        .filter(|item| !item.phase.is_over() && matches(item))
         .collect();
-    let history: Vec<&Progress> = transfer_list(found)
-        .filter(|item| item.phase.is_over())
+    let history = transfers
+        .iter()
+        .rev()
+        .filter(|item| item.phase.is_over() && matches(item))
+        .take(history_limit)
         .collect();
     Sections { going, history }
 }
@@ -3635,6 +3636,10 @@ pub fn sections<'a>(found: &'a [Progress]) -> Sections<'a> {
 #[cfg(test)]
 mod history_sections_tests {
     use super::*;
+
+    fn sections(found: &[Progress]) -> Sections<'_> {
+        super::sections(found, "", TransferFilter::All, usize::MAX)
+    }
 
     fn one(id: &str, phase: Phase) -> Progress {
         Progress {
@@ -3737,28 +3742,52 @@ mod history_sections_tests {
             ..one("a", Phase::Done)
         };
         assert_eq!(
-            on_a_desktop.history_action(true, false),
+            on_a_desktop.history_action(true, Opens::Nothing),
             Some(HistoryAction::ShowFolder)
         );
+        // A press opens the file itself wherever the device can; the folder is only what is left when it cannot.
         assert_eq!(
-            on_a_phone.history_action(false, true),
+            on_a_desktop.history_action(true, Opens::Saved),
             Some(HistoryAction::OpenFile)
         );
-        // Not yet put in its person's folder, or on a device that does neither: no button.
-        assert_eq!(on_a_desktop.history_action(false, true), None);
-        assert_eq!(on_a_phone.history_action(false, false), None);
-        assert!(on_a_phone.file_openable(true) && !on_a_phone.file_openable(false));
+        assert_eq!(
+            on_a_phone.history_action(false, Opens::Placed),
+            Some(HistoryAction::OpenFile)
+        );
+        // Not yet put in its person's folder, or on a device that does neither: no press.
+        assert_eq!(on_a_desktop.history_action(false, Opens::Placed), None);
+        assert_eq!(on_a_phone.history_action(false, Opens::Nothing), None);
+        assert!(
+            on_a_phone.file_openable(Opens::Placed) && !on_a_phone.file_openable(Opens::Nothing)
+        );
+        // A phone's staging path is not a place its person can open: only the platform's address is.
+        let staged = Progress {
+            placed: false,
+            ..on_a_phone.clone()
+        };
+        assert!(!staged.file_openable(Opens::Placed) && staged.file_openable(Opens::Saved));
+        let nameless = Progress {
+            saved_as: Some("/".into()),
+            ..on_a_desktop.clone()
+        };
+        assert!(!nameless.file_openable(Opens::Saved));
         let sent = Progress {
             incoming: false,
             ..on_a_phone.clone()
         };
-        assert_eq!(sent.history_action(false, true), None);
+        assert_eq!(sent.history_action(true, Opens::Saved), None);
+        assert_eq!(sent.history_action(false, Opens::Placed), None);
         for phase in [Phase::Moving, Phase::Cancelled, Phase::Failed("x".into())] {
             let other = Progress {
                 phase,
                 ..on_a_phone.clone()
             };
-            assert_eq!(other.history_action(false, true), None, "{:?}", other.phase);
+            assert_eq!(
+                other.history_action(false, Opens::Placed),
+                None,
+                "{:?}",
+                other.phase
+            );
         }
     }
 
@@ -3835,7 +3864,7 @@ pub const FADE_MS: u64 = 600;
 
 /// The number of a lap of the circle: files chosen, sent, ended. A fade belongs to the lap it was started for, and does nothing once a newer lap
 /// has begun (new files chosen, or a new send): the same rule as a touch's number, for the same reason.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Lap(u64);
 
 impl Lap {

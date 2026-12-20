@@ -79,7 +79,6 @@ jobs:
     env:
       VERSION: ${{ needs.runner.outputs.version }}
       TAG: ${{ needs.runner.outputs.tag }}
-      FORCE_SKIA_BUILD: '1'
       PEERSUS_PRIVATE_STORE_BUILD: '0'
       PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
       CHANNEL: ${{ inputs.channel }}
@@ -314,7 +313,6 @@ jobs:
       id-token: write
       attestations: write
     env:
-      FORCE_SKIA_BUILD: '1'
       PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
       PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
     steps:
@@ -329,7 +327,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 org.freedesktop.Sdk.Extension.rust-stable//26.08 org.freedesktop.Sdk.Extension.llvm22//26.08
+          flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 org.freedesktop.Sdk.Extension.rust-stable//26.08
       - run: cargo xtask flatpak
       - name: Name the bundle as the release names its files
         env:

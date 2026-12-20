@@ -166,7 +166,7 @@ pub fn build() -> Result<(), String> {
         "-p",
         "peersus-ui",
         "--features",
-        "headless",
+        "demo",
         "--example",
         "replay_bench",
         "--example",
@@ -257,7 +257,6 @@ fn configure_private_window(command: &mut Command, display: &PrivateDisplay) {
     command
         .env("DISPLAY", &display.name)
         .env("XAUTHORITY", "/dev/null")
-        .env("FREYA_RENDERER", "software")
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET");
@@ -658,7 +657,6 @@ fn map_zoom(manifest: &str, args: &[String]) -> Result<(), String> {
             .args(&pacing)
             .env("DISPLAY", &private.name)
             .env("XAUTHORITY", "/dev/null")
-            .env("FREYA_RENDERER", "software")
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("WAYLAND_SOCKET")
             .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
@@ -747,10 +745,7 @@ fn measure_guest_window(
     let path = Path::new(OUTPUT).join(format!("{label}.json"));
     let output =
         File::create(&path).map_err(|error| format!("{label} report: {}", error.kind()))?;
-    command
-        .env("FREYA_RENDERER", "software")
-        .stdin(Stdio::null())
-        .stdout(output);
+    command.stdin(Stdio::null()).stdout(output);
     if let Some(display) = display {
         configure_private_window(&mut command, display);
     }
