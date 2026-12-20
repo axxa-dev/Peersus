@@ -260,19 +260,25 @@ async fn the_window_throttles_a_direct_writer_without_an_owner_payload_reader() 
         seq: 1,
         settled: 0,
     };
-    for seq in 1..=MAX_CANVAS_FPS as u64 {
-        header.seq = seq;
-        present(&mut guest, header, &[3; 4]).await;
-        assert!(
-            matches!(fixture.reader.next().await.unwrap(), FramePoll::Frame(frame) if frame.seq == seq)
-        );
+    // All but one frame of the limit's second are admitted at one moment, not over round trips that could use the second up.
+    {
+        let mut traffic = lock(&fixture.reader.traffic);
+        for _ in 1..MAX_CANVAS_FPS {
+            assert!(traffic.delay(frame_bytes(header)).unwrap().is_none());
+        }
     }
+    present(&mut guest, header, &[3; 4]).await;
+    assert!(
+        matches!(fixture.reader.next().await.unwrap(), FramePoll::Frame(frame) if frame.seq == 1)
+    );
     header.seq += 1;
     present(&mut guest, header, &[4; 4]).await;
     assert!(matches!(
         fixture.reader.next().await.unwrap(),
         FramePoll::Empty
     ));
+    // The limit is a sliding second: a frame is published at once only after everything admitted before has left it.
+    tokio::time::sleep(FRAME_PERIOD).await;
     header.seq += 1;
     present(&mut guest, header, &[5; 4]).await;
     assert!(
