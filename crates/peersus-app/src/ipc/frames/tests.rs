@@ -273,6 +273,8 @@ async fn the_window_throttles_a_direct_writer_without_an_owner_payload_reader() 
         fixture.reader.next().await.unwrap(),
         FramePoll::Empty
     ));
+    // The limit is a sliding second: the next frame is published at once only after the earlier ones left it.
+    tokio::time::sleep(FRAME_PERIOD).await;
     header.seq += 1;
     present(&mut guest, header, &[5; 4]).await;
     assert!(
