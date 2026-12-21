@@ -25,7 +25,7 @@ jobs:
   plan:
     if: github.event.label.name == 'run:ci'
     name: One plugin source submission
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       directory: ${{ steps.plan.outputs.directory }}
@@ -105,7 +105,7 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("trusted/rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$version" --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
           rustup default "$version"
-          cargo install cargo-audit --version 0.22.2 --locked --root "$RUNNER_TEMP/extension-tools"
+          CARGO_INSTALL_ROOT="$RUNNER_TEMP/extension-tools" sh trusted/scripts/install-ci-tools.sh cargo-audit
           echo "$RUNNER_TEMP/extension-tools/bin" >> "$GITHUB_PATH"
       - name: Require a licence-and-notice agreement in the manifest
         env:
@@ -124,7 +124,7 @@ jobs:
   validate:
     name: Validate built packages on a fresh runner
     needs: [plan, build]
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -153,7 +153,7 @@ jobs:
     # Linux WASM program through trusted interpreters, never submitted source or native code.
     name: Resource impact against the published version
     needs: [plan, validate]
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
       CARGO_INCREMENTAL: '0'
@@ -263,7 +263,7 @@ jobs:
     needs: impact
     if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && (needs.impact.result == 'success' || needs.impact.result == 'failure') }}
     name: Resource impact in the PR description
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     concurrency:
       group: resource-impact-description-${{ github.event.pull_request.number }}

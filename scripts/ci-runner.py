@@ -23,10 +23,9 @@ API = 'https://api.github.com'
 ARTIFACT = 'runner-ledger'
 # The workflows whose jobs may run on Blacksmith; only their runs are counted.
 WORKFLOWS = ('ci.yml', 'extension-validate.yml', 'release.yml')
-MODES = ('auto', 'blacksmith', 'avrea', 'github')
+MODES = ('auto', 'blacksmith', 'fallback')
 DEFAULT_BUDGET = 2400  # of Blacksmith's 3000 free 2-vCPU minutes a month, the rest left for the hour the count lags
-DEFAULT_FALLBACK = 'avrea-ubuntu-24.04-2-vcpu'
-GITHUB_RUNNER = 'ubuntu-24.04'
+DEFAULT_FALLBACK = 'ubuntu-24.04'  # GitHub's own, free for a public repository and without a monthly limit
 STALE = dt.timedelta(hours=3)
 STUCK = dt.timedelta(minutes=15)
 UNHEALTHY_FOR = dt.timedelta(hours=1)
@@ -96,10 +95,9 @@ def choose(ledger, mode, budget, fallback, sizes, moment):
     blacksmith = {size: f'blacksmith-{size}vcpu-ubuntu-2404' for size in sizes}
     if mode == 'blacksmith':
         return blacksmith, 'Blacksmith, chosen by CI_RUNNER_MODE'
-    if mode in ('avrea', 'github'):
-        label = fallback if mode == 'avrea' else GITHUB_RUNNER
-        return {size: label for size in sizes}, f'{label}, chosen by CI_RUNNER_MODE'
     back = {size: fallback for size in sizes}
+    if mode == 'fallback':
+        return back, f'{fallback}, chosen by CI_RUNNER_MODE'
     if not ledger:
         return back, f'{fallback}: no Blacksmith ledger yet'
     updated = parse_time(ledger.get('updated'))

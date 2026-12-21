@@ -19,7 +19,7 @@ concurrency:
 jobs:
   map:
     if: github.ref == 'refs/heads/main'
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       # No checkout persists credentials. Only the publishing step receives the write token.

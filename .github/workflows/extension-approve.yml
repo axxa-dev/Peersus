@@ -39,7 +39,7 @@ jobs:
     # A missing, stale or mismatched preview never reaches the protected environment.
     name: What approving admits
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       subject: ${{ steps.preview.outputs.subject }}
@@ -93,7 +93,7 @@ jobs:
     name: Tell the PR what waits for approval
     needs: summary
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
       pull-requests: write
@@ -116,7 +116,7 @@ jobs:
     name: "Sign and stage ${{ needs.summary.outputs.transition }} · PR #${{ inputs.pr }} · CI ${{ inputs.run_id }} (see run summary)"
     needs: summary
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ubuntu-24.04
     environment:
       name: extension-approval
       url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#summary

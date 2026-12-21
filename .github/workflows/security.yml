@@ -29,7 +29,7 @@ concurrency:
 jobs:
   audit:
     name: RustSec advisories (cargo audit)
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,13 +40,13 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$version" --profile minimal
           rustup default "$version"
-          cargo install cargo-audit --version 0.22.2 --locked
+          sh scripts/install-ci-tools.sh cargo-audit
       - name: Audit the locked dependencies with the project's strict policy
         run: cargo xtask audit
 
   deny:
     name: Advisories, licences and sources (cargo deny)
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,7 +57,7 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$version" --profile minimal
           rustup default "$version"
-          cargo install cargo-deny --version 0.20.2 --locked
+          sh scripts/install-ci-tools.sh cargo-deny
       - name: Check the dependency graph against deny.toml
         run: cargo deny --locked check
 
@@ -65,17 +65,15 @@ jobs:
     name: After cargo update (${{ matrix.check }})
     # What the next dependency update would bring in, before anyone makes it.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
           - check: audit
-            install: cargo install cargo-audit --version 0.22.2 --locked
             command: cargo xtask audit
           - check: deny
-            install: cargo install cargo-deny --version 0.20.2 --locked
             command: cargo deny check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,12 +81,12 @@ jobs:
           persist-credentials: false
       - name: Install declared Rust toolchain and the pinned tool
         env:
-          INSTALL: ${{ matrix.install }}
+          TOOL: cargo-${{ matrix.check }}
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$version" --profile minimal
           rustup default "$version"
-          $INSTALL
+          sh scripts/install-ci-tools.sh "$TOOL"
       - name: Update dependencies within their declared ranges
         run: cargo update
       - name: Check the updated dependencies

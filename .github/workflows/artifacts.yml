@@ -1,5 +1,5 @@
 name: Local release preparation
-# Explicit request only. Unsigned artifacts; the signed development release is release.yml.
+# Explicit request only. Unsigned artifacts; the signed release is built by release.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 jobs:
   prepare:
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +47,7 @@ jobs:
           # The runner image has the command-line tools under ANDROID_HOME but not on PATH.
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' > /dev/null
           rustup target add aarch64-linux-android x86_64-linux-android wasm32-unknown-unknown
-          cargo install cargo-ndk --version 4.1.2 --locked
+          sh scripts/install-ci-tools.sh cargo-ndk
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"

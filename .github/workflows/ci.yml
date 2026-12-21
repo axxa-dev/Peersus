@@ -42,12 +42,23 @@ jobs:
           CI_BLACKSMITH_BUDGET: ${{ vars.CI_BLACKSMITH_BUDGET }}
           CI_FALLBACK_RUNNER: ${{ vars.CI_FALLBACK_RUNNER }}
         run: python3 scripts/ci-runner.py pick --size 8
-  linux:
+  # The tasks of `cargo xtask gate` on three machines at once. A task added to the gate is added to a lane here.
+  gate:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run:ci' || (github.event.action != 'labeled' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: runner
-    name: Linux compilation and automated tests (not desktop runtime)
+    name: Linux gate (${{ matrix.lane }})
     runs-on: ${{ needs.runner.outputs.heavy }}
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: style, documents, lints, advisories
+            tasks: fmt metadata clippy audit
+          - lane: workspace tests
+            tasks: test-workspace
+          - lane: application and window tests with test features
+            tasks: test-features
     env:
       # Keep workspace test artifacts within runner disk limits.
       # Debug assertions, overflow checks and all quality gates remain enabled.
@@ -64,27 +75,19 @@ jobs:
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
           rustup target add wasm32-unknown-unknown
-      # Dependencies and gate tools from the last build of main, keyed on the toolchain
-      # and Cargo.lock. Only main writes the cache: a PR reads it and never replaces it, so untrusted code cannot plant
-      # what main's next run would use. A miss is an ordinary cold build.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: |
-            . -> target
-            . -> target/test-identity
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: sh scripts/install-linux-deps.sh
       - name: Install gate tools
         run: |
-          cargo install cargo-audit --version 0.22.2 --locked
-          cargo install cargo-nextest --version 0.9.140 --locked
-          sudo apt-get update
+          sh scripts/install-ci-tools.sh cargo-audit cargo-nextest
           sudo apt-get install -y appstream desktop-file-utils
-      - run: sh scripts/install-linux-deps.sh
-      - run: cargo xtask gate
+      - name: Run the lane
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: cargo xtask $TASKS
   nix-environment:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run:ci' || (github.event.action != 'labeled' && github.event.pull_request.head.repo.full_name == github.repository)
     name: Pinned Nix shell evaluation (not runtime validation)
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,32 +96,22 @@ jobs:
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31
       - run: nix flake lock
       - run: nix eval --raw .#devShells.x86_64-linux.default.drvPath
-  resources:
-    # Last check: build the exact PR base and head in release, then sample both on one runner.
-    needs: [runner, linux, nix-environment]
-    name: Resource impact against the PR base
-    # Base and head are built and sampled in this one job, so the comparison never spans two machines.
-    runs-on: ${{ needs.runner.outputs.heavy }}
-    timeout-minutes: 300
-    env:
-      CARGO_INCREMENTAL: '0'
+  revisions:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run:ci' || (github.event.action != 'labeled' && github.event.pull_request.head.repo.full_name == github.repository)
+    name: What the resource comparison compares
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      baseline: ${{ steps.revisions.outputs.baseline }}
+      change: ${{ steps.revisions.outputs.change }}
+      sides: ${{ steps.revisions.outputs.sides }}
+      measure: ${{ steps.revisions.outputs.measure }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The PR merge supplies both SHA-pinned parents. Manual runs need the snapshot refs.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
           persist-credentials: false
-      - name: Create the benchmark report directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/application-benchmark"
-          echo "PEERSUS_BENCH_RESULTS=$RUNNER_TEMP/application-benchmark" >> "$GITHUB_ENV"
-      - name: Install declared Rust toolchain, build prerequisites and a display that draws into memory
-        run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
-          rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown
-          rustup default "$version"
-          sh scripts/install-linux-deps.sh
-          sudo apt-get install -y xvfb x11-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0
       - name: Choose the baseline
         id: revisions
         env:
@@ -154,54 +147,133 @@ jobs:
           if [ "$baseline" = "$change" ]; then baseline=; fi
           echo "change=$change" >> "$GITHUB_OUTPUT"
           echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
-      - name: Build the baseline, then the change, and keep the programs of each
+          sides='["change"]'
+          if [ -n "$baseline" ]; then sides='["baseline","change"]'; fi
+          echo "sides=$sides" >> "$GITHUB_OUTPUT"
+          # Two revisions that differ only in files no program is made of have the same programs: nothing to measure. A path
+          # not named here counts as part of a program. This workflow counts too: a change to the measurement measures.
+          measure=true
+          if [ "$EVENT" = pull_request ]; then
+            measure=false
+            # The merge against its base is the pull request's own change, also when its branch is behind.
+            files=$(git diff --name-only --no-renames "$baseline" HEAD)
+            while IFS= read -r file; do
+              case $file in
+                .github/workflows/ci.yml) measure=true ;;
+                .github/*|android/*|docs/*|scripts/*|site/*|*.md) ;;
+                crates/*/tests/*|crates/*/tests.rs) ;;
+                *) measure=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+          [ "$measure" = true ] || echo "No file of this change goes into a program: resources are not measured." >> "$GITHUB_STEP_SUMMARY"
+  programs:
+    name: Programs to compare (${{ matrix.side }}, ${{ matrix.part }})
+    needs: [runner, revisions]
+    if: needs.revisions.outputs.measure == 'true'
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        side: ${{ fromJSON(needs.revisions.outputs.sides) }}
+        # `owner` is a real owner with an in-memory identity; the shipped executable supplies its shipped size.
+        part: [shipped, window, owner]
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.side == 'baseline' && needs.revisions.outputs.baseline || needs.revisions.outputs.change }}
+          persist-credentials: false
+      - name: Install declared Rust toolchain and build prerequisites
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$version"
+          sh scripts/install-linux-deps.sh
+      - name: Build and pack
+        env:
+          SIDE: ${{ matrix.side }}
+          PART: ${{ matrix.part }}
+        run: |
+          out="$RUNNER_TEMP/$SIDE"
+          mkdir -p "$out/examples"
+          case $PART in
+            shipped)
+              cargo xtask build
+              cargo xtask help > "$out/bench-help"
+              cp target/debug/xtask "$out/xtask"
+              files='peersus peersus-ui peersus-wasm-host peersus-wasm-canvas-host peersus-native-host peersus-store-fetch'
+              if [ "$SIDE" = change ]; then
+                cargo xtask bench-fixtures
+                mkdir -p "$out/fixtures/hello" "$out/fixtures/canvas"
+                cp templates/hello-guest/plugin.json target/hello-guest/wasm32-unknown-unknown/release/hello_guest.wasm "$out/fixtures/hello/"
+                cp templates/canvas-guest/plugin.json target/canvas-guest/wasm32-unknown-unknown/release/canvas_guest.wasm "$out/fixtures/canvas/"
+              fi ;;
+            window)
+              cargo xtask bench-build
+              files='examples/replay_bench examples/benchmark examples/demo_window' ;;
+            owner)
+              cargo build --locked --release -p peersus-app --features test-identity --bin peersus
+              mv target/release/peersus target/release/peersus-test-identity
+              files=peersus-test-identity ;;
+          esac
+          for file in $files; do
+            if [ -x "target/release/$file" ]; then cp "target/release/$file" "$out/$file"; fi
+          done
+          # An archive, because an artifact alone loses that a file is a program.
+          tar -czf "$RUNNER_TEMP/$SIDE-$PART.tar.gz" -C "$RUNNER_TEMP" "$SIDE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-${{ matrix.side }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/${{ matrix.side }}-${{ matrix.part }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 3
+  resources:
+    needs: [runner, revisions, programs]
+    # A failed build still gets its report: inconclusive.
+    if: ${{ !cancelled() && needs.revisions.outputs.measure == 'true' }}
+    name: Resource impact against the PR base
+    # Both sides are sampled in this one job, so the comparison never spans two machines.
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.revisions.outputs.change }}
+          persist-credentials: false
+      - name: Create the benchmark report directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/application-benchmark"
+          echo "PEERSUS_BENCH_RESULTS=$RUNNER_TEMP/application-benchmark" >> "$GITHUB_ENV"
+      - name: Install what the programs run with, and a display that draws into memory
+        run: |
+          sh scripts/install-linux-deps.sh
+          sudo apt-get install -y xvfb x11-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: programs-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/archives
+      - name: Lay out the programs of each side
         id: built
         env:
-          BASELINE: ${{ steps.revisions.outputs.baseline }}
-          CHANGE: ${{ steps.revisions.outputs.change }}
+          BASELINE: ${{ needs.revisions.outputs.baseline }}
         run: |
-          # One folder and one build directory for both: what the two revisions share is compiled once.
-          keep() {
-            local revision=$1 out=$2 file
-            git checkout --quiet --detach "$revision"
-            mkdir -p "$out/examples"
-            cargo xtask help > "$out/bench-help"
-            cargo xtask build
-            cargo xtask bench-build
-            for file in peersus peersus-ui peersus-wasm-host peersus-wasm-canvas-host peersus-native-host peersus-store-fetch \
-                        examples/replay_bench examples/benchmark examples/demo_window; do
-              if [ -x "target/release/$file" ]; then
-                # Do not let a program removed by the next revision survive as its output.
-                mv "target/release/$file" "$out/$file"
-              fi
-            done
-            # A real owner with an in-memory identity; the ordinary executable above supplies its shipped size.
-            cargo build --locked --release -p peersus-app --features test-identity --bin peersus
-            mv target/release/peersus "$out/peersus-test-identity"
-          }
+          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP"; done
+          test -x "$RUNNER_TEMP/change/xtask"
           mkdir -p "$RUNNER_TEMP/tool"
           tool=change
-          if [ -n "$BASELINE" ]; then
-            keep "$BASELINE" "$RUNNER_TEMP/baseline"
-            if grep -Fq -- '--measure-programs=DIR' "$RUNNER_TEMP/baseline/bench-help"; then
-              cp target/debug/xtask "$RUNNER_TEMP/tool/xtask"
-              tool=baseline
-            fi
-          fi
-          keep "$CHANGE" "$RUNNER_TEMP/change"
-          if [ "$tool" = change ]; then
-            cp target/debug/xtask "$RUNNER_TEMP/tool/xtask"
-          fi
+          if [ -n "$BASELINE" ] && grep -Fq -- '--measure-programs=DIR' "$RUNNER_TEMP/baseline/bench-help"; then tool=baseline; fi
+          cp "$RUNNER_TEMP/$tool/xtask" "$RUNNER_TEMP/tool/xtask"
           echo "tool=$tool" >> "$GITHUB_OUTPUT"
-          cargo xtask bench-fixtures
-          mkdir -p "$RUNNER_TEMP/program-fixtures/hello"
-          cp templates/hello-guest/plugin.json target/hello-guest/wasm32-unknown-unknown/release/hello_guest.wasm \
-            "$RUNNER_TEMP/program-fixtures/hello/"
-          if [ -x "$RUNNER_TEMP/change/peersus-wasm-canvas-host" ] \
-            && { [ -z "$BASELINE" ] || [ -x "$RUNNER_TEMP/baseline/peersus-wasm-canvas-host" ]; }; then
-            mkdir "$RUNNER_TEMP/program-fixtures/canvas"
-            cp templates/canvas-guest/plugin.json target/canvas-guest/wasm32-unknown-unknown/release/canvas_guest.wasm \
-              "$RUNNER_TEMP/program-fixtures/canvas/"
+          mv "$RUNNER_TEMP/change/fixtures" "$RUNNER_TEMP/program-fixtures"
+          if [ ! -x "$RUNNER_TEMP/change/peersus-wasm-canvas-host" ] \
+            || { [ -n "$BASELINE" ] && [ ! -x "$RUNNER_TEMP/baseline/peersus-wasm-canvas-host" ]; }; then
+            rm -r "$RUNNER_TEMP/program-fixtures/canvas"
           fi
           if [ -n "$BASELINE" ] && [ -d "$RUNNER_TEMP/program-fixtures/canvas" ] \
             && grep -Fq -- 'bench --surface' "$RUNNER_TEMP/baseline/bench-help" \
@@ -212,7 +284,7 @@ jobs:
       - name: Collect three samples on each side, alternating the order
         id: sampled
         env:
-          BASELINE: ${{ steps.revisions.outputs.baseline }}
+          BASELINE: ${{ needs.revisions.outputs.baseline }}
           CANVAS: ${{ steps.built.outputs.canvas }}
         run: |
           extra=()
@@ -234,11 +306,11 @@ jobs:
       - name: Judge the change against the baseline
         if: ${{ !cancelled() }}
         env:
-          BASELINE: ${{ steps.revisions.outputs.baseline }}
-          CHANGE: ${{ steps.revisions.outputs.change }}
+          BASELINE: ${{ needs.revisions.outputs.baseline }}
+          CHANGE: ${{ needs.revisions.outputs.change }}
           TOOL: ${{ steps.built.outputs.tool }}
-          REVISIONS: ${{ steps.revisions.outcome }}
-          BUILT: ${{ steps.built.outcome }}
+          REVISIONS: ${{ needs.revisions.result }}
+          BUILT: ${{ needs.programs.result }}
           SAMPLED: ${{ steps.sampled.outcome }}
           CANVAS: ${{ steps.built.outputs.canvas }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -281,10 +353,11 @@ jobs:
   resources-description:
     # Trusted default-branch code replaces only the marked section of the live PR description.
     # Fork PRs cannot use a write token; their report stays in the benchmark job summary.
-    needs: resources
+    # After every other check, so the section speaks for a finished revision.
+    needs: [resources, gate, nix-environment]
     if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (needs.resources.result == 'success' || needs.resources.result == 'failure') }}
     name: Resource impact in the PR description
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     concurrency:
       group: resource-impact-description-${{ github.event.pull_request.number }}

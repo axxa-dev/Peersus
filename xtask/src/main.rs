@@ -123,18 +123,29 @@ fn android_native(
     channel: UpdateBuild,
 ) -> Result<(), String> {
     let destination = format!("target/android/jniLibs/{flavor}");
+    if env::var("PEERSUS_ANDROID_PREBUILT").as_deref() == Ok("1") {
+        // Gradle refuses to package a distribution that lacks one of its libraries.
+        return stage_engine_java();
+    }
+    let chosen = env::var("PEERSUS_ANDROID_ABI").unwrap_or_default();
+    let abis = match chosen.as_str() {
+        "" => vec!["arm64-v8a", "x86_64"],
+        abi @ ("arm64-v8a" | "x86_64") => vec![abi],
+        other => return Err(format!("unknown Android ABI {other:?}")),
+    };
     let mut args = vec![
         "ndk",
         // The long form: cargo-ndk 3 spells the short one `-p`, cargo-ndk 4 (the one CI installs) `-P`, and there `-p`
         // is Cargo's package.
         "--platform",
         "30",
-        "-t",
-        "arm64-v8a",
-        "-t",
-        "x86_64",
         "-o",
         &destination,
+    ];
+    for abi in &abis {
+        args.extend(["-t", abi]);
+    }
+    args.extend([
         "build",
         "--locked",
         "--release",
@@ -142,7 +153,7 @@ fn android_native(
         "peersus-ui-android",
         "-p",
         "peersus-plugin-android",
-    ];
+    ]);
     let mut features = Vec::new();
     if extensions {
         features.push("peersus-ui-android/native-extensions");
@@ -166,10 +177,11 @@ fn android_native(
     }
     cargo(&args)?;
     if extensions {
-        run(
-            "python3",
-            &["scripts/build-android-native.py", "--output", &destination],
-        )?;
+        let mut loader = vec!["scripts/build-android-native.py", "--output", &destination];
+        for abi in &abis {
+            loader.extend(["--abi", abi]);
+        }
+        run("python3", &loader)?;
     }
     stage_engine_java()
 }
@@ -330,6 +342,46 @@ fn desktop_build_args(task: &str, private_store: bool, channel: UpdateBuild) -> 
     args
 }
 
+/// Unsigned release packages and bundle of each distribution (its name, and that name in Gradle's tasks) from the native
+/// libraries in place, and their inspection.
+fn android_package(distributions: &[(&str, &str)]) -> Result<(), String> {
+    let gradle = |splits: Option<&str>, action: &str, checks: &[&str]| {
+        let tasks: Vec<String> = distributions
+            .iter()
+            .map(|(_, name)| format!("{action}{name}Release"))
+            .collect();
+        // `--stacktrace` prints the cause of a failure, which Gradle otherwise leaves out when it has no message (CI's
+        // `packagePlayRelease`, E-147); a run that passes prints nothing more.
+        let mut args = vec![
+            "android/gradlew",
+            "--project-dir",
+            "android",
+            "--no-daemon",
+            "--stacktrace",
+        ];
+        args.extend(splits);
+        args.extend(tasks.iter().map(String::as_str));
+        args.extend(checks);
+        run("sh", &args)
+    };
+    // Separate invocations passed after the combined task failed in buildReleasePreBundle.
+    gradle(
+        Some("-PpeersusReleaseSplits=true"),
+        "assemble",
+        &["verifyStoreTransport"],
+    )?;
+    gradle(None, "bundle", &[])?;
+    let mut inspection = vec![
+        "scripts/inspect-android.py",
+        "target/android/gradle/app/outputs",
+        "target/distribution/android-size.json",
+    ];
+    for &(flavor, _) in distributions {
+        inspection.extend(["--distribution", flavor]);
+    }
+    run("python3", &inspection)
+}
+
 fn task(name: &str) -> Result<(), String> {
     match name {
         "fmt" => {
@@ -374,7 +426,12 @@ fn task(name: &str) -> Result<(), String> {
                 .concat(),
             )
         }
+        // Two halves of about the same length, which CI runs on two machines at once.
         "test" => {
+            task("test-workspace")?;
+            task("test-features")
+        }
+        "test-workspace" => {
             // The host gate exercises the generic SDK guest. Independent extension
             // sources and their acceptance gates live on the extensions branch.
             bench::build_hello_guest()?;
@@ -397,7 +454,9 @@ fn task(name: &str) -> Result<(), String> {
                 "--workspace",
                 "--exclude",
                 "peersus-ui-android",
-            ])?;
+            ])
+        }
+        "test-features" => {
             // Xen screen tests run in the default workspace gate. Exercise the additional
             // fixture and timing paths, which require the development-only feature.
             // Library tests only: an integration test would make Cargo build the program with
@@ -464,6 +523,7 @@ fn task(name: &str) -> Result<(), String> {
             run("python3", &["scripts/test-package-native-extension.py"])?;
             run("python3", &["scripts/test-triage-pull-request.py"])?;
             run("python3", &["scripts/test-ci-runner.py"])?;
+            run("python3", &["scripts/test-play-upload.py"])?;
             run("python3", &["scripts/test-dependency-news.py"])?;
             run("python3", &["scripts/test-dependency-roll.py"])?;
             run("python3", &["scripts/test-extension-tools.py"])
@@ -587,9 +647,9 @@ fn task(name: &str) -> Result<(), String> {
             let key = env::var_os("PEERSUS_ANDROID_SIGNING_KEYSTORE")
                 .filter(|key| !key.is_empty())
                 .ok_or("PEERSUS_ANDROID_SIGNING_KEYSTORE is required to build release APKs")?;
-            // Compile one set of public, production native libraries for the selected channel.
+            // One set of public, production native libraries for the selected channel.
             // Android's debug flag is a packaging choice, not a different Rust build or a different identity.
-            android_native("community", true, false, update_build()?)?;
+            task("android-libraries-community")?;
             run(
                 "sh",
                 &[
@@ -617,47 +677,19 @@ fn task(name: &str) -> Result<(), String> {
             }
             Ok(())
         }
+        // The native libraries of each release distribution. A release builds them on a machine per ABI
+        // (PEERSUS_ANDROID_ABI) and packages them on another (PEERSUS_ANDROID_PREBUILT=1).
+        "android-libraries-play" => android_native("play", false, false, UpdateBuild::Stable),
+        "android-libraries-community" => android_native("community", true, false, update_build()?),
         "android" => {
-            for (flavor, features) in [("play", false), ("community", true)] {
-                android_native(flavor, features, false, UpdateBuild::Stable)?;
-            }
-            // Separate invocations passed after the combined task failed in buildReleasePreBundle. `--stacktrace` prints the cause
-            // of a failure, which Gradle otherwise leaves out when it has no message (CI's `packagePlayRelease`, E-147); a run that
-            // passes prints nothing more.
-            run(
-                "sh",
-                &[
-                    "android/gradlew",
-                    "--project-dir",
-                    "android",
-                    "--no-daemon",
-                    "--stacktrace",
-                    "-PpeersusReleaseSplits=true",
-                    "assemblePlayRelease",
-                    "assembleCommunityRelease",
-                    "verifyStoreTransport",
-                ],
-            )?;
-            run(
-                "sh",
-                &[
-                    "android/gradlew",
-                    "--project-dir",
-                    "android",
-                    "--no-daemon",
-                    "--stacktrace",
-                    "bundlePlayRelease",
-                    "bundleCommunityRelease",
-                ],
-            )?;
-            run(
-                "python3",
-                &[
-                    "scripts/inspect-android.py",
-                    "target/android/gradle/app/outputs",
-                    "target/distribution/android-size.json",
-                ],
-            )
+            task("android-libraries-play")?;
+            android_native("community", true, false, UpdateBuild::Stable)?;
+            android_package(&[("play", "Play"), ("community", "Community")])
+        }
+        // What Google Play receives, without building the other distribution.
+        "android-play" => {
+            task("android-libraries-play")?;
+            android_package(&[("play", "Play")])
         }
         "bench-build" => bench::build(),
         "bench-fixture" => bench::build_canvas_guest(),
@@ -668,7 +700,7 @@ fn task(name: &str) -> Result<(), String> {
         "bench-extension-build" => bench::build_guest_window(),
         "help" | "--help" | "-h" => {
             println!(
-                "cargo xtask [TASK ...]\nTasks: gate fmt metadata check clippy test audit build dev native-host native-host-dev flatpak android android-release-apks android-dev android-dev-native android-dev-apk upload-wasm check-manifest help\nGate is local/CI identical; build checks compilation, not desktop/device operation.\nandroid creates UNSIGNED release APKs/AABs; android-release-apks signs normal and debuggable community packages per ABI with the app key. android-dev packages the debuggable community APK for local development. No task installs or uninstalls an application.\nupload-wasm builds a manually approved Android development extension archive; never installs, signs or uploads.\nFlatpak exports a LOCAL unsigned repository and bundle; never uploads.\n\ncargo xtask check-manifest <package-folder-or-manifest-file>\n  Scripts and CI: refuses a package whose manifest lacks a valid licence-and-notice agreement, using the application's own validation.\ncargo xtask catalog-keygen --out PATH\n  Maintainer-only. Makes the catalog signing seed (0600, never printed) and prints the PUBLIC key.\ncargo xtask catalog-sign --archive A --report R --out DIR [--previous C]\n  Maintainer-only (protected CI). Signs the extension catalog; the key is read only from CATALOG_SIGNING_KEY."
+                "cargo xtask [TASK ...]\nTasks: gate fmt metadata check clippy test test-workspace test-features audit build dev native-host native-host-dev flatpak android android-play android-libraries-play android-libraries-community android-release-apks android-dev android-dev-native android-dev-apk upload-wasm check-manifest help\nGate is local/CI identical; build checks compilation, not desktop/device operation.\nandroid creates UNSIGNED release APKs/AABs, android-play only Google Play's; android-release-apks signs normal and debuggable community packages per ABI with the app key. android-dev packages the debuggable community APK for local development. No task installs or uninstalls an application.\nupload-wasm builds a manually approved Android development extension archive; never installs, signs or uploads.\nFlatpak exports a LOCAL unsigned repository and bundle; never uploads.\n\ncargo xtask check-manifest <package-folder-or-manifest-file>\n  Scripts and CI: refuses a package whose manifest lacks a valid licence-and-notice agreement, using the application's own validation.\ncargo xtask catalog-keygen --out PATH\n  Maintainer-only. Makes the catalog signing seed (0600, never printed) and prints the PUBLIC key.\ncargo xtask catalog-sign --archive A --report R --out DIR [--previous C]\n  Maintainer-only (protected CI). Signs the extension catalog; the key is read only from CATALOG_SIGNING_KEY."
             );
             println!(
                 "\ncargo xtask languages-offer [DIRECTORY]\n  Writes languages.json, the offer of one release's language files (default languages/<version>/ of a local copy of the languages branch): each language, the name it gives itself and how many template messages it translates. Problems are printed; the files are offered for what fits.\ncargo xtask check-languages [DIRECTORY]\n  CI on the languages branch: fails when a file does not fit the template (crates/peersus-ui/languages/messages.pot) or languages.json is not the offer of its files."

@@ -72,7 +72,8 @@ jobs:
           name: windows-programs
           path: target/windows/programs.tar.gz
           if-no-files-found: error
-          retention-days: 3
+          overwrite: true
+          retention-days: 14
       # The same programs as one MSIX for the Microsoft Store, unsigned: the Store signs what it accepts. Only with the
       # identity Partner Center reserved for the listing (repository variables); without it the Store would refuse it.
       - name: Pack the MSIX
@@ -92,4 +93,5 @@ jobs:
           name: windows-msix
           path: target/windows/peersus.msix
           if-no-files-found: error
-          retention-days: 3
+          overwrite: true
+          retention-days: 14

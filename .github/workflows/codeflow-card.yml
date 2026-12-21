@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   card:
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       # The token could write any branch; it is given to the last step alone, which pushes one

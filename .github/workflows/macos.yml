@@ -84,7 +84,8 @@ jobs:
           name: macos-${{ matrix.architecture }}
           path: target/release-extra/
           if-no-files-found: error
-          retention-days: 3
+          overwrite: true
+          retention-days: 14
       - name: Disk left on the runner (after a failure)
         if: failure()
         run: df -h .

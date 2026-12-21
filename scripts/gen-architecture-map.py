@@ -847,7 +847,8 @@ def delivery(g):
         ('xtask','Task dispatcher','xtask/src/main.rs','fn task(','Dispatches desktop builds, Android builds and metadata, compilation, lint, test and audit checks.'),
         ('android','Android artifacts','xtask/src/main.rs','\"android\" =>','Builds release Android variants; Gradle produces packages and bundles.'),
         ('artifacts','Unsigned distribution artifacts','.github/workflows/artifacts.yml','workflow_dispatch:','Manually prepares artifacts; this workflow does not create a release.'),
-        ('release','Development release','.github/workflows/release.yml','workflow_dispatch:','On explicit request builds the development channel, signs it with the development update key and the fixed Android key, and publishes one prerelease.'),
+        ('release','Release build','.github/workflows/release.yml','workflow_dispatch:','On explicit request builds the chosen platforms of one channel and signs them with its update key and the Android app key. Publishes nothing.'),
+        ('release-deploy','Release deployment','.github/workflows/release-deploy.yml','workflow_dispatch:','On explicit request sends a finished release build to GitHub, Google Play or the Microsoft Store, each on its own.'),
         ('submit','Extension source submission','docs/extension-store.md','**Submit.**','Each extension comes through a source submission, separate from application main.'),
         ('validate','Review and validate extension','.github/workflows/extension-validate.yml','name:','Review readiness, untrusted build and independent output validation are separate.'),
         ('approve','Protected approval','.github/workflows/extension-approve.yml','name:','Verifies the reviewed inputs before signing and staging. Approval is not publication.'),
@@ -861,7 +862,7 @@ def delivery(g):
         ids[key]=g.node('delivery:'+key,label,'Stage',path,anchor,view='delivery',note=note,doc=docs)
     for a,b,relation in [('dev','xtask','delegates'),('deploy','dev','requires fresh build'),('build','xtask','delegates'),('check','xtask','delegates'),
                          ('xtask','android','builds'),('artifacts','build','uses release task'),('artifacts','android','uses Android release task'),
-                         ('release','xtask','uses development tasks'),
+                         ('release','xtask','uses development tasks'),('release','release-deploy','supplies signed files'),
                          ('submit','validate','checked by'),('validate','approve','provides reviewed evidence'),('approve','publish','stages, does not publish'),
                          ('publish','install','supplies verified packages')]:
         g.edge(ids[a],ids[b],relation)
