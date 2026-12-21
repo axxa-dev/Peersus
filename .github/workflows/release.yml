@@ -18,6 +18,10 @@ on:
         description: Optional. The SHA-256 of the AppImage type2-runtime for x86_64; empty uses the pin in packaging/linux/appimage-runtime.sha256.
         type: string
         required: false
+      google_play:
+        description: Upload the Play bundle to the Google Play internal and alpha tracks. Off leaves Google Play untouched; only for a version code the owner already released by hand on every track it should reach.
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -387,7 +391,8 @@ jobs:
         with:
           name: windows-msix
           path: msix
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: inputs.google_play
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: scripts/play-upload.py
           sparse-checkout-cone-mode: false
@@ -395,6 +400,7 @@ jobs:
           persist-credentials: false
       # Google Play testing tracks only, never production: that stays a manual promotion by the owner.
       - name: Upload to Google Play (internal and alpha)
+        if: inputs.google_play
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           TAG: ${{ needs.runner.outputs.tag }}
