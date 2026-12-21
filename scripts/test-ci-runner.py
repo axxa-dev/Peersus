@@ -9,7 +9,7 @@ RUNNER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RUNNER)
 
 NOW = dt.datetime(2026, 12, 2, 12, 0, tzinfo=dt.timezone.utc)
-FALLBACK = 'avrea-ubuntu-24.04-2-vcpu'
+FALLBACK = 'another-runner'
 
 
 def ledger(**fields):
@@ -40,8 +40,7 @@ class Choice(unittest.TestCase):
 
     def test_a_named_mode_overrides_the_ledger_and_an_unknown_one_is_refused(self):
         self.assertEqual(self.choose(None, 'blacksmith')[4], 'blacksmith-4vcpu-ubuntu-2404')
-        self.assertEqual(self.choose(ledger(), 'avrea')[8], FALLBACK)
-        self.assertEqual(self.choose(ledger(), 'github')[8], 'ubuntu-24.04')
+        self.assertEqual(self.choose(ledger(), 'fallback')[8], FALLBACK)
         with self.assertRaises(ValueError):
             self.choose(ledger(), 'fastest')
 

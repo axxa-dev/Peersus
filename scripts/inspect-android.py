@@ -66,9 +66,9 @@ def elf(data, name):
     if not loads:
         raise ValueError(f"no load segments: {name}")
 
-def inspect(root, report):
+def inspect(root, report, distributions=FLAVORS):
     artifacts = sorted(path for suffix in ("*.apk", "*.aab") for path in root.rglob(suffix)
-                       if "release" in path.name.lower() and distribution(path))
+                       if "release" in path.name.lower() and distribution(path) in distributions)
     declaration = (Path(__file__).resolve().parents[1] / "crates/peersus-app/src/discovery.rs").read_text()
     slot_count = int(re.search(r"pub const MAX_PLUGINS: usize = ([0-9]+);", declaration).group(1))
     if not artifacts:
@@ -92,7 +92,7 @@ def inspect(root, report):
     output = []
     kinds = set()
     abis = set()
-    coverage = {flavor: {"kinds": set(), "abis": set()} for flavor in FLAVORS}
+    coverage = {flavor: {"kinds": set(), "abis": set()} for flavor in distributions}
     for artifact in artifacts:
         kinds.add(artifact.suffix)
         flavor = distribution(artifact)
@@ -160,8 +160,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--distribution", choices=sorted(FLAVORS), action="append", help="only these; both when not given")
     args = parser.parse_args()
     try:
-        inspect(args.root, args.report)
+        inspect(args.root, args.report, set(args.distribution or FLAVORS))
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile, struct.error) as error:
         raise SystemExit(str(error)) from error

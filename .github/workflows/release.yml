@@ -1,12 +1,14 @@
-name: Application release
-# Explicit request only (Actions → Run workflow). Signs the selected channel with its own update key and the Android
-# app signing key, then publishes v<version>-<channel>.<build>. Only stable is a normal, latest release.
-# Nothing runs on push, tag or schedule.
+name: Release build
+# Explicit request only (Actions → Run workflow). Builds the chosen platforms of one build number and signs them with the
+# channel's update key and the Android app signing key. It publishes nothing: release-deploy.yml sends a finished build to
+# GitHub, Google Play or the Microsoft Store. The platforms do not wait for each other; "Re-run failed jobs" repeats only
+# what failed. Nothing runs on push, tag or schedule.
+run-name: Release build ${{ inputs.channel }}.${{ inputs.build }}
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Channel to publish
+        description: Channel of the build
         type: choice
         options: [dev, pre, stable]
         default: dev
@@ -18,16 +20,37 @@ on:
         description: Optional. The SHA-256 of the AppImage type2-runtime for x86_64; empty uses the pin in packaging/linux/appimage-runtime.sha256.
         type: string
         required: false
+      linux:
+        description: Linux programs and AppImage (a GitHub release needs Linux, Android and Windows)
+        type: boolean
+        default: true
+      android:
+        description: Android packages (APK)
+        type: boolean
+        default: true
+      windows:
+        description: Windows programs and MSIX
+        type: boolean
+        default: true
       google_play:
-        description: Upload the Play bundle to the Google Play internal and alpha tracks. Off leaves Google Play untouched; only for a version code the owner already released by hand on every track it should reach.
+        description: Google Play bundle (built only, not uploaded)
+        type: boolean
+        default: true
+      flatpak:
+        description: Flatpak bundle
+        type: boolean
+        default: true
+      macos:
+        description: macOS programs (experimental)
         type: boolean
         default: true
 permissions:
   contents: read
 concurrency:
-  group: private-release
+  group: release-build
   cancel-in-progress: false
 jobs:
+  # Every other job needs this one, so its condition holds for all of them.
   runner:
     if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
     name: Runner choice
@@ -76,21 +99,15 @@ jobs:
           CI_BLACKSMITH_BUDGET: ${{ vars.CI_BLACKSMITH_BUDGET }}
           CI_FALLBACK_RUNNER: ${{ vars.CI_FALLBACK_RUNNER }}
         run: python3 scripts/ci-runner.py pick --size 8
-  build:
-    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+  linux:
+    if: inputs.linux
+    name: Linux programs
     needs: runner
     runs-on: ${{ needs.runner.outputs.heavy }}
     env:
-      VERSION: ${{ needs.runner.outputs.version }}
-      TAG: ${{ needs.runner.outputs.tag }}
       PEERSUS_PRIVATE_STORE_BUILD: '0'
       PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
-      CHANNEL: ${{ inputs.channel }}
       PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
-      # The certificate of the app signing key (public): every package is signed with it and with the proof that it follows
-      # the earlier fixed key (android/signing/lineage.bin), so Android accepts each one as an update of either. Google Play
-      # signs its installs with the same key.
-      ANDROID_SIGNER_SHA256: a9d6368db5f339bf0e38a2e43a62d77875c37f015799e648b23a73b6522a90bf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,17 +142,82 @@ jobs:
           curl --fail --location --silent --show-error -o target/runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
           python3 scripts/build-appimage.py --runtime target/runtime-x86_64 --runtime-sha256 "$RUNTIME_SHA256" \
             --stage target/release-stage/linux --output target/release-stage/appimage
-      - name: Android prerequisites
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' > /dev/null
-          rustup target add aarch64-linux-android x86_64-linux-android wasm32-unknown-unknown
-          cargo install cargo-ndk --version 4.1.2 --locked
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
-          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-36/android.jar" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+      # Signed once every platform's files exist: see `sign`.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-programs
+          path: |
+            target/release-stage/programs.tar.gz
+            target/release-stage/appimage/*.AppImage
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+      - name: Disk left on the runner (after a failure)
+        if: failure()
+        run: df -h . /tmp
+
+  # Each library on a machine of its own, eight minutes at once instead of half an hour in a row. Only packaging, below, is
+  # given the signing keys.
+  android_libraries:
+    if: inputs.android || inputs.google_play
+    name: Android libraries (${{ matrix.distribution }}, ${{ matrix.abi }})
+    needs: runner
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: ${{ fromJSON(inputs.android && inputs.google_play && '["community","play"]' || inputs.android && '["community"]' || '["play"]') }}
+        abi: [arm64-v8a, x86_64]
+    env:
+      PEERSUS_PRIVATE_STORE_BUILD: '0'
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
+      PEERSUS_ANDROID_ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android-tools
+      - name: Build
+        env:
+          DISTRIBUTION: ${{ matrix.distribution }}
+        run: cargo xtask "android-libraries-$DISTRIBUTION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-libraries-${{ matrix.distribution }}-${{ matrix.abi }}
+          path: target/android/jniLibs/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+      - name: Disk left on the runner (after a failure)
+        if: failure()
+        run: df -h . /tmp
+
+  android:
+    # The other distribution's libraries may have failed: this one's are what the packaging asks for.
+    if: ${{ !cancelled() && inputs.android && needs.runner.result == 'success' }}
+    name: Android packages
+    needs: [runner, android_libraries]
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    env:
+      # The certificate of the app signing key (public): every package is signed with it and with the proof that it follows
+      # the earlier fixed key (android/signing/lineage.bin), so Android accepts each one as an update of either. Google Play
+      # signs its installs with the same key.
+      ANDROID_SIGNER_SHA256: a9d6368db5f339bf0e38a2e43a62d77875c37f015799e648b23a73b6522a90bf
+      PEERSUS_PRIVATE_STORE_BUILD: '0'
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
+      PEERSUS_ANDROID_PREBUILT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android-tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: android-libraries-community-*
+          merge-multiple: true
+          path: target/android/jniLibs
       - name: Android signing keys
         env:
           ANDROID_SIGNING_KEYSTORE: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
@@ -156,6 +238,7 @@ jobs:
           PEERSUS_ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_APP_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
+          mkdir -p target/packages
           PEERSUS_ANDROID_SIGNING_KEYSTORE="$RUNNER_TEMP/app-signing.p12" cargo xtask android-release-apks
           lineage() {
             apksigner lineage --in "$1" --print-certs | sed -n 's/^Signer #[0-9][0-9]* in lineage certificate SHA-256 digest: //p'
@@ -178,21 +261,55 @@ jobs:
                 release:|debug:-debug) ;;
                 *) echo "$apk has the wrong debuggable flag"; exit 1 ;;
               esac
-              cp "$apk" "target/release-stage/peersus-$arch$suffix.apk"
+              cp "$apk" "target/packages/peersus-$arch$suffix.apk"
             done
           done
       - name: Forget the Android signing keys
         if: always()
         run: rm -f "$HOME/.android/debug.keystore" "$RUNNER_TEMP/app-signing.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-packages
+          path: target/packages/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+      - name: Disk left on the runner (after a failure)
+        if: failure()
+        run: df -h . /tmp
+
+  google_play:
+    # The other distribution's libraries may have failed: this one's are what the packaging asks for.
+    if: ${{ !cancelled() && inputs.google_play && needs.runner.result == 'success' }}
+    name: Google Play bundle
+    needs: [runner, android_libraries]
+    runs-on: ${{ needs.runner.outputs.heavy }}
+    env:
+      TAG: ${{ needs.runner.outputs.tag }}
+      PEERSUS_PRIVATE_STORE_BUILD: '0'
+      PEERSUS_BUILD_NUMBER: ${{ inputs.build }}
+      PEERSUS_UPDATE_CHANNEL: ${{ inputs.channel }}
+      PEERSUS_ANDROID_PREBUILT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android-tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: android-libraries-play-*
+          merge-multiple: true
+          path: target/android/jniLibs
       # Google Play: the Play flavour's bundle, checked as every release artifact is, signed with the upload key (Google
-      # re-signs it with the app signing key it holds). Not part of the GitHub release; `publish` uploads it to Play.
+      # re-signs it with the app signing key it holds). Not part of the GitHub release;
+      # release-deploy.yml uploads it to Play.
       - name: Google Play bundle
         env:
           PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
           PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
         run: |
           test -n "$PLAY_UPLOAD_KEYSTORE" && test -n "$PLAY_UPLOAD_KEYSTORE_PASSWORD" || { echo "the Play upload key secrets are not set"; exit 1; }
-          cargo xtask android
+          cargo xtask android-play
           bundle=target/android/gradle/app/outputs/bundle/playRelease/app-play-release.aab
           mkdir -p target/play
           cp "$bundle" "target/play/peersus-${TAG#v}-play.aab"
@@ -215,32 +332,23 @@ jobs:
           name: play-bundle
           path: target/play/
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
-      # Signed once every platform's files exist (the Windows programs are built on their own runner): see `sign`.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unsigned-application
-          path: |
-            target/release-stage/programs.tar.gz
-            target/release-stage/peersus-*.apk
-            target/release-stage/appimage/*.AppImage
-          if-no-files-found: error
-          retention-days: 3
       - name: Disk left on the runner (after a failure)
         if: failure()
         run: df -h . /tmp
 
   windows:
-    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    if: inputs.windows
     needs: runner
     uses: ./.github/workflows/windows.yml
     with:
       build: ${{ inputs.build }}
       channel: ${{ inputs.channel }}
 
-  # Experimental: the release goes out without it when it fails (see `publish`).
+  # Experimental: a release can go out without it.
   macos:
-    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    if: inputs.macos
     needs: runner
     permissions:
       contents: read
@@ -251,10 +359,13 @@ jobs:
       build: ${{ inputs.build }}
       channel: ${{ inputs.channel }}
 
+  # The updater reads one signed list, and a device whose platform it lacks could not update: signed only when Linux, Android
+  # and Windows were all built.
   sign:
-    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
     name: Name and sign the release
-    needs: [runner, build, windows]
+    needs: [runner, linux, android, windows]
+    # Said outright: GitHub skips a job when any job before it failed, even one these three do not need.
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.android.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -274,7 +385,11 @@ jobs:
           rustup default "$version"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: unsigned-application
+          name: linux-programs
+          path: stage
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-packages
           path: stage
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -303,10 +418,10 @@ jobs:
           path: target/release-out/
           if-no-files-found: error
           overwrite: true
-          retention-days: 3
+          retention-days: 14
 
   flatpak:
-    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
+    if: inputs.flatpak
     name: Flatpak bundle
     needs: runner
     runs-on: ${{ needs.runner.outputs.heavy }}
@@ -349,132 +464,8 @@ jobs:
           name: flatpak-bundle
           path: target/release-extra/
           if-no-files-found: error
-          retention-days: 3
+          overwrite: true
+          retention-days: 14
       - name: Disk left on the runner (after a failure)
         if: failure()
         run: df -h . /tmp
-
-  publish:
-    # The macOS zips are experimental: a failed macOS build leaves them out and does not hold the release back.
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus'
-      && needs.sign.result == 'success' && needs.flatpak.result == 'success'
-    needs: [runner, sign, flatpak, macos]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: application-release-publication
-    permissions: {}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: signed-application-release
-          path: signed
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: flatpak-bundle
-          path: extra
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: play-bundle
-          path: play
-      - if: needs.macos.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: macos-*
-          path: macos
-          merge-multiple: true
-      # The MSIX the Windows job packs for the Microsoft Store (only when its Partner Center identity is set): attached to
-      # the release beside the archive, so the owner can also upload it by hand. Unsigned: Windows installs it through the
-      # Store, which signs what it accepts.
-      - if: vars.MSIX_IDENTITY != '' && vars.MSIX_PUBLISHER != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: windows-msix
-          path: msix
-      - if: inputs.google_play
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: scripts/play-upload.py
-          sparse-checkout-cone-mode: false
-          path: source
-          persist-credentials: false
-      # Google Play testing tracks only, never production: that stays a manual promotion by the owner.
-      - name: Upload to Google Play (internal and alpha)
-        if: inputs.google_play
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          TAG: ${{ needs.runner.outputs.tag }}
-        run: |
-          set -euo pipefail
-          python3 source/scripts/play-upload.py "play/peersus-${TAG#v}-play.aab" "${TAG#v}" internal alpha
-      - name: Publish the signed release under the owner's account
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
-          EXPECTED_LOGIN: DarkPhilosophy
-          TAG: ${{ needs.runner.outputs.tag }}
-          VERSION: ${{ needs.runner.outputs.version }}
-          CHANNEL: ${{ inputs.channel }}
-          BUILD: ${{ inputs.build }}
-        run: |
-          set -euo pipefail
-          test -n "$GH_TOKEN" || { echo "RELEASE_PUBLISH_TOKEN is required"; exit 1; }
-          login=$(gh api user --jq .login)
-          [[ ${login,,} == "${EXPECTED_LOGIN,,}" ]] || { echo "Release credential does not belong to the expected account"; exit 1; }
-          test -s signed/SHA256SUMS && test -s signed/SHA256SUMS.sig
-          store=()
-          if [[ -s msix/peersus.msix ]]; then
-            mv msix/peersus.msix "msix/peersus-${TAG#v}-windows-x86_64.msix"
-            store=(msix/*.msix)
-          fi
-          mac=()
-          if compgen -G 'macos/*.zip' >/dev/null; then
-            mac=(macos/*.zip)
-          fi
-          prerelease=true
-          latest=false
-          if [[ $CHANNEL == stable ]]; then
-            prerelease=false
-            latest=true
-          fi
-          gh release create "$TAG" signed/* extra/*.flatpak "${store[@]}" "${mac[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --draft --prerelease="$prerelease" --latest=false \
-            --title "Peersus $VERSION $CHANNEL build $BUILD" \
-            --notes "Built from $GITHUB_SHA. Linux and Windows archives, AppImage and APKs: verify with SHA256SUMS and SHA256SUMS.sig ($CHANNEL update key). The Windows archive is updated by hand: download the next one. Flatpak bundle and macOS zips: gh attestation verify FILE --repo $GITHUB_REPOSITORY. The MSIX is the Microsoft Store package (unsigned; Windows installs it through the Store). macOS is experimental, tried only in virtual machines: the app is not notarized, so the first time open it with Control-click → Open (macOS 14) or System Settings → Privacy & Security → Open Anyway (macOS 15 and later), and update it by hand."
-          author=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json author --jq .author.login)
-          [[ ${author,,} == "${EXPECTED_LOGIN,,}" ]] || { echo "Release draft author does not match the expected account"; exit 1; }
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$latest"
-
-  # The same MSIX submitted to the Microsoft Store listing, once the release is published: only when the owner set up
-  # Partner Center API access (the four secrets below, from a Microsoft Entra application with the Manager role) and the
-  # Store product ID (repository variable MSSTORE_PRODUCT_ID). The Store certifies a submission before it goes live.
-  microsoft-store:
-    if: github.ref == 'refs/heads/main' && github.repository == 'axxa-dev/Peersus' && vars.MSSTORE_PRODUCT_ID != '' && vars.MSIX_IDENTITY != ''
-    name: Submit to the Microsoft Store
-    needs: [runner, publish]
-    runs-on: windows-2025
-    timeout-minutes: 30
-    environment: application-release-publication
-    permissions: {}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: windows-msix
-          path: msix
-      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
-      - name: Submit the package
-        shell: pwsh
-        env:
-          TENANT: ${{ secrets.AZURE_AD_TENANT_ID }}
-          SELLER: ${{ secrets.SELLER_ID }}
-          CLIENT: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
-          SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
-          PRODUCT: ${{ vars.MSSTORE_PRODUCT_ID }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($name in 'TENANT', 'SELLER', 'CLIENT', 'SECRET') {
-            if (-not (Get-Item "env:$name").Value) { throw "Microsoft Store secret $name is not set" }
-          }
-          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
-          if ($LASTEXITCODE -ne 0) { throw "msstore could not sign in to Partner Center" }
-          msstore publish "msix/peersus.msix" -id $env:PRODUCT
-          if ($LASTEXITCODE -ne 0) { throw "msstore could not submit the package" }

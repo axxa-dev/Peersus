@@ -27,7 +27,7 @@ permissions:
 jobs:
   generate:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run:ci'
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

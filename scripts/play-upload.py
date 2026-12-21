@@ -3,14 +3,22 @@
 
 Usage: play-upload.py BUNDLE.aab RELEASE_NAME TRACK [TRACK ...]
 
+RELEASE_NAME is <version>-<channel>.<build>, and the build is the bundle's version code.
+
 Reads the service-account JSON from the PLAY_SERVICE_ACCOUNT_JSON environment
 variable (never from disk, never printed). Uses only the standard library and
 `openssl` to sign the OAuth assertion. One edit: upload the bundle, assign its
 version code to every TRACK as a completed release, commit. Production is
 refused: it stays a separate, manual step.
+
+It may be repeated: a track that already holds the version code is left as it
+is (however it got there), this very bundle is not sent again when Google Play
+already has it, and a track that holds a newer build, or another bundle of the
+same version code, refuses the whole upload.
 """
 
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -87,27 +95,58 @@ def main() -> None:
         sys.exit("PLAY_SERVICE_ACCOUNT_JSON is not set")
     token = access_token(json.loads(raw))
 
+    print(deploy(token, bundle, name, tracks))
+
+
+def held(token: str, edit: str, track: str) -> list[int]:
+    """The version codes of every release on a track, drafts and staged ones included."""
+    state = call(token, "GET", f"{API}/edits/{edit}/tracks/{track}")
+    return [int(code) for release in state.get("releases", []) for code in release.get("versionCodes", [])]
+
+
+def deploy(token: str, bundle: str, name: str, tracks: list[str]) -> str:
+    code = int(name.rpartition(".")[2])
     edit = call(token, "POST", f"{API}/edits", body={})["id"]
-    with open(bundle, "rb") as file:
-        uploaded = call(token, "POST", f"{UPLOAD}/edits/{edit}/bundles?uploadType=media",
-                        data=file, content_type="application/octet-stream", timeout=1800)
-    code = str(uploaded["versionCode"])
-    print(f"Bundle uploaded: version code {code}, sha256 {uploaded.get('sha256', '?')}")
-    for track in tracks:
+    on_track = {track: held(token, edit, track) for track in tracks}
+    newer = {track: max(codes) for track, codes in on_track.items() if codes and max(codes) > code}
+    if newer:
+        sys.exit(f"Google Play already holds a newer build than {code}: {newer}")
+    missing = [track for track in tracks if code not in on_track[track]]
+    if not missing:
+        call(token, "DELETE", f"{API}/edits/{edit}")
+        return f"Google Play already holds version code {code} on {', '.join(tracks)}: nothing uploaded, nothing changed"
+
+    known = call(token, "GET", f"{API}/edits/{edit}/bundles").get("bundles", [])
+    same_code = [item.get("sha256", "") for item in known if int(item["versionCode"]) == code]
+    if same_code:
+        with open(bundle, "rb") as file:
+            digest = hashlib.file_digest(file, "sha256").hexdigest()
+        if digest not in same_code:
+            sys.exit(f"Google Play has another bundle of version code {code}, and {', '.join(missing)} does not hold it: "
+                     "nothing changed. Release that bundle there in Play Console, or build a new number.")
+        print(f"Google Play already has the bundle of version code {code}: not uploaded again")
+    else:
+        with open(bundle, "rb") as file:
+            uploaded = call(token, "POST", f"{UPLOAD}/edits/{edit}/bundles?uploadType=media",
+                            data=file, content_type="application/octet-stream", timeout=1800)
+        if int(uploaded["versionCode"]) != code:
+            sys.exit(f"The bundle has version code {uploaded['versionCode']}, not {code}: nothing was committed")
+        print(f"Bundle uploaded: version code {code}, sha256 {uploaded.get('sha256', '?')}")
+    for track in missing:
         call(token, "PUT", f"{API}/edits/{edit}/tracks/{track}", body={
             "track": track,
-            "releases": [{"name": name, "versionCodes": [code], "status": "completed"}],
+            "releases": [{"name": name, "versionCodes": [str(code)], "status": "completed"}],
         })
         print(f"Assigned to {track}")
     call(token, "POST", f"{API}/edits/{edit}:commit")
+
     check = call(token, "POST", f"{API}/edits", body={})["id"]
     for track in tracks:
-        state = call(token, "GET", f"{API}/edits/{check}/tracks/{track}")
-        codes = [c for release in state.get("releases", []) for c in release.get("versionCodes", [])]
+        codes = held(token, check, track)
         if code not in codes:
             sys.exit(f"{track} does not list version code {code} after commit: {codes}")
-        print(f"Verified on Google Play: {track} -> {codes}")
     call(token, "DELETE", f"{API}/edits/{check}")
+    return f"Verified on Google Play: version code {code} on {', '.join(tracks)}"
 
 
 if __name__ == "__main__":
