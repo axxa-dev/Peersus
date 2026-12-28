@@ -468,6 +468,9 @@ msgstr "Enhet"
 msgid "Appearance"
 msgstr "Utseende"
 
+msgid "Themes"
+msgstr "Teman"
+
 msgid "Network"
 msgstr "Nätverk"
 
@@ -1686,8 +1689,8 @@ msgstr "Kraschinsamling"
 msgid "Capture crashes"
 msgstr "Registrera krascher"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "På Linux sparar insamlingen en lokal minidump om Peersus eller det här fönstret kraschar. Minidumpar innehåller processminne; dela dem bara med någon du litar på. Textrapporter för utveckling är separata från den här inställningen."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "På Linux sparar insamlingen en lokal minidump om Peersus eller det här fönstret kraschar. Den visar var programmet befann sig. De data det arbetade med utelämnas; värdena det startades med och namnen på dina filer ersätts med [redacted]. Dela den bara med någon du litar på. Textrapporter för utveckling är separata från den här inställningen."
 
 msgid "Peersus core"
 msgstr "Peersus kärna"
@@ -4283,7 +4286,6 @@ msgstr "Peersus-inställningar"
 msgid "Save as…"
 msgstr "Spara som…"
 
-
 msgid "COPY SETTINGS"
 msgstr "KOPIERA INSTÄLLNINGAR"
 
@@ -4862,3 +4864,156 @@ msgstr "Renderarens prov misslyckades"
 
 msgid "Could not save settings"
 msgstr "Kunde inte spara inställningarna"
+
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "Visa en del av en annan app, till exempel en terminal, på sin egen sida. Du använder den där som i appen själv, och den appen frågar dig också. Tillägget kan inte se den eller skriva i den."
+
+msgid "That view was not understood"
+msgstr "Den vyn förstods inte"
+
+msgid "This extension shows as many views as it may"
+msgstr "Det här tillägget visar redan så många vyer som det får"
+
+msgid "Those views were not understood"
+msgstr "De vyerna förstods inte"
+
+msgid "Now say yes in {name} too."
+msgstr "Säg nu ja i {name} också."
+
+msgid "The system does not say which program it is."
+msgstr "Systemet säger inte vilket program det är."
+
+msgid "It runs {program}"
+msgstr "Programmet är {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "Säg bara ja om {name} visar den här siffran nu."
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "Den tar platsen för {friend}, som är parkopplad nu."
+
+msgid "No"
+msgstr "Nej"
+
+msgid "Yes, the same"
+msgstr "Ja, samma"
+
+msgid "{name} was not opened for pairing."
+msgstr "{name} öppnades inte för parkoppling."
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} och Peersus parkopplades inte."
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "Öppna {name} och låt den parkoppla en app. Då visar båda samma siffra."
+
+msgid "Calling {name}…"
+msgstr "Anropar {name}…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name} frågar om den får visas här. Svara i dess fönster, som kan ligga bakom det här."
+
+msgid "{name} covers it for now."
+msgstr "{name} döljer den för tillfället."
+
+msgid "Ask again"
+msgstr "Fråga igen"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "Den här sidan visar en del av {name}. Parkoppla de två apparna en gång; sedan frågar {name} dig innan den visar något."
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} svarar inte. Den är stängd, eller låter ännu inte andra appar visa den."
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} avvisade Peersus. Om den inte längre känner till Peersus, parkoppla de två igen."
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "Något annat svarar i stället för {name}. Parkoppla de två igen bara om du vet varför."
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} kör nu {program}, vilket inte är det du parkopplade. En uppdatering kan vara orsaken."
+
+msgid "The system no longer says which program {name} is."
+msgstr "Systemet säger inte längre vilket program {name} är."
+
+msgid "You said no in {name}."
+msgstr "Du sa nej i {name}."
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name} visar inget som heter {view} för andra appar."
+
+msgid "It has ended."
+msgstr "Den har avslutats."
+
+msgid "Open again"
+msgstr "Öppna igen"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} stängdes, eller låter inte längre andra appar visa den."
+
+msgid "{name} took it back."
+msgstr "{name} tog tillbaka den."
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} och Peersus förstår inte varandra. En av dem behöver en uppdatering."
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "På det här systemet kan appar ännu inte visa en del av varandra."
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "{name} kan inte nås: {reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} slutade svara."
+
+msgid "It is the same"
+msgstr "Det är samma"
+
+msgid "does not answer"
+msgstr "svarar inte"
+
+msgid "only to be seen"
+msgstr "bara att titta på"
+
+msgid "This is shown on the extension's own page."
+msgstr "Det här visas på tilläggets egen sida."
+
+msgid "Split"
+msgstr "Dela upp"
+
+msgid "wants to be looked at"
+msgstr "vill ha din uppmärksamhet"
+
+msgid "MORE THEMES"
+msgstr "FLER TEMAN"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "Teman som andra har gjort. Listan hämtas bara när du ber om den. Tryck på ett tema för att prova det: inget behålls förrän du sparar det."
+
+msgid "Show themes"
+msgstr "Visa teman"
+
+msgid "Looking for themes…"
+msgstr "Letar efter teman…"
+
+msgid "Share a theme (opens browser)"
+msgstr "Dela ett tema (öppnar webbläsaren)"
+
+msgid "The themes could not be fetched"
+msgstr "Temana kunde inte hämtas"
+
+msgid "What the themes branch sent could not be read"
+msgstr "Det som temagrenen skickade kunde inte läsas"
+
+msgid "No themes are offered yet"
+msgstr "Inga teman erbjuds ännu"
+
+msgid "The themes could not be saved"
+msgstr "Temana kunde inte sparas"
+
+msgid "Themes are not available here"
+msgstr "Teman är inte tillgängliga här"
+
+msgid "There are no themes on this device yet"
+msgstr "Det finns inga teman på den här enheten ännu"

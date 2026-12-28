@@ -468,6 +468,9 @@ msgstr "Zařízení"
 msgid "Appearance"
 msgstr "Vzhled"
 
+msgid "Themes"
+msgstr "Motivy"
+
 msgid "Network"
 msgstr "Síť"
 
@@ -1686,8 +1689,8 @@ msgstr "Zachytávání pádů"
 msgid "Capture crashes"
 msgstr "Zaznamenávat pády"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "V Linuxu se při pádu aplikace Peersus nebo tohoto okna uloží místní minidump. Minidumpy obsahují paměť procesu; sdílejte je jen s někým, komu důvěřujete. Textové zprávy pro vývoj jsou na tomto přepínači nezávislé."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "V Linuxu se při pádu aplikace Peersus nebo tohoto okna uloží místní minidump. Říká, kde se program nacházel. Data, se kterými pracoval, jsou vynechána; hodnoty, se kterými byl spuštěn, a názvy vašich souborů nahrazuje text [redacted]. Sdílejte ho jen s někým, komu důvěřujete. Textové zprávy pro vývoj jsou na tomto přepínači nezávislé."
 
 msgid "Peersus core"
 msgstr "Jádro Peersus"
@@ -4289,7 +4292,6 @@ msgstr "Nastavení Peersus"
 msgid "Save as…"
 msgstr "Uložit jako…"
 
-
 msgid "COPY SETTINGS"
 msgstr "KOPÍROVAT NASTAVENÍ"
 
@@ -4868,3 +4870,156 @@ msgstr "Vzorek rendereru selhal"
 
 msgid "Could not save settings"
 msgstr "Nastavení se nepodařilo uložit"
+
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "Zobrazovat na své stránce část jiné aplikace, například terminál. Používáte ji tam jako v ní samotné a daná aplikace se vás také zeptá. Rozšíření ji nevidí a nemůže do ní psát."
+
+msgid "That view was not understood"
+msgstr "Toto zobrazení nebylo rozpoznáno"
+
+msgid "This extension shows as many views as it may"
+msgstr "Toto rozšíření už má tolik zobrazení, kolik smí"
+
+msgid "Those views were not understood"
+msgstr "Tato zobrazení nebyla rozpoznána"
+
+msgid "Now say yes in {name} too."
+msgstr "Teď řekněte ano i v aplikaci {name}."
+
+msgid "The system does not say which program it is."
+msgstr "Systém neuvádí, který program to je."
+
+msgid "It runs {program}"
+msgstr "Je to program {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "Řekněte ano, jen pokud {name} teď ukazuje toto číslo."
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "Nahradí aplikaci {friend}, která je spárovaná teď."
+
+msgid "No"
+msgstr "Ne"
+
+msgid "Yes, the same"
+msgstr "Ano, je stejné"
+
+msgid "{name} was not opened for pairing."
+msgstr "Aplikace {name} nebyla otevřena pro párování."
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} a Peersus nebyly spárovány."
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "Otevřete {name} a nechte ji spárovat aplikaci. Obě pak ukážou stejné číslo."
+
+msgid "Calling {name}…"
+msgstr "Volá se {name}…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name} se ptá, zda smí být zobrazena zde. Odpovězte v jejím okně, které může být za tímto."
+
+msgid "{name} covers it for now."
+msgstr "{name} to zatím zakrývá."
+
+msgid "Ask again"
+msgstr "Zeptat se znovu"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "Tato stránka zobrazuje část aplikace {name}. Spárujte obě aplikace jednou; {name} se vás pak zeptá, než něco zobrazí."
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} neodpovídá. Je zavřená, nebo zatím nedovoluje jiným aplikacím ji zobrazit."
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} odmítla Peersus. Pokud už Peersus nezná, spárujte je znovu."
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "Místo aplikace {name} odpovídá něco jiného. Spárujte je znovu, jen pokud víte proč."
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} teď spouští {program}, což není to, co jste spárovali. Důvodem může být aktualizace."
+
+msgid "The system no longer says which program {name} is."
+msgstr "Systém už neuvádí, který program je {name}."
+
+msgid "You said no in {name}."
+msgstr "V aplikaci {name} jste řekli ne."
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name} jiným aplikacím nezobrazuje nic s názvem {view}."
+
+msgid "It has ended."
+msgstr "Skončilo to."
+
+msgid "Open again"
+msgstr "Otevřít znovu"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} byla zavřena, nebo už nedovoluje jiným aplikacím ji zobrazit."
+
+msgid "{name} took it back."
+msgstr "{name} to vzala zpět."
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} a Peersus si nerozumějí. Jedna z nich potřebuje aktualizaci."
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "V tomto systému si aplikace zatím nemohou navzájem zobrazovat své části."
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "{name} nelze kontaktovat: {reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} přestala odpovídat."
+
+msgid "It is the same"
+msgstr "Je to tentýž"
+
+msgid "does not answer"
+msgstr "neodpovídá"
+
+msgid "only to be seen"
+msgstr "jen k prohlížení"
+
+msgid "This is shown on the extension's own page."
+msgstr "Zobrazuje se na vlastní stránce rozšíření."
+
+msgid "Split"
+msgstr "Rozdělit"
+
+msgid "wants to be looked at"
+msgstr "žádá o pozornost"
+
+msgid "MORE THEMES"
+msgstr "DALŠÍ MOTIVY"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "Motivy, které vytvořili jiní. Seznam se stáhne, jen když o něj požádáš. Stiskni některý a vyzkoušej ho: nic se neuchová, dokud ho neuložíš."
+
+msgid "Show themes"
+msgstr "Zobrazit motivy"
+
+msgid "Looking for themes…"
+msgstr "Hledají se motivy…"
+
+msgid "Share a theme (opens browser)"
+msgstr "Sdílet motiv (otevře prohlížeč)"
+
+msgid "The themes could not be fetched"
+msgstr "Motivy se nepodařilo získat"
+
+msgid "What the themes branch sent could not be read"
+msgstr "To, co poslala větev motivů, se nepodařilo přečíst"
+
+msgid "No themes are offered yet"
+msgstr "Zatím se nenabízejí žádné motivy"
+
+msgid "The themes could not be saved"
+msgstr "Motivy se nepodařilo uložit"
+
+msgid "Themes are not available here"
+msgstr "Motivy zde nejsou k dispozici"
+
+msgid "There are no themes on this device yet"
+msgstr "V tomto zařízení zatím nejsou žádné motivy"

@@ -468,6 +468,9 @@ msgstr "Cihaz"
 msgid "Appearance"
 msgstr "Görünüm"
 
+msgid "Themes"
+msgstr "Temalar"
+
 msgid "Network"
 msgstr "Ağ"
 
@@ -1686,8 +1689,8 @@ msgstr "Çökme yakalama"
 msgid "Capture crashes"
 msgstr "Çökmeleri kaydet"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "Linux'ta Peersus veya bu pencere çökerse yakalama yerel bir minidump kaydeder. Minidump dosyaları işlem belleğini içerir; yalnızca güvendiğiniz biriyle paylaşın. Geliştirme metin raporları bu anahtardan bağımsızdır."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "Linux'ta Peersus veya bu pencere çökerse yakalama yerel bir minidump kaydeder. Bu dosya programın nerede olduğunu gösterir. Üzerinde çalıştığı veriler dahil edilmez; başlatıldığı değerlerin ve dosyalarınızın adlarının yerine [redacted] yazılır. Yalnızca güvendiğiniz biriyle paylaşın. Geliştirme metin raporları bu anahtardan bağımsızdır."
 
 msgid "Peersus core"
 msgstr "Peersus çekirdeği"
@@ -4277,7 +4280,6 @@ msgstr "Peersus ayarları"
 msgid "Save as…"
 msgstr "Farklı kaydet…"
 
-
 msgid "COPY SETTINGS"
 msgstr "AYARLARI KOPYALA"
 
@@ -4856,3 +4858,156 @@ msgstr "İşleyici örneği başarısız oldu"
 
 msgid "Could not save settings"
 msgstr "Ayarlar kaydedilemedi"
+
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "Başka bir uygulamanın bir bölümünü, örneğin bir terminali, kendi sayfasında gösterme. Onu orada kendi uygulamasındaki gibi kullanırsın ve o uygulama da sana sorar. Uzantı onu göremez ve ona yazamaz."
+
+msgid "That view was not understood"
+msgstr "Bu görünüm anlaşılamadı"
+
+msgid "This extension shows as many views as it may"
+msgstr "Bu uzantı zaten gösterebileceği kadar görünüm gösteriyor"
+
+msgid "Those views were not understood"
+msgstr "Bu görünümler anlaşılamadı"
+
+msgid "Now say yes in {name} too."
+msgstr "Şimdi {name} içinde de evet deyin."
+
+msgid "The system does not say which program it is."
+msgstr "Sistem bunun hangi program olduğunu söylemiyor."
+
+msgid "It runs {program}"
+msgstr "Çalıştırdığı program: {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "Yalnızca {name} şu anda bu sayıyı gösteriyorsa evet deyin."
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "Şu anda eşleştirilmiş olan {friend} uygulamasının yerini alır."
+
+msgid "No"
+msgstr "Hayır"
+
+msgid "Yes, the same"
+msgstr "Evet, aynı"
+
+msgid "{name} was not opened for pairing."
+msgstr "{name} eşleştirme için açılmadı."
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} ve Peersus eşleştirilmedi."
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "{name} uygulamasını açın ve bir uygulama eşleştirmesine izin verin. O zaman ikisi de aynı sayıyı gösterir."
+
+msgid "Calling {name}…"
+msgstr "{name} çağrılıyor…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name}, burada gösterilip gösterilemeyeceğini soruyor. Yanıtı, bunun arkasında olabilecek kendi penceresinde verin."
+
+msgid "{name} covers it for now."
+msgstr "{name} şimdilik onu gizliyor."
+
+msgid "Ask again"
+msgstr "Yeniden sor"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "Bu sayfa {name} uygulamasının bir bölümünü gösterir. İki uygulamayı bir kez eşleştirin; sonra {name} bir şey göstermeden önce size sorar."
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} yanıt vermiyor. Kapalı ya da başka uygulamaların onu göstermesine henüz izin vermiyor."
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} Peersus uygulamasını geri çevirdi. Peersus uygulamasını artık tanımıyorsa ikisini yeniden eşleştirin."
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "{name} yerine başka bir şey yanıt veriyor. İkisini yalnızca nedenini biliyorsanız yeniden eşleştirin."
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} şimdi {program} çalıştırıyor; bu, eşleştirdiğiniz program değil. Nedeni bir güncelleme olabilir."
+
+msgid "The system no longer says which program {name} is."
+msgstr "Sistem artık {name} uygulamasının hangi program olduğunu söylemiyor."
+
+msgid "You said no in {name}."
+msgstr "{name} içinde hayır dediniz."
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name}, başka uygulamalara {view} adında bir şey göstermiyor."
+
+msgid "It has ended."
+msgstr "Sona erdi."
+
+msgid "Open again"
+msgstr "Yeniden aç"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} kapatıldı ya da başka uygulamaların onu göstermesine artık izin vermiyor."
+
+msgid "{name} took it back."
+msgstr "{name} onu geri aldı."
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} ve Peersus birbirini anlamıyor. Birinin güncellenmesi gerekiyor."
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "Bu sistemde uygulamalar henüz birbirlerinin bir bölümünü gösteremiyor."
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "{name} uygulamasına ulaşılamıyor: {reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} yanıt vermeyi bıraktı."
+
+msgid "It is the same"
+msgstr "Aynısı"
+
+msgid "does not answer"
+msgstr "yanıt vermiyor"
+
+msgid "only to be seen"
+msgstr "yalnızca görüntülenebilir"
+
+msgid "This is shown on the extension's own page."
+msgstr "Bu, uzantının kendi sayfasında gösterilir."
+
+msgid "Split"
+msgstr "Böl"
+
+msgid "wants to be looked at"
+msgstr "ilgi bekliyor"
+
+msgid "MORE THEMES"
+msgstr "DAHA FAZLA TEMA"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "Başkalarının yaptığı temalar. Liste yalnızca sen istediğinde alınır. Denemek için birine bas: sen kaydedene kadar hiçbir şey saklanmaz."
+
+msgid "Show themes"
+msgstr "Temaları göster"
+
+msgid "Looking for themes…"
+msgstr "Temalar aranıyor…"
+
+msgid "Share a theme (opens browser)"
+msgstr "Tema paylaş (tarayıcıyı açar)"
+
+msgid "The themes could not be fetched"
+msgstr "Temalar alınamadı"
+
+msgid "What the themes branch sent could not be read"
+msgstr "Tema dalının gönderdiği okunamadı"
+
+msgid "No themes are offered yet"
+msgstr "Henüz tema sunulmuyor"
+
+msgid "The themes could not be saved"
+msgstr "Temalar kaydedilemedi"
+
+msgid "Themes are not available here"
+msgstr "Temalar burada kullanılamıyor"
+
+msgid "There are no themes on this device yet"
+msgstr "Bu cihazda henüz tema yok"

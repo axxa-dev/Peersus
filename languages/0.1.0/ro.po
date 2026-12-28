@@ -467,6 +467,9 @@ msgstr "Dispozitiv"
 msgid "Appearance"
 msgstr "Aspect"
 
+msgid "Themes"
+msgstr "Teme"
+
 msgid "Network"
 msgstr "Rețea"
 
@@ -1694,8 +1697,8 @@ msgstr "Captarea blocărilor"
 msgid "Capture crashes"
 msgstr "Capturează opririle neașteptate"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "Pe Linux, captarea salvează un minidump local dacă Peersus sau această fereastră se blochează. Minidump-urile conțin memoria procesului; partajează-le doar cu cineva în care ai încredere. Rapoartele text de dezvoltare sunt separate de acest comutator."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "Pe Linux, captarea salvează un minidump local dacă Peersus sau această fereastră se blochează. Spune unde se afla programul. Datele cu care lucra nu sunt incluse; valorile cu care a fost pornit și numele fișierelor tale sunt înlocuite cu [redacted]. Partajează-l doar cu cineva în care ai încredere. Rapoartele text de dezvoltare sunt separate de acest comutator."
 
 msgid "Peersus core"
 msgstr "Nucleul Peersus"
@@ -4870,3 +4873,157 @@ msgstr "Proba motorului de randare a eșuat"
 
 msgid "Could not save settings"
 msgstr "Setările nu au putut fi salvate"
+
+# A part of another application on an extension's page
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "Arată pe pagina ei o parte din altă aplicație, de exemplu un terminal. O folosești acolo ca la ea acasă, iar acea aplicație te întreabă și ea. Extensia nu o poate vedea și nu poate scrie în ea."
+
+msgid "That view was not understood"
+msgstr "Acea vedere nu a fost înțeleasă"
+
+msgid "This extension shows as many views as it may"
+msgstr "Această extensie arată deja câte vederi are voie"
+
+msgid "Those views were not understood"
+msgstr "Acele vederi nu au fost înțelese"
+
+msgid "Now say yes in {name} too."
+msgstr "Acum spune da și în {name}."
+
+msgid "The system does not say which program it is."
+msgstr "Sistemul nu spune ce program este."
+
+msgid "It runs {program}"
+msgstr "Rulează {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "Spune da numai dacă {name} arată acum acest număr."
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "Ia locul aplicației {friend}, care este asociată acum."
+
+msgid "No"
+msgstr "Nu"
+
+msgid "Yes, the same"
+msgstr "Da, același"
+
+msgid "{name} was not opened for pairing."
+msgstr "{name} nu a fost deschisă pentru asociere."
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} și Peersus nu au fost asociate."
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "Deschide {name} și las-o să asocieze o aplicație. Apoi amândouă arată același număr."
+
+msgid "Calling {name}…"
+msgstr "Se apelează {name}…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name} întreabă dacă poate fi arătată aici. Răspunde în fereastra ei, care poate fi în spatele acesteia."
+
+msgid "{name} covers it for now."
+msgstr "{name} o acoperă deocamdată."
+
+msgid "Ask again"
+msgstr "Întreabă din nou"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "Această pagină arată o parte din {name}. Asociază o dată cele două aplicații; apoi {name} te întreabă înainte să arate ceva."
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} nu răspunde. Este închisă sau încă nu lasă alte aplicații să o arate."
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} a refuzat Peersus. Dacă nu mai cunoaște Peersus, asociază-le din nou."
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "Altceva răspunde în locul aplicației {name}. Asociază-le din nou numai dacă știi de ce."
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} rulează acum {program}, altceva decât ce ai asociat. Motivul poate fi o actualizare."
+
+msgid "The system no longer says which program {name} is."
+msgstr "Sistemul nu mai spune ce program este {name}."
+
+msgid "You said no in {name}."
+msgstr "Ai spus nu în {name}."
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name} nu arată altor aplicații nimic cu numele {view}."
+
+msgid "It has ended."
+msgstr "S-a încheiat."
+
+msgid "Open again"
+msgstr "Deschide din nou"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} a fost închisă sau nu mai lasă alte aplicații să o arate."
+
+msgid "{name} took it back."
+msgstr "{name} a retras-o."
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} și Peersus nu se înțeleg. Una dintre ele are nevoie de o actualizare."
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "Pe acest sistem, aplicațiile nu pot încă să arate una o parte din cealaltă."
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "{name} nu poate fi contactată: {reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} nu mai răspunde."
+
+msgid "It is the same"
+msgstr "Este aceeași"
+
+msgid "does not answer"
+msgstr "nu răspunde"
+
+msgid "only to be seen"
+msgstr "numai de văzut"
+
+msgid "This is shown on the extension's own page."
+msgstr "Se arată pe pagina proprie a extensiei."
+
+msgid "Split"
+msgstr "Împarte"
+
+msgid "wants to be looked at"
+msgstr "vrea să fie văzută"
+
+msgid "MORE THEMES"
+msgstr "MAI MULTE TEME"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "Teme făcute de alții. Lista se aduce doar când o ceri tu. Apasă pe una ca să o încerci: nu se păstrează nimic până nu o salvezi."
+
+msgid "Show themes"
+msgstr "Arată temele"
+
+msgid "Looking for themes…"
+msgstr "Se caută teme…"
+
+msgid "Share a theme (opens browser)"
+msgstr "Distribuie o temă (deschide browserul)"
+
+msgid "The themes could not be fetched"
+msgstr "Temele nu au putut fi preluate"
+
+msgid "What the themes branch sent could not be read"
+msgstr "Ce a trimis ramura de teme nu a putut fi citit"
+
+msgid "No themes are offered yet"
+msgstr "Nu se oferă încă teme"
+
+msgid "The themes could not be saved"
+msgstr "Temele nu au putut fi salvate"
+
+msgid "Themes are not available here"
+msgstr "Temele nu sunt disponibile aici"
+
+msgid "There are no themes on this device yet"
+msgstr "Pe acest dispozitiv nu sunt încă teme"

@@ -468,6 +468,9 @@ msgstr "Apparaat"
 msgid "Appearance"
 msgstr "Uiterlijk"
 
+msgid "Themes"
+msgstr "Thema's"
+
 msgid "Network"
 msgstr "Netwerk"
 
@@ -1686,8 +1689,8 @@ msgstr "Crashregistratie"
 msgid "Capture crashes"
 msgstr "Crashes vastleggen"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "Op Linux slaat de registratie een lokale minidump op als Peersus of dit venster crasht. Minidumps bevatten procesgeheugen; deel ze alleen met iemand die je vertrouwt. Tekstrapporten voor ontwikkeling staan los van deze schakelaar."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "Op Linux slaat de registratie een lokale minidump op als Peersus of dit venster crasht. Daarin staat waar het programma was. De gegevens waarmee het werkte zijn weggelaten; de waarden waarmee het is gestart en de namen van je bestanden zijn vervangen door [redacted]. Deel hem alleen met iemand die je vertrouwt. Tekstrapporten voor ontwikkeling staan los van deze schakelaar."
 
 msgid "Peersus core"
 msgstr "Peersus-kern"
@@ -4283,7 +4286,6 @@ msgstr "Peersus-instellingen"
 msgid "Save as…"
 msgstr "Opslaan als…"
 
-
 msgid "COPY SETTINGS"
 msgstr "INSTELLINGEN KOPIËREN"
 
@@ -4862,3 +4864,156 @@ msgstr "Renderermonster mislukt"
 
 msgid "Could not save settings"
 msgstr "Kon instellingen niet opslaan"
+
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "Een deel van een andere app, zoals een terminal, op de eigen pagina tonen. Je gebruikt het daar net als in die app zelf, en die app vraagt het je ook. De extensie kan het niet zien en er niet in typen."
+
+msgid "That view was not understood"
+msgstr "Die weergave werd niet begrepen"
+
+msgid "This extension shows as many views as it may"
+msgstr "Deze extensie toont al zoveel weergaven als mag"
+
+msgid "Those views were not understood"
+msgstr "Die weergaven werden niet begrepen"
+
+msgid "Now say yes in {name} too."
+msgstr "Zeg nu ook ja in {name}."
+
+msgid "The system does not say which program it is."
+msgstr "Het systeem zegt niet welk programma het is."
+
+msgid "It runs {program}"
+msgstr "Het programma is {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "Zeg alleen ja als {name} nu dit getal toont."
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "Het neemt de plaats in van {friend}, die nu gekoppeld is."
+
+msgid "No"
+msgstr "Nee"
+
+msgid "Yes, the same"
+msgstr "Ja, hetzelfde"
+
+msgid "{name} was not opened for pairing."
+msgstr "{name} werd niet geopend om te koppelen."
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} en Peersus zijn niet gekoppeld."
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "Open {name} en laat het een app koppelen. Beide tonen dan hetzelfde getal."
+
+msgid "Calling {name}…"
+msgstr "{name} wordt aangeroepen…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name} vraagt of het hier getoond mag worden. Antwoord in het venster ervan, dat achter dit venster kan staan."
+
+msgid "{name} covers it for now."
+msgstr "{name} dekt het voorlopig af."
+
+msgid "Ask again"
+msgstr "Opnieuw vragen"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "Deze pagina toont een deel van {name}. Koppel de twee apps één keer; daarna vraagt {name} het je voordat het iets toont."
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} antwoordt niet. Het is gesloten, of laat zich nog niet door andere apps tonen."
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} heeft Peersus afgewezen. Als het Peersus niet meer kent, koppel de twee dan opnieuw."
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "Iets anders antwoordt in plaats van {name}. Koppel de twee alleen opnieuw als je weet waarom."
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} voert nu {program} uit, en dat is niet wat je gekoppeld hebt. Een update kan de reden zijn."
+
+msgid "The system no longer says which program {name} is."
+msgstr "Het systeem zegt niet meer welk programma {name} is."
+
+msgid "You said no in {name}."
+msgstr "Je zei nee in {name}."
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name} toont andere apps niets met de naam {view}."
+
+msgid "It has ended."
+msgstr "Het is afgelopen."
+
+msgid "Open again"
+msgstr "Opnieuw openen"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} is gesloten, of laat zich niet meer door andere apps tonen."
+
+msgid "{name} took it back."
+msgstr "{name} heeft het ingetrokken."
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} en Peersus begrijpen elkaar niet. Een van de twee heeft een update nodig."
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "Op dit systeem kunnen apps nog geen deel van elkaar tonen."
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "{name} is niet bereikbaar: {reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} antwoordt niet meer."
+
+msgid "It is the same"
+msgstr "Het is hetzelfde"
+
+msgid "does not answer"
+msgstr "antwoordt niet"
+
+msgid "only to be seen"
+msgstr "alleen om te bekijken"
+
+msgid "This is shown on the extension's own page."
+msgstr "Dit wordt op de eigen pagina van de extensie getoond."
+
+msgid "Split"
+msgstr "Splitsen"
+
+msgid "wants to be looked at"
+msgstr "vraagt je aandacht"
+
+msgid "MORE THEMES"
+msgstr "MEER THEMA'S"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "Thema's die anderen hebben gemaakt. De lijst wordt alleen opgehaald als je erom vraagt. Druk op een thema om het te proberen: er wordt niets bewaard totdat je het opslaat."
+
+msgid "Show themes"
+msgstr "Thema's tonen"
+
+msgid "Looking for themes…"
+msgstr "Thema's zoeken…"
+
+msgid "Share a theme (opens browser)"
+msgstr "Een thema delen (opent browser)"
+
+msgid "The themes could not be fetched"
+msgstr "De thema's konden niet worden opgehaald"
+
+msgid "What the themes branch sent could not be read"
+msgstr "Wat de themabranch stuurde, kon niet worden gelezen"
+
+msgid "No themes are offered yet"
+msgstr "Er worden nog geen thema's aangeboden"
+
+msgid "The themes could not be saved"
+msgstr "De thema's konden niet worden opgeslagen"
+
+msgid "Themes are not available here"
+msgstr "Thema's zijn hier niet beschikbaar"
+
+msgid "There are no themes on this device yet"
+msgstr "Er staan nog geen thema's op dit apparaat"

@@ -1,6 +1,6 @@
 name: Check language files
 # Lives on main and, as a copy, at the root of the languages branch, where it runs (as extension-validate.yml does for the
-# extension branch): main must be replaced first, since the template and the checker come from it. The languages branch
+# extensions branch): main must be replaced first, since the template and the checker come from it. The languages branch
 # holds only data. The checker and the template come from the default branch; nothing on this branch
 # is executed.
 on:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   check:
     name: Every file fits the template and the offer is current
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

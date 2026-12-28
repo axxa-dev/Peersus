@@ -468,6 +468,9 @@ msgstr "Appareil"
 msgid "Appearance"
 msgstr "Apparence"
 
+msgid "Themes"
+msgstr "Thèmes"
+
 msgid "Network"
 msgstr "Réseau"
 
@@ -1686,8 +1689,8 @@ msgstr "Capture des plantages"
 msgid "Capture crashes"
 msgstr "Capturer les plantages"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "Sous Linux, la capture enregistre un minidump local si Peersus ou cette fenêtre plante. Les minidumps contiennent la mémoire du processus ; ne les partagez qu'avec une personne de confiance. Les rapports texte de développement sont indépendants de ce réglage."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "Sous Linux, la capture enregistre un minidump local si Peersus ou cette fenêtre plante. Il indique où en était le programme. Les données sur lesquelles il travaillait n'y figurent pas ; les valeurs avec lesquelles il a été lancé et les noms de vos fichiers sont remplacés par [redacted]. Ne le partagez qu'avec une personne de confiance. Les rapports texte de développement sont indépendants de ce réglage."
 
 msgid "Peersus core"
 msgstr "Cœur de Peersus"
@@ -4283,7 +4286,6 @@ msgstr "Réglages Peersus"
 msgid "Save as…"
 msgstr "Enregistrer sous…"
 
-
 msgid "COPY SETTINGS"
 msgstr "COPIER LES RÉGLAGES"
 
@@ -4862,3 +4864,156 @@ msgstr "Échec de l’échantillon du moteur de rendu"
 
 msgid "Could not save settings"
 msgstr "Impossible d’enregistrer les réglages"
+
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "Afficher sur sa page une partie d’une autre application, par exemple un terminal. Vous l’utilisez là comme dans l’application même, et celle-ci vous pose aussi la question. L’extension ne peut ni la voir ni y écrire."
+
+msgid "That view was not understood"
+msgstr "Cette vue n’a pas été comprise"
+
+msgid "This extension shows as many views as it may"
+msgstr "Cette extension affiche déjà autant de vues qu’elle le peut"
+
+msgid "Those views were not understood"
+msgstr "Ces vues n’ont pas été comprises"
+
+msgid "Now say yes in {name} too."
+msgstr "Dites maintenant oui dans {name} aussi."
+
+msgid "The system does not say which program it is."
+msgstr "Le système ne dit pas de quel programme il s’agit."
+
+msgid "It runs {program}"
+msgstr "Elle exécute {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "Ne dites oui que si {name} affiche ce nombre maintenant."
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "Elle prend la place de {friend}, qui est associée actuellement."
+
+msgid "No"
+msgstr "Non"
+
+msgid "Yes, the same"
+msgstr "Oui, le même"
+
+msgid "{name} was not opened for pairing."
+msgstr "{name} n’a pas été ouverte pour l’association."
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} et Peersus n’ont pas été associées."
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "Ouvrez {name} et laissez-la associer une application. Les deux affichent alors le même nombre."
+
+msgid "Calling {name}…"
+msgstr "Appel de {name}…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name} demande si elle peut être affichée ici. Répondez dans sa fenêtre, qui peut être derrière celle-ci."
+
+msgid "{name} covers it for now."
+msgstr "{name} la masque pour l’instant."
+
+msgid "Ask again"
+msgstr "Redemander"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "Cette page affiche une partie de {name}. Associez les deux applications une fois ; ensuite, {name} vous demande avant d’afficher quoi que ce soit."
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} ne répond pas. Elle est fermée, ou ne laisse pas encore d’autres applications l’afficher."
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} a refusé Peersus. Si elle ne connaît plus Peersus, associez-les de nouveau."
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "Quelque chose d’autre répond à la place de {name}. N’associez de nouveau les deux que si vous savez pourquoi."
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} exécute maintenant {program}, ce qui n’est pas ce que vous avez associé. Une mise à jour peut en être la raison."
+
+msgid "The system no longer says which program {name} is."
+msgstr "Le système ne dit plus quel programme est {name}."
+
+msgid "You said no in {name}."
+msgstr "Vous avez dit non dans {name}."
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name} ne montre aux autres applications rien qui s’appelle {view}."
+
+msgid "It has ended."
+msgstr "C’est terminé."
+
+msgid "Open again"
+msgstr "Rouvrir"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} a été fermée, ou ne laisse plus d’autres applications l’afficher."
+
+msgid "{name} took it back."
+msgstr "{name} l’a retirée."
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} et Peersus ne se comprennent pas. L’une des deux a besoin d’une mise à jour."
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "Sur ce système, les applications ne peuvent pas encore afficher une partie l’une de l’autre."
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "{name} est injoignable : {reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} ne répond plus."
+
+msgid "It is the same"
+msgstr "C’est le même"
+
+msgid "does not answer"
+msgstr "ne répond pas"
+
+msgid "only to be seen"
+msgstr "affichage seul"
+
+msgid "This is shown on the extension's own page."
+msgstr "Ceci s’affiche sur la page propre à l’extension."
+
+msgid "Split"
+msgstr "Diviser"
+
+msgid "wants to be looked at"
+msgstr "demande votre attention"
+
+msgid "MORE THEMES"
+msgstr "PLUS DE THÈMES"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "Des thèmes créés par d’autres. La liste n’est récupérée que si vous la demandez. Appuyez sur un thème pour l’essayer : rien n’est conservé tant que vous ne l’enregistrez pas."
+
+msgid "Show themes"
+msgstr "Afficher les thèmes"
+
+msgid "Looking for themes…"
+msgstr "Recherche de thèmes…"
+
+msgid "Share a theme (opens browser)"
+msgstr "Partager un thème (ouvre le navigateur)"
+
+msgid "The themes could not be fetched"
+msgstr "Les thèmes n'ont pas pu être récupérés"
+
+msgid "What the themes branch sent could not be read"
+msgstr "Ce qu'a envoyé la branche des thèmes n'a pas pu être lu"
+
+msgid "No themes are offered yet"
+msgstr "Aucun thème n'est encore proposé"
+
+msgid "The themes could not be saved"
+msgstr "Les thèmes n'ont pas pu être enregistrés"
+
+msgid "Themes are not available here"
+msgstr "Les thèmes ne sont pas disponibles ici"
+
+msgid "There are no themes on this device yet"
+msgstr "Il n'y a pas encore de thèmes sur cet appareil"

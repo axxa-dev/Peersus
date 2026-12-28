@@ -468,6 +468,9 @@ msgstr "设备"
 msgid "Appearance"
 msgstr "外观"
 
+msgid "Themes"
+msgstr "主题"
+
 msgid "Network"
 msgstr "网络"
 
@@ -1686,8 +1689,8 @@ msgstr "崩溃捕获"
 msgid "Capture crashes"
 msgstr "记录崩溃"
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
-msgstr "在 Linux 上，如果 Peersus 或此窗口崩溃，捕获功能会在本地保存一个 minidump。Minidump 包含进程内存；请仅与信任的人分享。开发文本报告与此开关无关。"
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
+msgstr "在 Linux 上，如果 Peersus 或此窗口崩溃，捕获功能会在本地保存一个 minidump。它说明程序当时运行到哪里。程序处理的数据不包含在内；启动时给它的值和你的文件名会替换为 [redacted]。请仅与信任的人分享。开发文本报告与此开关无关。"
 
 msgid "Peersus core"
 msgstr "Peersus 核心"
@@ -4277,7 +4280,6 @@ msgstr "Peersus 设置"
 msgid "Save as…"
 msgstr "另存为…"
 
-
 msgid "COPY SETTINGS"
 msgstr "复制设置"
 
@@ -4856,3 +4858,156 @@ msgstr "渲染器采样失败"
 
 msgid "Could not save settings"
 msgstr "无法保存设置"
+
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr "在扩展自己的页面上显示另一个应用的一部分，例如终端。你可以像在那个应用里一样使用它，那个应用也会询问你。扩展看不到其中的内容，也无法在其中输入。"
+
+msgid "That view was not understood"
+msgstr "无法识别该视图"
+
+msgid "This extension shows as many views as it may"
+msgstr "此扩展显示的视图数量已达上限"
+
+msgid "Those views were not understood"
+msgstr "无法识别这些视图"
+
+msgid "Now say yes in {name} too."
+msgstr "现在请在 {name} 中也选择“是”。"
+
+msgid "The system does not say which program it is."
+msgstr "系统没有说明这是哪个程序。"
+
+msgid "It runs {program}"
+msgstr "它运行的程序是 {program}"
+
+msgid "Say yes only if {name} shows this number now."
+msgstr "只有当 {name} 现在显示此数字时，才选择“是”。"
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr "它将取代当前已配对的 {friend}。"
+
+msgid "No"
+msgstr "否"
+
+msgid "Yes, the same"
+msgstr "是，相同"
+
+msgid "{name} was not opened for pairing."
+msgstr "{name} 未打开配对。"
+
+msgid "{name} and Peersus were not paired."
+msgstr "{name} 与 Peersus 未配对。"
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr "打开 {name} 并让它配对一个应用。随后两者会显示相同的数字。"
+
+msgid "Calling {name}…"
+msgstr "正在呼叫 {name}…"
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr "{name} 询问是否可以在这里显示。请在它的窗口中回答，该窗口可能在此窗口后面。"
+
+msgid "{name} covers it for now."
+msgstr "{name} 暂时将其遮住。"
+
+msgid "Ask again"
+msgstr "再次询问"
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr "此页面显示 {name} 的一部分。只需将两个应用配对一次；之后 {name} 会在显示任何内容之前询问你。"
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr "{name} 没有响应。它已关闭，或尚未允许其他应用显示它。"
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr "{name} 拒绝了 Peersus。如果它不再认识 Peersus，请重新配对。"
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr "在 {name} 的位置上响应的是其他程序。只有在你知道原因时才重新配对。"
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr "{name} 现在运行的是 {program}，与你配对时的不同。原因可能是更新。"
+
+msgid "The system no longer says which program {name} is."
+msgstr "系统不再说明 {name} 是哪个程序。"
+
+msgid "You said no in {name}."
+msgstr "你在 {name} 中选择了“否”。"
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr "{name} 没有向其他应用显示名为 {view} 的内容。"
+
+msgid "It has ended."
+msgstr "已结束。"
+
+msgid "Open again"
+msgstr "重新打开"
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr "{name} 已关闭，或不再允许其他应用显示它。"
+
+msgid "{name} took it back."
+msgstr "{name} 已将其收回。"
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr "{name} 与 Peersus 无法相互理解。其中一个需要更新。"
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr "在此系统上，应用还不能显示彼此的一部分。"
+
+msgid "{name} cannot be reached: {reason}"
+msgstr "无法连接 {name}：{reason}"
+
+msgid "{name} stopped answering."
+msgstr "{name} 已停止响应。"
+
+msgid "It is the same"
+msgstr "是同一个"
+
+msgid "does not answer"
+msgstr "没有响应"
+
+msgid "only to be seen"
+msgstr "仅供查看"
+
+msgid "This is shown on the extension's own page."
+msgstr "这会显示在扩展自己的页面上。"
+
+msgid "Split"
+msgstr "拆分"
+
+msgid "wants to be looked at"
+msgstr "需要你查看"
+
+msgid "MORE THEMES"
+msgstr "更多主题"
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr "由他人制作的主题。只有在你要求时才会获取列表。按一下即可试用：在你保存之前不会保留任何内容。"
+
+msgid "Show themes"
+msgstr "显示主题"
+
+msgid "Looking for themes…"
+msgstr "正在查找主题…"
+
+msgid "Share a theme (opens browser)"
+msgstr "分享主题（打开浏览器）"
+
+msgid "The themes could not be fetched"
+msgstr "无法获取主题"
+
+msgid "What the themes branch sent could not be read"
+msgstr "无法读取主题分支发送的内容"
+
+msgid "No themes are offered yet"
+msgstr "目前还没有可用的主题"
+
+msgid "The themes could not be saved"
+msgstr "无法保存主题"
+
+msgid "Themes are not available here"
+msgstr "此处不提供主题"
+
+msgid "There are no themes on this device yet"
+msgstr "此设备上还没有主题"
