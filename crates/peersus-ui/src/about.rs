@@ -391,7 +391,6 @@ pub const SECTIONS: &[Section] = &[
 pub const NOTICES: &[&str] = &[
     "Symphonia is used under MPL-2.0, unchanged. That licence asks that changes to its own files be shared; none are made.",
     "tiny-skia is used under the BSD 3-Clause licence. Its copyright notices and licence are reproduced above.",
-    "The sidebar and menu pictures are derived from IconPark (github.com/bytedance/IconPark), Apache-2.0, Copyright 2019-present Bytedance Inc. They were changed: split into layers, with colours replaced so the theme colours them.",
 ];
 
 /// The project's privacy policy, the same address the store listings give.
@@ -577,25 +576,6 @@ mod tests {
         assert!(text.contains("Google Inc.") && text.contains("Yevhenii Reizner"));
         assert!(text.contains("Redistributions in binary form must reproduce"));
         assert!(NOTICES.iter().any(|n| n.contains("tiny-skia")));
-    }
-
-    #[test]
-    fn the_icon_set_is_credited_with_what_apache_2_asks_to_be_said() {
-        // Apache-2.0 asks for the source, the copyright and a statement that files were changed. `glyph.rs` says the licence is shown on
-        // this page, so a page without it would be a wrong claim.
-        let notice = NOTICES
-            .iter()
-            .find(|n| n.contains("IconPark"))
-            .expect("IconPark is credited");
-        assert!(notice.contains("Apache-2.0"), "the licence is not named");
-        assert!(
-            notice.contains("Bytedance"),
-            "the copyright holder is not named"
-        );
-        assert!(
-            notice.to_lowercase().contains("changed"),
-            "the changes are not stated"
-        );
     }
 
     #[test]

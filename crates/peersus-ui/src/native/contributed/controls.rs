@@ -230,6 +230,7 @@ pub(super) fn field(
         } else {
             p.send
         };
+        let open = frame.near(submit);
         frame.scene.describe(
             Description::new(Role::Button, button)
                 .target(submit)
@@ -242,6 +243,7 @@ pub(super) fn field(
                     button.inset(side * 0.25, side * 0.25),
                     "message-send",
                     glyph::ink_on(fill),
+                    open,
                 );
             },
         );

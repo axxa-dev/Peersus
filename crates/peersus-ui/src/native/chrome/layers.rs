@@ -65,6 +65,7 @@ impl Frame<'_> {
         let hover =
             self.scene.feedback.hovered == Some(a) || self.scene.feedback.focused == Some(a);
         let ground = if hover { p.surface } else { p.raised };
+        let open = self.near(a);
         self.scene.describe(
             Description::new(Role::Button, row).target(a).name(title),
             |scene| {
@@ -82,9 +83,8 @@ impl Frame<'_> {
                     scene,
                     icon,
                     glyph::name_of_tab(tab),
-                    p.send,
-                    p.muted,
-                    ground,
+                    (p.send, p.muted, ground),
+                    open,
                 );
                 scene.cursor(row, xen::Cursor::Pointer);
                 scene.control(row, a);

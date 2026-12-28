@@ -508,6 +508,7 @@ impl Frame<'_> {
         let inside = card.inset(16., 16.);
         let row = card.band(0., heading_height + 32.);
         let id = action(Act::Risks);
+        let near = self.near(id);
         self.scene.describe(
             Description::new(Role::Button, row)
                 .name(title)
@@ -525,6 +526,7 @@ impl Frame<'_> {
                         "chevron-down"
                     },
                     palette.warning,
+                    near,
                 );
             },
         );

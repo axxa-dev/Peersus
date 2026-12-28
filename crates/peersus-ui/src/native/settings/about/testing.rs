@@ -115,10 +115,16 @@ pub(crate) fn text_rect(host: &Host, words: &str) -> Option<Rect> {
         .primitives
         .iter()
         .find_map(|primitive| match primitive {
+            // As high as its letters: what may be seen of a line reaches past its row.
             Primitive::Text {
-                range, x, y, clip, ..
+                range,
+                x,
+                y,
+                size,
+                clip,
+                ..
             } if scene.text.get(range.clone()) == Some(words) => {
-                Some(Rect::new(*x, *y, clip.w, clip.h))
+                Some(Rect::new(*x, *y, clip.w, *size))
             }
             _ => None,
         })

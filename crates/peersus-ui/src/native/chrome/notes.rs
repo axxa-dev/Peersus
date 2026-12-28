@@ -626,6 +626,7 @@ impl Frame<'_> {
         let count = v.kept.len();
         let title = KeptList::button_name_in(self.language, count);
         let a = Action::Chrome(Act::Bell);
+        let open = self.near(a);
         self.scene.describe(
             Description::new(Role::Button, target)
                 .name(&title)
@@ -643,6 +644,7 @@ impl Frame<'_> {
                     icon.inset(10., 10.),
                     "bell",
                     crate::glyph::resting_ink(&p),
+                    open,
                 );
                 s.cursor(target, xen::Cursor::Pointer);
                 s.control(target, a);

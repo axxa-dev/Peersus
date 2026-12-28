@@ -500,6 +500,7 @@ impl Frame<'_> {
             turn = turn * 2. - 1.;
             let height = (16. * turn.abs()).max(1.);
             let arrow = second.at(7., (BUTTON - height) / 2., 16., height);
+            let near = self.near(target(Act::Toggle(key)));
             icons::plain(
                 self.scene,
                 arrow,
@@ -509,6 +510,7 @@ impl Frame<'_> {
                     "chevron-down"
                 },
                 palette.muted,
+                near,
             );
         }
         if let Some(panel) = panel.filter(|panel| panel.open) {

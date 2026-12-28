@@ -265,6 +265,7 @@ impl Frame<'_> {
                 });
         }
         let id = action(Act::Find);
+        let near = self.near(id);
         self.scene.describe(
             Description::new(Role::Button, button)
                 .target(id)
@@ -276,6 +277,7 @@ impl Frame<'_> {
                     button.inset((side - glyph::SEARCH) / 2., (side - glyph::SEARCH) / 2.),
                     "search",
                     glyph::resting_ink(&p),
+                    near,
                 );
                 s.control(button, id);
             },
@@ -327,6 +329,7 @@ impl Frame<'_> {
             } else {
                 (p.raised, glyph::resting_ink(&p))
             };
+            let open = if selected { 1. } else { self.near(id) };
             self.scene.describe(
                 Description::new(Role::Tab, disc)
                     .target(id)
@@ -338,13 +341,12 @@ impl Frame<'_> {
                         s.quad(disc.inset(2., 2.), side / 2. - 2., ink(fill));
                     }
                     let inset = (side - if selected { 19. } else { 14. }).max(0.) / 2.;
-                    icons::on(
+                    icons::plain(
                         s,
                         disc.inset(inset, inset),
                         glyph::name_of_tab(which),
-                        fill,
                         line,
-                        fill,
+                        open,
                     );
                     s.control(disc, id);
                 },

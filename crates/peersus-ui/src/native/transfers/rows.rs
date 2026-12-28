@@ -341,8 +341,9 @@ impl Frame<'_> {
         if flow.draw {
             let action = target(HereAct::Header(header));
             if header == HeaderAction::Hide {
+                let open = self.near(action);
                 let icon = xen::element(|scene: &mut xen::Scene<Action>, rect: Rect| {
-                    icons::plain(scene, rect.inset(6., 6.), "close", self.palette.text);
+                    icons::plain(scene, rect.inset(6., 6.), "close", self.palette.text, open);
                 });
                 xen_kit::Button::new(action, icon, &self.kit())
                     .named(text)
@@ -445,6 +446,7 @@ impl Frame<'_> {
                         title.at(0., 1., 20., 20.),
                         "sent",
                         palette.good,
+                        0.,
                     );
                 }
                 let inset = if done { 24. } else { 0. };

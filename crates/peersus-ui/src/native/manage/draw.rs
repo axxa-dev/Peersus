@@ -294,6 +294,7 @@ impl<'a> Frame<'a> {
     pub(super) fn manager_disclosure(&mut self, rect: Rect, name: &str, open: bool, act: Act) {
         let action = target(act);
         let palette = self.palette;
+        let near = self.near(action);
         self.scene.describe(
             Description::new(Role::Button, rect)
                 .name(name)
@@ -306,6 +307,7 @@ impl<'a> Frame<'a> {
                     mark,
                     if open { "chevron-up" } else { "chevron-down" },
                     palette.muted,
+                    near,
                 );
                 scene.control(rect, action);
             },

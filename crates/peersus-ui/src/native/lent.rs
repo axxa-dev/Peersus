@@ -618,8 +618,9 @@ fn strip(
         title.w -= BUTTON + 2.;
         let rect = Rect::new(title.x + title.w, bar.y + 2., BUTTON, BUTTON);
         let says = frame.tr(says);
+        let open = frame.near(act(press));
         let icon = xen::element(|scene: &mut Scene<Action>, r: Rect| {
-            icons::plain(scene, r.inset(8., 8.), mark, p.text);
+            icons::plain(scene, r.inset(8., 8.), mark, p.text, open);
         });
         let button = xen_kit::Button::new(act(press), icon, &theme).named(says);
         button.paint(frame.scene, rect);

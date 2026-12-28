@@ -1235,6 +1235,7 @@ impl Frame<'_> {
         let w = (self.width(name, 16., false) + 62.).clamp(row.w.min(96.), row.w);
         let anchor = row.at(0., 0., w, 44.);
         d.menu_rect = anchor;
+        let near = self.near(id(Act::Language));
         self.scene.describe(
             Description::new(Role::Button, row)
                 .target(id(Act::Language))
@@ -1247,6 +1248,7 @@ impl Frame<'_> {
                     anchor.at(w - 28., 15., 14., 14.),
                     "chevron-down",
                     p.muted,
+                    near,
                 );
                 s.control(row, id(Act::Language));
             },

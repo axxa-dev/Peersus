@@ -1217,7 +1217,7 @@ impl Frame<'_> {
         let icon = glyph::name_of_tab(SettingsTab::Appearance);
         let tile = match role {
             Icons | ActiveIcons => {
-                return icons::plain(self.scene, example.at(0., 10., 32., 32.), icon, fg);
+                return icons::plain(self.scene, example.at(0., 10., 32., 32.), icon, fg, 0.);
             }
             Minimise | Maximise | Close => {
                 return self
@@ -1244,7 +1244,7 @@ impl Frame<'_> {
             ink(fill),
         );
         if role == Sidebar {
-            icons::plain(self.scene, tile.at(10., 16., 22., 22.), icon, p.icons);
+            icons::plain(self.scene, tile.at(10., 16., 22., 22.), icon, p.icons, 0.);
         }
         if matches!(role, Surface | Raised | Border | Background) {
             icons::ring(self.scene, tile, 8., p.border);
