@@ -345,6 +345,12 @@ async fn import_file(link: Link, language: i18n::Language) -> Option<Result<Name
 }
 
 impl State {
+    /// Whether what is chosen on these pages can be saved now.
+    fn writable(&self) -> bool {
+        let error = self.link.as_ref().and_then(Link::external_input_error);
+        error.is_none()
+    }
+
     pub(super) fn prepare_appearance(&mut self, view: &View) {
         let app = &mut self.appearance;
         app.shelf
@@ -587,15 +593,11 @@ impl State {
 }
 
 impl Frame<'_> {
-    pub(super) fn settings_appearance(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
+    /// The colours of the application: which it takes, the themes others made, and the editor of one's own.
+    pub(super) fn settings_themes(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
         let settings = &view.settings;
-        let writable = state
-            .link
-            .as_ref()
-            .and_then(Link::external_input_error)
-            .is_none();
+        let writable = state.writable();
         let app = &mut state.appearance;
-        let reduced = settings.reduced_motion;
         self.section(flow, "THEME");
         let wide = self.form == crate::view::Form::Wide;
         flow.gap(if wide { 14. } else { 12. });
@@ -616,13 +618,26 @@ impl Frame<'_> {
                 modes.map(|(name, mode)| (name, PageAct::Appearance(Act::Theme(mode)))),
                 current,
                 &mut app.theme,
-                reduced,
+                settings.reduced_motion,
                 writable,
             );
         }
         flow.gap(14.);
         self.accent_swatches(flow, settings.accent);
         flow.gap(if wide { 14. } else { 16. });
+        let flags = (state.preview_theme.is_some(), writable);
+        self.card(flow, |frame, flow| {
+            frame.theme_shelf(flow, view, app, &state.fields, flags);
+        });
+        flow.gap(14.);
+        self.theme_editor(flow, view, app, &mut state.fields, writable);
+    }
+
+    pub(super) fn settings_appearance(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
+        let settings = &view.settings;
+        let writable = state.writable();
+        let app = &mut state.appearance;
+        let reduced = settings.reduced_motion;
         if self.form.header_has_window_buttons() {
             self.card(flow, |frame, flow| {
                 frame.words(flow, frame.tr("Window"), 16., frame.palette.text, true);
@@ -684,13 +699,6 @@ impl Frame<'_> {
             let choices = [Auto, first, second, third];
             self.settings_renderer(flow, view, status, app, writable, choices);
         }
-        flow.gap(18.);
-        let flags = (state.preview_theme.is_some(), writable);
-        self.card(flow, |frame, flow| {
-            frame.theme_shelf(flow, view, app, &state.fields, flags);
-        });
-        flow.gap(14.);
-        self.theme_editor(flow, view, app, &mut state.fields, writable);
         flow.gap(16.);
         if !cfg!(target_os = "android") {
             self.setting_toggle(

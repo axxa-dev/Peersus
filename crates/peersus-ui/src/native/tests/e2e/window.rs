@@ -185,7 +185,7 @@ fn device_name_independent_text_size_and_theme_survive_a_new_window_on_the_owner
     device.wait("separate text slider", |d| {
         d.has(Role::Slider, "Text size") && d.snapshot().settings.scale_text_separately
     });
-    device.tab("Appearance");
+    device.tab("Themes");
     assert_ne!(device.snapshot().settings.theme, Theme::Dark);
     device.tab("Dark");
     device.wait("selected dark theme", |d| {
@@ -207,7 +207,7 @@ fn device_name_independent_text_size_and_theme_survive_a_new_window_on_the_owner
         Value::On(true)
     );
     assert!(device.has(Role::Slider, "Text size"));
-    device.tab("Appearance");
+    device.tab("Themes");
     assert!(selected(&device.window, "Dark"));
     let owner = device.snapshot();
     assert_eq!(owner.settings.device_name, new_name);

@@ -78,7 +78,7 @@ fn opened(
 ) -> (Host, peersus_app::runtime::Client, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let (data, store) = (root.path().join("themes"), network.clone());
-    let (host, client) = owner(root.path(), SettingsTab::Appearance, size, move |owner| {
+    let (host, client) = owner(root.path(), SettingsTab::Themes, size, move |owner| {
         owner
             .with_themes(Themes::new(&data))
             .with_store(StoreService::new(None, &data), Arc::new(store))
@@ -174,7 +174,7 @@ fn an_answer_that_brings_nothing_says_why_and_leaves_what_was_there() {
     let asked = network.asked();
     let data = root.path().join("themes");
     let next = tempfile::tempdir().unwrap();
-    let (mut host, _client) = owner(next.path(), SettingsTab::Appearance, WIDE, move |owner| {
+    let (mut host, _client) = owner(next.path(), SettingsTab::Themes, WIDE, move |owner| {
         owner.with_themes(Themes::new(&data))
     });
     until(&mut host, "held themes", |host| {

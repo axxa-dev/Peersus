@@ -606,7 +606,7 @@ impl Frame<'_> {
             if compact || state.tab == SettingsTab::Device {
                 state.prepare_device(view, self);
             }
-            if compact || state.tab == SettingsTab::Appearance {
+            if compact || matches!(state.tab, SettingsTab::Appearance | SettingsTab::Themes) {
                 state.prepare_appearance(view);
             }
             if compact || state.tab == SettingsTab::Network {
@@ -790,6 +790,7 @@ impl Frame<'_> {
                 SettingsTab::Overview => self.overview(view, flow, &mut state.facts),
                 SettingsTab::Device => self.settings_device(view, flow, state),
                 SettingsTab::Appearance => self.settings_appearance(view, flow, state),
+                SettingsTab::Themes => self.settings_themes(view, flow, state),
                 SettingsTab::Network => self.settings_network(view, flow, state),
                 SettingsTab::About => self.settings_about_in(view, flow, &mut state.about),
                 SettingsTab::Languages => {
@@ -1354,11 +1355,17 @@ mod tests {
         );
         host.type_text("theme");
         host.frame();
-        assert!(host.click_on(Role::Button, "CUSTOM THEME · Appearance"));
+        assert!(host.click_on(Role::Button, "CUSTOM THEME · Themes"));
         host.frame();
-        assert_eq!(host.app().settings.tab, SettingsTab::Appearance);
+        assert_eq!(host.app().settings.tab, SettingsTab::Themes);
         assert!(!host.app().settings.search.open.is_open());
+        assert!(shows(&host, "MORE THEMES"));
+        assert!(!shows(&host, "Bar position"));
+        shot(&mut host, "settings-themes");
+        assert!(host.click_on(Role::Tab, "Appearance"));
+        host.frame();
         assert!(shows(&host, "Bar position"));
+        assert!(!shows(&host, "MORE THEMES"));
         shot(&mut host, "settings-appearance");
         assert!(host.click_on(Role::Tab, "Network"));
         host.frame();
@@ -1478,6 +1485,7 @@ mod tests {
         assert!(host.find(Role::Dialog, "Language").is_none());
         for (tab, name) in [
             ("Appearance", "settings-phone-appearance"),
+            ("Themes", "settings-phone-themes"),
             ("Network", "settings-phone-network"),
         ] {
             assert!(host.click_on(Role::Tab, tab));
@@ -1623,6 +1631,8 @@ mod tests {
         assert!(
             matches!(take(&host,&mut inbox),Command::PatchSettings{patch} if patch.window_buttons_side==Some(WindowButtonsSide::Left))
         );
+        assert!(host.click_on(Role::Tab, "Themes"));
+        host.frame();
         assert!(host.click_on(Role::Tab, "Light"));
         host.frame();
         assert!(
@@ -1633,6 +1643,8 @@ mod tests {
         assert!(
             matches!(take(&host,&mut inbox),Command::PatchSettings{patch} if patch.accent==Some(crate::theme::ACCENTS[1].send))
         );
+        assert!(host.click_on(Role::Tab, "Appearance"));
+        host.frame();
         assert!(host.click_on(Role::Tab, "Software"));
         host.frame();
         assert!(
@@ -1661,7 +1673,7 @@ mod tests {
     #[test]
     fn theme_changes_preview_immediately_warn_and_require_explicit_replacement() {
         use peersus_core::config::{Theme, ThemeColor};
-        let mut host = showing(SettingsTab::Appearance, (1200, 780));
+        let mut host = showing(SettingsTab::Themes, (1200, 780));
         host.app_mut()
             .view
             .as_mut()
@@ -1670,7 +1682,7 @@ mod tests {
             .saved_themes
             .insert("Desktop".into(), CustomTheme::default());
         let mut inbox = commands(&mut host);
-        host.wheel(420., 370., Scroll::Pixels(564.));
+        host.wheel(420., 370., Scroll::Pixels(140.));
         host.frame();
         let roles = action(Act::Appearance(appearance::Act::Roles));
         let outer = host.app().settings.scroll.offset();
@@ -2810,7 +2822,7 @@ mod tests {
     #[test]
     fn invalid_theme_documents_do_not_replace_the_draft_and_removal_requires_two_presses() {
         use peersus_core::config::{Theme, ThemeBase};
-        let mut host = showing(SettingsTab::Appearance, (1200, 780));
+        let mut host = showing(SettingsTab::Themes, (1200, 780));
         let mut inbox = commands(&mut host);
         change_view(&mut host, |v| {
             v.settings.saved_themes.insert(
@@ -2840,7 +2852,7 @@ mod tests {
         assert_eq!(host.app().settings.fields.text(Field::ThemeName), "Paper");
         assert!(host.app().settings.preview_theme.is_none());
         scroll(&mut host, Scroll::Home);
-        scroll(&mut host, Scroll::Pixels(554.));
+        scroll(&mut host, Scroll::Pixels(130.));
         assert!(super::about::testing::shows(
             &host,
             "This theme format version is not supported."
@@ -2976,7 +2988,7 @@ mod tests {
         for title in ["Paste", "Load file…"] {
             assert!(!host.click_on(Role::Button, title));
         }
-        assert!(host.click_on(Role::Tab, "Appearance"));
+        assert!(host.click_on(Role::Tab, "Themes"));
         host.frame();
         scroll(&mut host, Scroll::End);
         for title in [
@@ -3459,7 +3471,7 @@ mod tests {
         assert!(host.click_on(Role::Button, "Cancel"));
         host.frame();
         assert!(host.find(Role::Button, "Apply").is_none());
-        assert!(host.click_on(Role::Tab, "Appearance"));
+        assert!(host.click_on(Role::Tab, "Themes"));
         host.frame();
         reach(&mut host, Role::TextField, "Your theme name");
         edit(&mut host, "Your theme name", "Rain");
@@ -3472,6 +3484,8 @@ mod tests {
         assert_eq!(document["name"], "Rain");
         assert_eq!(document["version"], 1);
         // The first owner command must still be the next intentional preference change.
+        assert!(host.click_on(Role::Tab, "Appearance"));
+        host.frame();
         scroll(&mut host, Scroll::End);
         assert!(host.click_on(Role::Switch, "Reduce motion"));
         host.frame();

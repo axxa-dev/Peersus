@@ -1917,6 +1917,7 @@ fn settings_has_these_tabs_in_this_order_with_distinct_names_and_opens_on_the_fi
             "Overview",
             "Device",
             "Appearance",
+            "Themes",
             "Languages",
             "Network",
             "Extensions",
@@ -1971,13 +1972,14 @@ fn a_popup_also_grows_from_a_little_smaller_to_its_full_size() {
 }
 
 #[test]
-fn the_dashboard_menu_in_the_sidebar_has_these_ten_entries_once_each_in_this_order() {
+fn the_dashboard_menu_in_the_sidebar_has_these_eleven_entries_once_each_in_this_order() {
     assert_eq!(
         SettingsTab::ALL,
         [
             SettingsTab::Overview,
             SettingsTab::Device,
             SettingsTab::Appearance,
+            SettingsTab::Themes,
             SettingsTab::Languages,
             SettingsTab::Network,
             SettingsTab::Extensions,
@@ -2011,6 +2013,7 @@ fn about_sits_at_the_foot_of_the_sidebar_and_the_other_nine_stay_at_the_top() {
             SettingsTab::Overview,
             SettingsTab::Device,
             SettingsTab::Appearance,
+            SettingsTab::Themes,
             SettingsTab::Languages,
             SettingsTab::Network,
             SettingsTab::Extensions,

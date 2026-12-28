@@ -14,10 +14,11 @@ impl Sidebar {
     pub const NARROW: f32 = 56.;
 
     /// The entries at the top of the sidebar, in order.
-    pub const TOP: [SettingsTab; 9] = [
+    pub const TOP: [SettingsTab; 10] = [
         SettingsTab::Overview,
         SettingsTab::Device,
         SettingsTab::Appearance,
+        SettingsTab::Themes,
         SettingsTab::Languages,
         SettingsTab::Network,
         SettingsTab::Extensions,

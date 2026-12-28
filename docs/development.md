@@ -421,7 +421,7 @@ cargo nextest run -p peersus-ui --features demo --lib -- demo:: probe::
 cargo run -p peersus-ui --example demo_shots --features demo -- target/demo-shots
 ```
 
-`demo_shots` captures Send, Receive, Peers, Transfers and Settings at 1200×780 and 412×915, six desktop Settings tabs and one tall compact Settings view. Pass `--texts` to print the painted text, or `--site` for the [website captures](website.md#pictures-of-the-application). To save the frames explicitly marked by native tests, set `PEERSUS_XEN_SHOTS` to an existing output directory when running those tests. These are software-rendered scenes, not evidence about a GPU surface, real frame pacing, platform dialogs or an installed phone.
+`demo_shots` captures Send, Receive, Peers, Transfers and Settings at 1200×780 and 412×915, seven desktop Settings tabs and one tall compact Settings view. Pass `--texts` to print the painted text, or `--site` for the [website captures](website.md#pictures-of-the-application). To save the frames explicitly marked by native tests, set `PEERSUS_XEN_SHOTS` to an existing output directory when running those tests. These are software-rendered scenes, not evidence about a GPU surface, real frame pacing, platform dialogs or an installed phone.
 
 ### Measuring
 
@@ -526,7 +526,7 @@ The application fetches the offer and the file of the person's language (chosen,
 
 ## Themes
 
-A theme is one JSON text, written and read by `peersus_core::themes`: what the editor in Settings → Appearance exports and imports. The themes that are offered to everybody are on the repository's `themes` branch: one such file for each theme in `themes/`, and beside them `themes/themes.json`, the list with all of them in it, which is the only file the application fetches.
+A theme is one JSON text, written and read by `peersus_core::themes`: what the editor in Settings → Themes exports and imports. The themes that are offered to everybody are on the repository's `themes` branch: one such file for each theme in `themes/`, and beside them `themes/themes.json`, the list with all of them in it, which is the only file the application fetches.
 
 ```
 cargo xtask themes-offer [themes]   # writes themes.json from the files beside it

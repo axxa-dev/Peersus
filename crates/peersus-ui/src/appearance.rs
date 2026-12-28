@@ -1,4 +1,4 @@
-//! Theme roles and choices indexed by Settings search.
+//! What Settings search finds on the Appearance and Themes tabs, and the names of a theme's colours.
 use peersus_core::config::ThemeColor;
 
 pub(crate) const ROLES: &[(ThemeColor, &str)] = &[
@@ -28,14 +28,7 @@ pub(crate) const ROLES: &[(ThemeColor, &str)] = &[
     (ThemeColor::ScannerOutline, "Camera detection outline"),
 ];
 
-/// Include the editable roles and saved theme names, not the contents of theme documents.
-pub fn search(index: &mut crate::settings_index::Index, view: &crate::view::View) {
-    let choices = ["System", "Light", "Dark", "Custom", "Accent colour"]
-        .map(|choice| index.tr(choice))
-        .join(" · ");
-    index.add("Appearance", choices);
-    let words = index.tr("Share a theme (opens browser)");
-    index.add("MORE THEMES", words);
+pub fn search(index: &mut crate::settings_index::Index) {
     crate::renderer_settings::search(index);
     if !cfg!(target_os = "android") {
         let words = index
@@ -46,6 +39,16 @@ pub fn search(index: &mut crate::settings_index::Index, view: &crate::view::View
     index.add(crate::settings_page::EXTENSION_PAGES_APART, words);
     let words = index.tr("Turn off decorative animation.");
     index.add("Reduce motion", words);
+}
+
+/// Include the editable roles and saved theme names, not the contents of theme documents.
+pub fn search_themes(index: &mut crate::settings_index::Index, view: &crate::view::View) {
+    let choices = ["System", "Light", "Dark", "Custom", "Accent colour"]
+        .map(|choice| index.tr(choice))
+        .join(" · ");
+    index.add("THEME", choices);
+    let words = index.tr("Share a theme (opens browser)");
+    index.add("MORE THEMES", words);
     index.add("CUSTOM THEME", String::new());
     let custom = index.tr("CUSTOM THEME");
     for (_, title) in ROLES {

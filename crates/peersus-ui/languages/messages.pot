@@ -478,6 +478,9 @@ msgstr ""
 msgid "Appearance"
 msgstr ""
 
+msgid "Themes"
+msgstr ""
+
 msgid "Network"
 msgstr ""
 
