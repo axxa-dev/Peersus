@@ -58,6 +58,8 @@ pub(crate) struct State {
     on_screen: bool,
     pub(super) maximised: bool,
     fullscreen: bool,
+    /// The desktop put the window against an edge of the screen or against another window.
+    tiled: bool,
     pub(super) opened: Option<u64>,
     pub(super) announced: bool,
     pub(in crate::native) practice: bool,
@@ -126,6 +128,7 @@ impl State {
             on_screen: true,
             maximised: false,
             fullscreen: false,
+            tiled: false,
             opened: view.and_then(|v| v.opened.as_ref().map(|a| a.serial)),
             announced: false,
             practice: false,
@@ -356,7 +359,9 @@ impl App {
             let background = crate::native::shell::ink(self.palette().background);
             scene.window_backdrop(background);
             scene.quad(bounds, 0., background);
-            if !form.header_hides_on_scroll() && !self.chrome.maximised && !self.chrome.fullscreen {
+            let chrome = &self.chrome;
+            let edged = chrome.maximised || chrome.fullscreen || chrome.tiled;
+            if !form.header_hides_on_scroll() && !edged {
                 scene.window_outline(12.);
             }
         }
@@ -455,8 +460,10 @@ impl App {
         let visible = state.visible && !state.minimized;
         let changed = self.chrome.maximised != state.maximized
             || self.chrome.fullscreen != state.fullscreen
+            || self.chrome.tiled != state.tiled.any()
             || self.chrome.on_screen != visible;
         self.chrome.fullscreen = state.fullscreen;
+        self.chrome.tiled = state.tiled.any();
         self.chrome.maximised = state.maximized;
         self.chrome.on_screen = visible;
         // While something inside it is typed in, this is the one the person is in all the same.

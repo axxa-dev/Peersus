@@ -215,3 +215,14 @@ fn many_themes_with_long_names_stay_inside_their_cards() {
         wheel(&mut host, size, Scroll::Home);
     }
 }
+
+#[test]
+fn words_wider_than_a_narrow_phone_are_made_smaller_and_not_cut() {
+    let size = (260, 700);
+    let (mut host, _client, _root) = opened(size, &Network::default());
+    let words = "Share a theme (opens browser)";
+    let button = reach(&mut host, size, Role::Button, words);
+    // They stand in the middle: what begins inside the button ends inside it.
+    let begins = text(&host, words).x;
+    assert!(begins >= button.x + 8., "{begins} {button:?}");
+}

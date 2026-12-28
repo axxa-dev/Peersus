@@ -531,8 +531,11 @@ impl Frame<'_> {
             let label = faces
                 .regular
                 .label(text, 14., ink(colour))
-                .align(Align::Center);
-            let place = Rect::new(rect.x, rect.y + (rect.h - height) / 2., rect.w, height);
+                .align(Align::Center)
+                .shrink_to_fit(10.);
+            // Words wider than the button, as in another language on a narrow phone, are made smaller, never cut.
+            let room = rect.inset(8., 0.);
+            let place = Rect::new(room.x, rect.y + (rect.h - height) / 2., room.w, height);
             label.paint(scene, place);
             if enabled {
                 scene.cursor(rect, xen::Cursor::Pointer);
