@@ -133,7 +133,7 @@ memory-stats = "=1.2.0"
 # instead of looking for its development headers in the operating system. Features only add,
 # so this reaches the whole graph. The renderer itself (Skia) is built from source too: set
 # FORCE_SKIA_BUILD=1 so that no prebuilt archive from a third-party account is ever downloaded.
-freya-skia-safe = { version = "=0.105.0-beta.5", features = ["embed-freetype"] }
+freya-skia-safe = { version = "=0.105.0-beta.6", features = ["embed-freetype"] }
 # The system file chooser on desktop (through the desktop portal). Used ASYNCHRONOUSLY only: the
 # blocking calls would freeze the window while the dialog is open. Default features, which is
 # what the toolkit already pulls in, so no second copy enters the build.
