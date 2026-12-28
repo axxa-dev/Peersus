@@ -227,7 +227,10 @@ def signs(source):
     layer = re.compile(rf"(cut|line|ring|dot)\((Line|Tone|Seal|Soft|Mark), ([^()]+)\)((?:\.(?:goes|turns|from|seen|wide){given_to})*)(?:, |$)")
     numbers = lambda words: [float(number) for number in re.findall(r"-?[\d.]+", words)]
     found = {}
-    for name, row in re.findall(r'^    sign\("([a-z-]+)", &\[(.+)\]\),$', source, re.M):
+    rows = re.findall(r'^    sign\("([a-z-]+)", &\[(.+)\]\),$', source, re.M)
+    if len(rows) != len(re.findall(r'^(?!\s*//).*\bsign\(\s*"', source, re.M)):
+        raise ValueError("A sign of the application is not written on a line of its own, as the site reads them")
+    for name, row in rows:
         if not wide or layer.sub("", row):
             raise ValueError(f"A sign of the application is written in a way the site cannot read: {name}")
         found[name] = []
@@ -277,8 +280,12 @@ def sign_motion(name, layers):
 
 def phone_model():
     """The home page's phone with the application's signs in their places, and its style with what they do as they open."""
-    known = signs(SIGNS.read_text(encoding="utf-8"))
-    page, style = ((SOURCE / name).read_text(encoding="utf-8") for name in (PHONE_PAGE, PHONE_STYLE))
+    inputs = (SOURCE / PHONE_PAGE, SOURCE / PHONE_STYLE, SIGNS)
+    for path in inputs:
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError(f"Missing or symlinked source: {path.name}")
+    page, style, source = (path.read_text(encoding="utf-8") for path in inputs)
+    known = signs(source)
     place = re.compile(r'<svg data-sign="([a-z-]+)"></svg>')
     shown = sorted(set(place.findall(page)))
     if not shown or not known.keys() >= set(shown):
