@@ -367,7 +367,7 @@ class SitePreview(unittest.TestCase):
 
     def test_the_phone_shows_the_applications_signs_and_moves_them_the_same_way(self):
         build = runpy.run_path(str(ROOT / "site/build.py"))
-        table = ('const LID: &str = "M2 13Z";\nconst WIDE: f32 = 1.8;\n'
+        table = ('/// As in `sign("one", ..)`.\nconst LID: &str = "M2 13Z";\nconst WIDE: f32 = 1.8;\n'
                  '    sign("one", &[cut(Line, LID), ring(Mark, 8.4, 12., 6.2).wide(2.3), dot(Seal, 5., 6., 2.)'
                  '.goes(3., -1.).turns(90., 12., 12.).from((0.5, 1.), (5., 6.)).seen(0.2, 1.)]),\n')
         layers = build["signs"](table)["one"]
@@ -386,6 +386,9 @@ class SitePreview(unittest.TestCase):
             "opacity:calc(0.2 + 0.8*var(--open))}\n")
         with self.assertRaisesRegex(ValueError, "cannot read: one"):
             build["signs"](table.replace(".goes(", ".jumps("))
+        for wrapped in ('    sign(\n        "two",\n        &[cut(Line, LID)],\n    ),\n', '    sign("two",\n        &[cut(Line, LID)]),\n'):
+            with self.assertRaisesRegex(ValueError, "line of its own"):
+                build["signs"](table + wrapped)
         page, style = (body.decode() for body in build["phone_model"]().values())
         self.assertNotRegex(page, r"<svg[^>]*></svg>")
         shown = set(re.findall(r'data-sign="([a-z-]+)"', page))
