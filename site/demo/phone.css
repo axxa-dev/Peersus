@@ -23,14 +23,22 @@ button{appearance:none;border:0;background:none;padding:0;cursor:pointer}
 .word{font:700 28px/1 Quicksand,sans-serif;margin-left:-10px;letter-spacing:-.01em}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
 .dot.green{background:var(--green)}.dot.violet{background:var(--violet)}.dot.coral{background:var(--coral)}.dot.blue{background:var(--blue)}
-.gear{width:40px;height:40px;border-radius:50%;background:var(--coral);display:grid;place-items:center;color:#fff}
-.gear .cut{color:#fff}
-.gear svg{width:26px;height:26px}
+.gear{width:40px;height:40px;border-radius:50%;background:var(--coral);display:grid;place-items:center;color:#000}
+.gear .sign{width:26px;height:26px;--sign-seal:currentColor;--sign-soft:currentColor;--sign-tone:none;--sign-mark:none}
 .chooser{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:#141516;font-size:19px}
 .top.ext .word{display:none}
 .menu{position:absolute;z-index:20;top:62px;left:64px;display:grid;min-width:170px;padding:6px;border:1px solid var(--line);border-radius:12px;background:#121314;box-shadow:0 12px 30px rgb(0 0 0 / .6)}
 .menu button{text-align:left;padding:10px 12px;border-radius:8px;font-size:17px}
 .menu button:hover,.menu button[aria-current=true]{background:#1d1f21}
+
+/* The application's own signs. site/build.py puts their layers in, and after this style what each layer does while its sign opens.
+   A sign opens when somebody comes to it and stands open where one is, as long and by the same curve as in the application
+   (crates/peersus-ui/src/native/icons.rs). */
+@property --open{syntax:"<number>";inherits:true;initial-value:0}
+.sign{display:block;width:24px;height:24px;overflow:visible;transition:--open .2s cubic-bezier(.333,1,.667,1);
+  --sign-line:currentColor;--sign-seal:var(--coral);--sign-soft:color-mix(in srgb,var(--sign-seal),#fff);
+  --sign-tone:color-mix(in srgb,var(--sign-seal) 20%,transparent);--sign-mark:#000}
+button:is(:hover,:focus-visible,[aria-current=true],.is-demo-pressed)>.sign,.chooser:is(:hover,:focus-visible) .sign{--open:1;transition:--open .34s cubic-bezier(.333,1.4,.667,1)}
 
 /* Pages. */
 .views{position:relative;overflow:hidden auto;scrollbar-width:none;padding:6px 20px 18px}
@@ -154,8 +162,9 @@ em.coral{color:var(--coral)}em.blue{color:var(--blue)}
 /* The tab bar, the application's own icons. */
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);height:78px;border-top:1px solid #1d2021;background:#000}
 .tab{position:relative;display:grid;justify-items:center;align-content:center;gap:6px;color:#9aa0a5;font:500 10.5px/1 var(--mono);letter-spacing:.02em}
-.tab svg{width:30px;height:30px}
-.tab .tint.coral{color:var(--coral)}.tab .tint.blue{color:var(--blue)}
+.tab .sign{color:#afb3b7}
+.tab:is(:hover,:focus-visible,[aria-current=true]) .sign{color:var(--ink)}
+.tab[data-tab=receive] .sign{--sign-seal:var(--blue)}
 .tab::before{content:"";position:absolute;left:0;right:0;top:-1px;height:3px;background:var(--coral);transform:scaleX(0);transition:transform .25s ease}
 .tab[aria-current=true]{color:var(--coral)}
 .tab[data-tab=receive][aria-current=true]{color:var(--blue)}
@@ -170,10 +179,8 @@ em.coral{color:var(--coral)}em.blue{color:var(--blue)}
 .demo-cursor.visible{opacity:1}
 .demo-cursor.is-clicking svg{animation:press .22s ease-out}
 @keyframes press{48%{transform:scale(.8)}}
-@media(prefers-reduced-motion:reduce){.view{animation:none}.portal .halo::after{animation:none}}
-.chooser svg,.menu svg{width:24px;height:24px}
+@media(prefers-reduced-motion:reduce){.view{animation:none}.portal .halo::after{animation:none}.sign{transition:none!important}}
 .menu button{display:flex;align-items:center;gap:10px}
-.chooser .tint.coral,.menu .tint.coral{color:var(--coral)}
 .menu.devices{min-width:230px}
 .menu.devices button{display:flex;align-items:center;gap:10px}
 .menu.devices .state{margin-left:auto}

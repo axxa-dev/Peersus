@@ -16,14 +16,17 @@ from urllib.parse import unquote, urlsplit
 SOURCE = Path(__file__).resolve().parent
 BRAND_PAGE = "brand/index.html"
 BRAND_STUDIO = "brand/studio.txt"
-FILES = ("index.html", "install.html", "privacy.html", "store.html", "support.html", "style.css", "app.js", "store.js", "downloads.js", "relay.html", "relay.css", "supporters.json", "tour.js", "demo/phone.html", "demo/phone.css", "demo/phone.js", "shots/desktop-send.webp", "brand/peersus-social.png", "brand/peersus-touch.png")
+FILES = ("index.html", "install.html", "privacy.html", "store.html", "support.html", "style.css", "app.js", "store.js", "downloads.js", "relay.html", "relay.css", "supporters.json", "tour.js", "demo/phone.js", "shots/desktop-send.webp", "brand/peersus-social.png", "brand/peersus-touch.png")
 FILES += ("architecture/floorplan-MIT.txt", "install.sh", "fonts/Fraunces.ttf", "fonts/Fraunces-OFL.txt")
 # The layers of the first page's picture, placed by the numbers in style.css.
 FILES += ("art/courier.webp", "art/sparks.webp", *(f"art/swallow-{number}.webp" for number in (1, 3, 4, 6, 7, 8, 9, 10, 11)))
 # The style every site of the family shares, a copy of site-kit's kit/base.css: staged in front of style.css, in one file.
 FAMILY_STYLE = "kit/base.css"
 ARCHITECTURE_FILES = ("architecture.html", "architecture.css", "architecture.js", "architecture/map.json")
-GENERATED = (*ARCHITECTURE_FILES, BRAND_PAGE, BRAND_STUDIO)
+# The home page's phone, an interactive model of the application. The signs in it are the application's own, read from its source.
+PHONE_PAGE, PHONE_STYLE = "demo/phone.html", "demo/phone.css"
+SIGNS = SOURCE.parent / "crates/peersus-ui/src/signs.rs"
+GENERATED = (*ARCHITECTURE_FILES, BRAND_PAGE, BRAND_STUDIO, PHONE_PAGE, PHONE_STYLE)
 ARCHITECTURE_INPUTS = ("architecture/floorplan-parts.json", "architecture/site-client.js")
 # Files of the site kept elsewhere in the repository, staged under these names: the application's own typeface and its licence,
 # one copy for the program and the site.
@@ -212,6 +215,77 @@ def brand_assets():
     page = page.replace("@HERO_SIZE@", f'width="{width}" height="{height}"')
     studio = runpy.run_path(str(SOURCE.parent / "scripts/brand-studio.py"))["studio_html"]()
     return {BRAND_PAGE: page.encode(), BRAND_STUDIO: studio.encode()}
+
+
+def signs(source):
+    """The application's signs by name, out of the source that has them. Each is its layers, from the lowest up: the ink, what the
+    form is given (a path, or a middle and a radius) and what becomes of it as the sign opens. A row written in another way stops the
+    build."""
+    shared = dict(re.findall(r'^const ([A-Z]+): &str = ("[^"]+");$', source, re.M))
+    wide = re.search(r"^const WIDE: f32 = ([\d.]+);$", source, re.M)
+    given_to = r"\(((?:[^()]|\([^()]*\))+)\)"
+    layer = re.compile(rf"(cut|line|ring|dot)\((Line|Tone|Seal|Soft|Mark), ([^()]+)\)((?:\.(?:goes|turns|from|seen|wide){given_to})*)(?:, |$)")
+    numbers = lambda words: [float(number) for number in re.findall(r"-?[\d.]+", words)]
+    found = {}
+    for name, row in re.findall(r'^    sign\("([a-z-]+)", &\[(.+)\]\),$', source, re.M):
+        if not wide or layer.sub("", row):
+            raise ValueError(f"A sign of the application is written in a way the site cannot read: {name}")
+        found[name] = []
+        for form, ink, given, after, _ in layer.findall(row):
+            given = shared.get(given, given)
+            changes = {"wide": numbers(wide[1])} if form in ("line", "ring") else {}
+            changes |= {change: numbers(words) for change, words in re.findall(rf"\.([a-z]+){given_to}", after)}
+            found[name].append((ink.lower(), given.strip('"') if given.startswith('"') else numbers(given), changes))
+    return found
+
+
+def sign_picture(name, layers):
+    """A sign as the phone's page holds it, in the inks the phone's style names."""
+    drawn = []
+    for ink, given, changes in layers:
+        form = f'path d="{given}"' if isinstance(given, str) else 'circle cx="{:g}" cy="{:g}" r="{:g}"'.format(*given)
+        paint = (f'fill="none" stroke="var(--sign-{ink})" stroke-width="{changes["wide"][0]:g}" stroke-miterlimit="8"' if "wide" in changes
+                 else f'fill="var(--sign-{ink})" fill-rule="evenodd"')
+        drawn.append(f"<{form} {paint}/>")
+    return f'<svg class="sign" data-sign="{name}" viewBox="0 0 24 24" aria-hidden="true">{"".join(drawn)}</svg>'
+
+
+def sign_motion(name, layers):
+    """What becomes of the layers of a sign while it is `--open`, from 0 to 1: what `Layer::svg` does with them in the application."""
+    rules = []
+    for place, (_, _, changes) in enumerate(layers, 1):
+        moves, rule = [], []
+        if "goes" in changes:
+            x, y = changes["goes"]
+            moves.append(f"translate(calc({x:g}px*var(--open)),calc({y:g}px*var(--open)))")
+        if "turns" in changes:
+            degrees, x, y = changes["turns"]
+            moves.append(f"translate({x:g}px,{y:g}px) rotate(calc({degrees:g}deg*var(--open))) translate({-x:g}px,{-y:g}px)")
+        if "from" in changes:
+            across, down, x, y = changes["from"]
+            moves.append(f"translate({x:g}px,{y:g}px) scale(calc({across:g} + {1 - across:g}*var(--open)),"
+                         f"calc({down:g} + {1 - down:g}*var(--open))) translate({-x:g}px,{-y:g}px)")
+        if moves:
+            rule.append(f"transform:{' '.join(moves)}")
+        if "seen" in changes:
+            rest, end = changes["seen"]
+            rule.append(f"opacity:calc({rest:g} + {end - rest:g}*var(--open))")
+        if rule:
+            rules.append(f"[data-sign={name}]>:nth-child({place}){{{';'.join(rule)}}}\n")
+    return "".join(rules)
+
+
+def phone_model():
+    """The home page's phone with the application's signs in their places, and its style with what they do as they open."""
+    known = signs(SIGNS.read_text(encoding="utf-8"))
+    page, style = ((SOURCE / name).read_text(encoding="utf-8") for name in (PHONE_PAGE, PHONE_STYLE))
+    place = re.compile(r'<svg data-sign="([a-z-]+)"></svg>')
+    shown = sorted(set(place.findall(page)))
+    if not shown or not known.keys() >= set(shown):
+        raise ValueError(f"The phone shows signs the application does not have: {', '.join(shown) or 'none'}")
+    page = place.sub(lambda found: sign_picture(found[1], known[found[1]]), page)
+    style = f"{style.rstrip()}\n{''.join(sign_motion(name, known[name]) for name in shown)}"
+    return {PHONE_PAGE: page.encode(), PHONE_STYLE: style.encode()}
 
 
 def validate(generated):
@@ -644,14 +718,13 @@ def main():
     approvals = validate_approvals(args.approvals.absolute()) if args.approvals else []
     application = validate_application(args.approvals.absolute()) if args.approvals else False
     stars = validate_repository(args.approvals.absolute()) if args.approvals else None
-    generated = {**architecture_assets(), **brand_assets()}
+    generated = {**architecture_assets(), **brand_assets(), **phone_model()}
     validate(generated)
     output.mkdir(parents=True, exist_ok=False)
     for name in (*FILES, *GENERATED):
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        # A page gets its head metadata and the shared chrome; a document a page embeds (the home page's phone model)
-        # is staged as it is.
+        # A page gets its head metadata and the shared chrome; a document a page embeds (the home page's phone) gets neither.
         if name.endswith(".html") and name in PAGES:
             html = head_metadata(name, source_text(name, generated))
             if name != "relay.html":

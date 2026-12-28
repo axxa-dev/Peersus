@@ -9,7 +9,7 @@
 //!     cargo run -p peersus-ui --example demo_shots --features demo -- OUT_DIR
 //! Options:
 //!     --texts    also print what each screen reads, one line per text
-//!     --site     draw the website's six dark, double-density pictures instead
+//!     --site     draw the dark, dense pictures of the website and of the Android listing instead
 
 use peersus_ui::native::INITIAL_WINDOW_SIZE;
 use std::{
@@ -21,6 +21,8 @@ use xen::{Headless, Primitive, Render, Role};
 type Size = (u32, u32);
 const DESKTOP: Size = (INITIAL_WINDOW_SIZE.0 as u32, INITIAL_WINDOW_SIZE.1 as u32);
 const NARROW: Size = (412, 915);
+/// A phone as a store shows it: at most twice as high as it is wide.
+const LISTED: Size = (412, 824);
 
 const PAGES: [&str; 5] = ["send", "receive", "peers", "transfers", "settings"];
 /// The tabs of Settings, by the words their sidebar entries read.
@@ -63,9 +65,9 @@ fn save(window: &mut Headless<impl Render>, (width, height): Size, path: PathBuf
     let pixels: Vec<_> = window
         .pixels()
         .iter()
-        .flat_map(|&p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, 255])
+        .flat_map(|&p| [(p >> 16) as u8, (p >> 8) as u8, p as u8])
         .collect();
-    if let Err(error) = image::save_buffer(&path, &pixels, width, height, image::ColorType::Rgba8) {
+    if let Err(error) = image::save_buffer(&path, &pixels, width, height, image::ColorType::Rgb8) {
         eprintln!("demo_shots: cannot write {}: {error}", path.display());
         std::process::exit(1);
     }
@@ -80,37 +82,58 @@ fn save(window: &mut Headless<impl Render>, (width, height): Size, path: PathBuf
     }
 }
 
-/// Same read-only fixture as the window, at the site's fixed density and device counts.
+/// Turns Settings to one of its tabs. A phone has them all on one page, which slides to the place.
+fn go_to(window: &mut Headless<impl Render>, tab: &str) {
+    if !window.click_on(Role::Tab, tab) {
+        eprintln!("error: demo_shots: Settings shows no {tab} tab");
+        std::process::exit(1);
+    }
+    for _ in 0..60 {
+        window.frame();
+        window.advance(Duration::from_millis(16));
+    }
+    settle(window);
+}
+
+/// Same read-only fixture as the window, at a fixed density and device counts.
 fn site_shots(out: &Path, texts: bool) {
-    const SCALE: u32 = 2;
-    let shoot = |name: &str, page: &str, size: Size, option: &str| {
+    const SIX: &str = "--demo-transfers=6";
+    const NONE: &str = "--demo-transfers=0";
+    const STORE: &str = "--demo-link=peersus://store/synthetic-maps";
+    // The picture, its page and tab of Settings, its size and density, and what else the demo is told.
+    let shots = [
+        ("phone-send", "send", None, NARROW, 2, SIX),
+        ("phone-receive", "receive", None, NARROW, 2, SIX),
+        ("phone-peers", "peers", None, NARROW, 2, SIX),
+        ("phone-transfers", "transfers", None, NARROW, 2, SIX),
+        ("phone-store", "send", None, NARROW, 2, STORE),
+        ("desktop-send", "send", None, DESKTOP, 2, SIX),
+        // In the order the listing shows them.
+        ("listing-1", "send", None, LISTED, 3, NONE),
+        ("listing-2", "peers", None, LISTED, 3, NONE),
+        ("listing-3", "settings", Some("Themes"), LISTED, 3, NONE),
+    ];
+    for (name, page, tab, size, scale, option) in shots {
         let args = [
             "--demo-theme=dark".to_owned(),
             format!("--demo-page={page}"),
             "--demo-peers=3".to_owned(),
             option.to_owned(),
         ];
-        let mut window = open(&args, size, SCALE);
+        let mut window = open(&args, size, scale);
+        if let Some(tab) = tab {
+            go_to(&mut window, tab);
+        }
         // Let the fixture's update toast expire on Xen's virtual clock, not the wall clock.
         window.advance(Duration::from_secs(10));
         window.frame();
         save(
             &mut window,
-            (size.0 * SCALE, size.1 * SCALE),
+            (size.0 * scale, size.1 * scale),
             out.join(format!("{name}.png")),
             texts,
         );
-    };
-    for page in ["send", "receive", "peers", "transfers"] {
-        shoot(&format!("phone-{page}"), page, NARROW, "--demo-transfers=6");
     }
-    shoot(
-        "phone-store",
-        "send",
-        NARROW,
-        "--demo-link=peersus://store/synthetic-maps",
-    );
-    shoot("desktop-send", "send", DESKTOP, "--demo-transfers=6");
 }
 
 fn main() {
@@ -161,11 +184,7 @@ fn main() {
     let settings = ["--demo-page=settings".to_owned()];
     for tab in TABS {
         let mut window = open(&settings, DESKTOP, 1);
-        if !window.click_on(Role::Tab, tab) {
-            eprintln!("error: demo_shots: Settings shows no {tab} tab");
-            std::process::exit(1);
-        }
-        settle(&mut window);
+        go_to(&mut window, tab);
         let name = format!("desktop-settings-{}.png", tab.to_lowercase());
         save(&mut window, DESKTOP, out.join(name), texts);
     }

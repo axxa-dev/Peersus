@@ -2,7 +2,7 @@
 
 **Stage: public source, active development, no supported public release.** The application and non-Test extensions remain at 0.1.0. A version number alone does not identify a development build: use the source revision and artifact digest.
 
-**Historical record: E-151–E-167, 2026-11-19 to 2026-12-28.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
+**Historical record: E-151–E-168, 2026-11-19 to 2026-12-28.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
 
 ## E-151 — 2026-11-19 · Application UI and PR evidence
 
@@ -234,3 +234,11 @@ The whole window (desktop and Android) moved from Freya 0.6 to the Xen engine; F
 - **The engine's own line along an edge is taken again** (`Scene::ring`; E-165 tells why it was given back): a round one costs what the line is long now. The shape that was built and kept here for each size is gone, and the tests that count what stands off the page leave inset shadows out.
 - **Marks over capital letters** (Î, Ș with an accent) are no longer cut in a face that leaves no room for them in its line. Ours leaves room; a theme or a system face may not.
 - **Open, known to the engine, for dev.11:** text in a script our own face does not have is measured and broken into lines with that face alone. In Chinese nine screens of the wide window were looked at and nothing was cut; a narrow phone was not seen.
+
+## E-168 — 2026-12-28 · The site still drew the borrowed signs, and build 76 started before it is published
+
+- **Found while the site was made ready:** the phone on its first page had ten of IconPark's drawings written into it, after the notes had said that they were gone. And the pictures of the application that are kept for the site, one of them on Install, were older than the mark itself.
+- **The phone shows the application's signs now,** read out of `signs.rs` when the site is built, so there is no second copy to forget. They open in the time and by the curve of the application, in the style alone: watched in a browser, a sign goes 5 % too far and rests after 0.34 s, as `native/icons.rs` has it. With reduced motion it is open at once.
+- **The pictures are taken again** (`demo_shots --site`), and three that nothing showed are gone. The same command draws the three of the Android listing now: those in the repository were photographs of a telephone in November, with the old mark and the borrowed signs. What Google Play itself shows has not been touched.
+- **Build 76 for Linux was started from its signed files,** the archive and the AppImage, each in an empty home on a private display with a secret service of its own: the tutorial, the pages, Settings (build 76), Romanian downloaded and in use, the ten themes that are offered. All checksums hold. Without a secret service the owner does not start, and says that it cannot read the system's identity.
+- **Not started:** the packages for Android, Windows and macOS of this build.
