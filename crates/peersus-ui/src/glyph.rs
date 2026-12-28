@@ -53,6 +53,8 @@ pub const ALL: &[(&str, &[u8])] = &[
     ("location", include_bytes!("../assets/icons/location.svg")),
     ("chat", include_bytes!("../assets/icons/chat.svg")),
     ("volume", include_bytes!("../assets/icons/volume.svg")),
+    ("terminal", include_bytes!("../assets/icons/terminal.svg")),
+    ("split", include_bytes!("../assets/icons/split.svg")),
     // Generic controls an extension's page may show with the application's own pictures: playing a sound, recording,
     // discarding and sending a message.
     ("play", include_bytes!("../assets/icons/play.svg")),

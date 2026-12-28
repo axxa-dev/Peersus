@@ -356,6 +356,8 @@ pub(crate) struct Socket {
     net_report: Watchable<(Option<Report>, UpdateReason)>,
     /// If the last net_report report, reports IPv6 to be available.
     ipv6_reported: Arc<AtomicBool>,
+    /// Peersus: whether the device this endpoint runs on rests; see PATCHES.md.
+    pub(crate) resting: AtomicBool,
     /// Maps for resolving mapped addrs to/from IP and relay addresses.
     mapped_addrs: MappedAddrs,
 
@@ -993,6 +995,7 @@ impl EndpointInner {
             remote_actors: remote_map.senders(),
             shutdown: shutdown_state,
             ipv6_reported,
+            resting: AtomicBool::new(false),
             mapped_addrs: remote_map.mapped_addrs.clone(),
             address_lookup,
             relay_map: relay_map.clone(),
@@ -1088,6 +1091,7 @@ impl EndpointInner {
             sock: sock.clone(),
             remote_map,
             periodic_re_stun_timer: new_re_stun_timer(false),
+            last_report: time::Instant::now(),
             network_monitor,
             local_interfaces_watcher,
             direct_addr_update_state,
@@ -1466,6 +1470,8 @@ struct Actor {
     remote_map: RemoteMap,
     /// When set, is an AfterFunc timer that will call Socket::do_periodic_stun.
     periodic_re_stun_timer: time::Interval,
+    /// Peersus: when the last report was begun or brought something new, for the rest between them while the device sleeps.
+    last_report: time::Instant,
     /// An actor watching the local network interfaces.
     ///
     /// The monitored changes are emitted via [`Self::local_interfaces_watcher`].
@@ -1540,6 +1546,15 @@ impl Actor {
                 tick = self.periodic_re_stun_timer.tick() => {
                     trace!("tick: re_stun {:?}", tick);
                     self.sock.metrics.socket.actor_tick_re_stun.inc();
+                    // Peersus: see PATCHES.md, "A device that sleeps reports every five minutes".
+                    const RESTING_REPORT_INTERVAL: Duration = Duration::from_secs(5 * 60);
+                    if self.sock.resting.load(Ordering::Relaxed)
+                        && self.last_report.elapsed() < RESTING_REPORT_INTERVAL
+                    {
+                        continue;
+                    }
+                    // One that finds what the last one found, or nothing at all, is not told below.
+                    self.last_report = time::Instant::now();
                     self.re_stun(UpdateReason::Periodic);
                 }
                 new_addr = local_addrs_watcher.updated() => {
@@ -1558,6 +1573,7 @@ impl Actor {
                 report = net_report_watcher.updated() => {
                     match report {
                         Ok((report, _)) => {
+                            self.last_report = time::Instant::now();
                             self.handle_net_report_report(report);
                             #[cfg(not(wasm_browser))]
                             {

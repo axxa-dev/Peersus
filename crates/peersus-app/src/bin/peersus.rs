@@ -14,6 +14,7 @@ use peersus_app::{
     runtime::{Exit, Reply, Runtime},
 };
 use peersus_core::model::Command;
+use peersus_diagnostics::system_copy;
 use peersus_net::{
     grants::StandaloneGrants, history::History, network_host::NetworkHost, peers::Peers,
     settings::SettingsStore, transport,
@@ -61,8 +62,8 @@ fn output(value: Output) -> Result<(), String> {
         Output::Reply(Reply::Picture(_) | Reply::KeptPicture(_)) => {
             return Err("A picture is for a window, not a terminal".to_owned());
         }
-        // The file as it is held, to be saved or read: a language file is text.
-        Output::Reply(Reply::LanguageText(text)) => {
+        // The file as it is held, to be saved or read: a language file is text, and so are the themes.
+        Output::Reply(Reply::LanguageText(text) | Reply::ThemesText(text)) => {
             print!("{text}");
             return Ok(());
         }
@@ -217,7 +218,7 @@ fn restart_command(program: PathBuf, session_service: bool) -> std::process::Com
 #[cfg(unix)]
 fn start_again(mut command: std::process::Command) -> String {
     use std::os::unix::process::CommandExt;
-    let error = command.exec();
+    let error = system_copy::as_before(|| command.exec());
     format!("The application could not be started again: {error}")
 }
 
@@ -631,7 +632,9 @@ fn run_owner(
                     peersus_app::languages::RELEASE,
                 );
                 languages.set_device(peersus_app::languages::environment_language());
-                runtime = runtime.with_languages(languages);
+                runtime = runtime
+                    .with_languages(languages)
+                    .with_themes(peersus_app::themes::Themes::new(&directory));
             }
             // Updates use a separate trust root and the installation's own replacement method.
             {
@@ -722,6 +725,7 @@ fn run_owner(
             let presence = presence.clone();
             move || presence.in_front()
         },
+        || tokio::time::sleep(std::time::Duration::from_secs(1)),
     ));
     #[cfg(not(target_os = "linux"))]
     drop(own);
@@ -818,7 +822,7 @@ fn open_window(
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let _ = command.exec();
+        let _ = system_copy::as_before(|| command.exec());
         Err("Cannot start the adjacent Peersus window")
     }
     #[cfg(not(unix))]
@@ -892,6 +896,7 @@ fn install(
 }
 
 fn main() -> std::process::ExitCode {
+    system_copy::leave_no_core();
     // Where this program is, asked before anything else: once an update has replaced it, the
     // system no longer answers with the place the new one is at.
     let program = std::env::current_exe().and_then(std::fs::canonicalize).ok();

@@ -1,0 +1,37 @@
+name: Check themes
+# Lives on main and, as a copy, at the root of the themes branch, where it runs (as languages-check.yml does for the
+# languages branch): main must be replaced first, since the checker comes from it. The themes branch holds only data;
+# nothing on it is executed.
+on:
+  push:
+    branches: [themes]
+  pull_request:
+    branches: [themes]
+permissions:
+  contents: read
+concurrency:
+  group: themes-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Every theme can be read and the list is current
+    runs-on: ${{ vars.CI_FALLBACK_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: branch
+          persist-credentials: false
+      - name: Rust toolchain of the default branch
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("trusted/rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+      - name: Check the themes and their list
+        working-directory: trusted
+        run: cargo run --locked -q -p xtask -- check-themes ../branch/themes

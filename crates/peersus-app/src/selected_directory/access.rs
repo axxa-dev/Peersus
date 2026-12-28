@@ -3,7 +3,7 @@ use peersus_api::filesystem::{
     Access, DRAIN_IDLE_SECONDS, DirectoryStatus, Fault, MAX_OPEN_FILES as MAX_FILES, Op, ShareLevel,
 };
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     time::Duration,
 };
 use tokio::{sync::watch, time::Instant};
@@ -288,6 +288,12 @@ impl DirectoryAccess {
 
     pub(super) fn full(&self) -> bool {
         self.0.borrow().files.len() >= MAX_FILES
+    }
+
+    /// The files that are open, by node.
+    pub(super) fn open_nodes(&self) -> HashSet<u64> {
+        let policy = self.0.borrow();
+        policy.files.values().map(|file| file.file.inode).collect()
     }
 
     pub(super) fn file(&self, inode: u64, handle: u64) -> Result<OpenFile, Fault> {

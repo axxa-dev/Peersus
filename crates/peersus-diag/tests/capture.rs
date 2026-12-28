@@ -10,6 +10,11 @@ use std::{
 
 const ROLE: &str = "PEERSUS_DIAG_TEST_ROLE";
 const FOLDER: &str = "PEERSUS_DIAG_TEST_FOLDER";
+/// A made-up key: the watched program has it among its arguments, in its environment and on its stack, and nothing that is
+/// kept of its crash may hold it.
+const KEY: &str = "a-made-up-key-7f3a9c";
+/// A file of a person's, which the watched program has open.
+const LETTER: &str = "a-made-up-letter.txt";
 
 #[allow(unconditional_recursion)]
 fn deeper(depth: u64) -> u64 {
@@ -31,6 +36,13 @@ fn watched(role: &str) {
             }
         });
     }
+    // Open, and no longer in the folder, where only what the helper writes is looked for.
+    let letter = Path::new(&folder).join(LETTER);
+    let open = std::fs::File::create_new(&letter).expect("a file");
+    std::fs::remove_file(&letter).expect("the file is there");
+    let mut on_the_stack = [0u8; KEY.len()];
+    on_the_stack.copy_from_slice(KEY.as_bytes());
+    std::hint::black_box(&mut on_the_stack);
     std::thread::sleep(Duration::from_millis(100));
     match role {
         "abort" => std::process::abort(),
@@ -55,6 +67,7 @@ fn watched(role: &str) {
         }
         _ => {}
     }
+    std::hint::black_box((&on_the_stack, &open));
 }
 
 /// Runs this test binary again as the watched program with `role`, and returns how it ended and the folder.
@@ -64,12 +77,15 @@ fn run(role: &str) -> (ExitStatus, tempfile::TempDir) {
         .args([
             "--exact",
             "watched_program",
+            // One more name of a test, which there is none of.
+            KEY,
             "--nocapture",
             "--test-threads",
             "1",
         ])
         .env(ROLE, role)
         .env(FOLDER, folder.path())
+        .env("PEERSUS_DIAG_TEST_KEY", KEY)
         .status()
         .unwrap();
     (status, folder)
@@ -84,16 +100,37 @@ fn files(folder: &Path) -> Vec<String> {
     names
 }
 
-/// The minidump's exception record: (thread id, code). See `report::mark_signal` for the layout.
-fn exception(dump: &[u8]) -> (u32, u32) {
-    let word = |at: usize| u32::from_le_bytes(dump[at..at + 4].try_into().unwrap());
-    let (streams, directory) = (word(8), word(12) as usize);
-    let stream = (0..streams as usize)
+fn word(dump: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(dump[at..at + 4].try_into().unwrap())
+}
+
+/// Where the stream of this type begins in a minidump. See `report::finish` for the layout.
+fn stream(dump: &[u8], kind: u32) -> usize {
+    let directory = word(dump, 12) as usize;
+    (0..word(dump, 8) as usize)
         .map(|index| directory + index * 12)
-        .find(|entry| word(*entry) == 6)
-        .map(|entry| word(entry + 8) as usize)
-        .expect("an exception stream");
-    (word(stream), word(stream + 8))
+        .find(|entry| word(dump, *entry) == kind)
+        .map(|entry| word(dump, entry + 8) as usize)
+        .expect("the stream is there")
+}
+
+/// The minidump's exception record: (thread id, code).
+fn exception(dump: &[u8]) -> (u32, u32) {
+    let stream = stream(dump, 6);
+    (word(dump, stream), word(dump, stream + 8))
+}
+
+/// The registers and the stack of every thread in a minidump.
+fn threads(dump: &[u8]) -> Vec<(&[u8], &[u8])> {
+    let list = stream(dump, 3);
+    let part = |at: usize| {
+        let (bytes, place) = (word(dump, at) as usize, word(dump, at + 4) as usize);
+        &dump[place..place + bytes]
+    };
+    (0..word(dump, list) as usize)
+        .map(|index| list + 4 + index * 48)
+        .map(|thread| (part(thread + 40), part(thread + 32)))
+        .collect()
 }
 
 #[test]
@@ -124,6 +161,45 @@ fn crashed_with_report(role: &str, signal: i32) {
         text.contains("minidump beside this file was written"),
         "{text}"
     );
+    // A minidump has the names of files in UTF-16.
+    let holds = |kept: &[u8], what: &str| {
+        let wide: Vec<u8> = what.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let has = |what: &[u8]| kept.windows(what.len()).any(|part| part == what);
+        has(what.as_bytes()) || has(&wide)
+    };
+    let program = std::env::current_exe().unwrap();
+    let home = program.parent().unwrap().to_str().unwrap();
+    for kept in [&dump[..], text.as_bytes()] {
+        for mine in [KEY, LETTER, home, folder.path().to_str().unwrap()] {
+            assert!(!holds(kept, mine), "{role}: {mine} is kept");
+        }
+    }
+    // What was left out is said to be, and a reader still finds the functions of the program.
+    let name = program.file_name().unwrap().to_str().unwrap();
+    for left in [
+        "\0PEERSUS_DIAG_TEST_KEY=[redacted]\0",
+        "[redacted]\0--exact\0[redacted]\0",
+        &format!("[redacted]/{name}"),
+    ] {
+        assert!(holds(&dump, left), "{role}: {left:?}");
+    }
+    // What is left still says where every thread was: the place in the code, and the addresses on its stack.
+    let threads = threads(&dump);
+    assert!(threads.len() >= 5, "{role}: {} threads", threads.len());
+    for (registers, stack) in threads {
+        let (place, wide) = if cfg!(target_arch = "x86_64") {
+            (0xf8, 0x100..0x4a0)
+        } else {
+            (0x108, 0x11c..0x31c)
+        };
+        assert_ne!(registers[place..place + 8], [0; 8], "{role}");
+        assert!(registers[wide].iter().all(|byte| *byte == 0), "{role}");
+        let addresses = stack.as_chunks::<8>().0.iter().filter(|word| {
+            let word = u64::from_le_bytes(**word);
+            word > 4096 && word != 0x0def_aced_0def_aced
+        });
+        assert!(addresses.count() > 0, "{role}: a stack without addresses");
+    }
     use std::os::unix::fs::PermissionsExt;
     for name in &names {
         let mode = std::fs::metadata(folder.path().join(name))

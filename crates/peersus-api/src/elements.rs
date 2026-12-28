@@ -75,6 +75,9 @@ pub const FEATURE_TEXT_SIZE: &str = "text_size";
 pub const FEATURE_ROTATE: &str = "rotate";
 /// A page feature: the extension can publish finished frames for [`Node::Canvas`] from its own process.
 pub const FEATURE_CANVAS: &str = "canvas";
+/// A page feature: a page may place a view another application on this device lends ([`Node::View`]), named through
+/// `peersus.views`. Only where applications can lend views to each other.
+pub const FEATURE_VIEW: &str = "view";
 /// A box can request clipped visibility and foreground transitions.
 pub const FEATURE_VISIBILITY: &str = "visibility";
 /// A page feature: a box may observe `press` ([`Observe::Press`]): a tap sent as [`Event::Press`], a long press as
@@ -108,7 +111,8 @@ pub const MIN_SEGMENTS: usize = 2;
 pub const MAX_SEGMENTS: usize = 4;
 /// The [`Node::Avatar`] `device` that shows this device's own picture, the one the person chose for it.
 pub const THIS_DEVICE: &str = "this-device";
-/// Optional base features. The owner also advertises [`FEATURE_CANVAS`] for its frame transport.
+/// Optional base features. The owner also advertises [`FEATURE_CANVAS`] for its frame transport, and [`FEATURE_VIEW`] where
+/// applications can lend views to each other.
 pub const PAGE_FEATURES: [&str; 15] = [
     FEATURE_PINCH,
     FEATURE_LAYERS,
@@ -351,7 +355,8 @@ pub struct Style {
     pub border: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub center: bool,
-    /// Place this box over its parent; children remain clipped to the extension's page.
+    /// Place this box over its parent and raise it over its siblings, wherever it stands among them; children remain clipped
+    /// to the extension's page.
     #[serde(skip_serializing_if = "is_default")]
     pub overlay: bool,
     /// Align children against the end of the box's own direction: the lower edge of a box that stacks them (for example a
@@ -360,7 +365,8 @@ pub struct Style {
     /// conversation, a log).
     #[serde(skip_serializing_if = "is_default")]
     pub bottom: bool,
-    /// Absolute top-left offset within the parent, in thousandths of a logical pixel.
+    /// Absolute top-left offset within the parent, in thousandths of a logical pixel. The box takes no room among its
+    /// siblings and keeps its turn: those after it are drawn over it and pressed before it, unless it is an `overlay`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<[i32; 2]>,
     #[serde(skip_serializing_if = "is_default")]
@@ -701,6 +707,19 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         a11y: Vec<CanvasA11y>,
     },
+    /// A view another application on this device lends, named through `peersus.views` ([`crate::views`]) under this `id`. It
+    /// uses box layout and has no size of its own, as a canvas. The application paints it with whose it is over it, gives it the pointer and the
+    /// keyboard, and says in its place what is to be done while there is nothing to see. The extension is told nothing of it.
+    ///
+    /// The person types into it, so they have to see into what: a page that places one has no box or canvas laid over the
+    /// others (`overlay`, `at`) and none that can be seen through (`opacity`), and shows each view once. It is on the
+    /// extension's own page only, not where that page stands in the settings, and only in a place large enough to see it in.
+    /// An id that is not named, or not yet, paints its `style` and nothing else. Offered as the page feature `view`.
+    View {
+        id: String,
+        #[serde(default, skip_serializing_if = "is_default")]
+        style: Style,
+    },
     /// The application's one way to choose a paired device: the chosen device's picture and name in a frame, and, once
     /// pressed, the application's own menu of the devices this extension may see, each with its picture and name, those
     /// that cannot be chosen by `pick` dimmed with the application's word for why. Choosing one sends [`Event::Choose`].
@@ -971,7 +990,24 @@ fn valid_selection<'a>(
 impl Node {
     /// Whether the tree is one a frontend draws: within every limit, with sound ids and text.
     pub fn validate(&self) -> Result<()> {
-        self.check(1, &mut 0, &mut BTreeSet::new())
+        self.check(1, &mut 0, &mut BTreeSet::new())?;
+        self.check_views()
+    }
+
+    /// Nothing the extension places lies over a view or lets it be seen through.
+    fn check_views(&self) -> Result<()> {
+        let (mut views, mut loose, mut twice) = (BTreeSet::new(), false, false);
+        self.visit(&mut |node| {
+            if let Node::View { id, .. } = node {
+                twice |= !views.insert(id.clone());
+            }
+            if let Node::Box { style, .. } | Node::Canvas { style, .. } | Node::View { style, .. } =
+                node
+            {
+                loose |= style.overlay || style.at.is_some() || style.opacity.is_some();
+            }
+        });
+        ok(views.is_empty() || !loose && !twice)
     }
 
     fn check<'a>(
@@ -1021,6 +1057,9 @@ impl Node {
                 ok(a11y
                     .iter()
                     .all(|item| item.valid() && ids.insert(item.id.as_str())))
+            }
+            Node::View { id, style } => {
+                ok(layer_id(id) && valid_style(style) && style.follow.is_none())
             }
             Node::Avatar {
                 device,
@@ -1932,6 +1971,32 @@ mod tests {
         event.validate().unwrap();
         assert_eq!(serde_json::to_value(&event).unwrap(), back);
         assert!(Event::Back { id: "a b".into() }.validate().is_err());
+    }
+
+    #[test]
+    fn a_page_lays_nothing_over_a_lent_view_lets_nothing_shine_through_it_and_shows_it_once() {
+        let page = |beside: Value| {
+            Node::parse(
+                &json!({"k":"box","style":{"height":{"unit":"flex","value":1}},"children":[
+                    {"k":"view","id":"shell","style":{"height":{"unit":"flex","value":1},"border":true}},
+                    beside
+                ]}),
+            )
+        };
+        assert!(page(json!({"k":"box","style":{"background":"raised"},"children":[]})).is_ok());
+        for refused in [
+            json!({"k":"box","style":{"overlay":true},"children":[]}),
+            json!({"k":"column","children":[{"k":"canvas","id":"c","style":{"at":[0,0]}}]}),
+            json!({"k":"box","style":{"opacity":9999},"children":[]}),
+            json!({"k":"view","id":"other","style":{"opacity":1}}),
+            json!({"k":"view","id":"shell"}),
+            json!({"k":"view","id":"Shell"}),
+            json!({"k":"view","id":"other","application":"dev.example.board"}),
+        ] {
+            assert!(page(refused.clone()).is_err(), "{refused} was let in");
+        }
+        // Without one, a page is laid out as it always was.
+        assert!(Node::parse(&json!({"k":"box","style":{"overlay":true},"children":[]})).is_ok());
     }
 
     #[test]

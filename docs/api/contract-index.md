@@ -176,6 +176,7 @@ The list below is generated from the source by `python3 scripts/gen-docs.py`. `c
 - const `FEATURE_TEXT_SIZE`: A page feature
 - const `FEATURE_ROTATE`: A page feature
 - const `FEATURE_CANVAS`: A page feature
+- const `FEATURE_VIEW`: A page feature
 - const `FEATURE_VISIBILITY`: A box can request clipped visibility and foreground transitions
 - const `FEATURE_PRESS`: A page feature
 - const `FEATURE_BACK`: A page feature
@@ -430,4 +431,16 @@ The list below is generated from the source by `python3 scripts/gen-docs.py`. `c
 - enum `OperatingSystem`
 - enum `Architecture`
 - struct `HostPlatform`
+
+### `views` ([source](../../crates/peersus-api/src/views.rs))
+
+- const `SERVICE`
+- const `SHOW`: Name one view, or replace the one named under that id
+- const `FORGET`: Let go of some views
+- const `CAPABILITY`: The permission that guards both
+- const `MAX_SHOWN`: Most views one extension names at once
+- const `MAX_APPLICATION`: Longest identity of an application, in characters
+- const `MAX_VIEW`: Longest name of a view, in characters
+- struct `Show`: The arguments of `peersus.views` `show`
+- type `Forget`: The arguments of `peersus.views` `forget`
 <!-- CONTRACT-END -->

@@ -558,7 +558,9 @@ async fn finished_canvas_frames(process: bool) {
             direct.read_exact(&mut pixels).await.unwrap();
             assert!(
                 pixels
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .all(|pixel| pixel == color.as_slice()),
                 "unexpected raster bytes for frame {seq}"
             );

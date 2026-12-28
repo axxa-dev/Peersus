@@ -1416,6 +1416,30 @@ impl Runtime {
                     Err(reason) => answer(Outcome::error("refused", reason)),
                 }
             }
+            // The views of other applications the caller names for its own pages. The hub refused whoever is not allowed to; what a
+            // window does with a name is between the person and the application that lends it.
+            (
+                peersus_api::views::SERVICE,
+                method @ (peersus_api::views::SHOW | peersus_api::views::FORGET),
+            ) => {
+                if self.plugins.find(&plugin).is_none() {
+                    return answer(unknown());
+                }
+                let named = if method == peersus_api::views::SHOW {
+                    self.shown_views.show(&plugin, args)
+                } else {
+                    self.shown_views.forget(&plugin, args)
+                };
+                match named {
+                    Ok(changed) => {
+                        if changed {
+                            self.publish_pages();
+                        }
+                        answer(Outcome::ok(serde_json::json!({})))
+                    }
+                    Err(reason) => answer(Outcome::error("refused", reason)),
+                }
+            }
             (crate::display_service::SERVICE, "inspect")
                 if args.as_object().is_some_and(|args| args.is_empty()) =>
             {
@@ -1524,6 +1548,8 @@ impl Runtime {
                             || *feature != peersus_api::elements::FEATURE_FILE
                     })
                     .chain([peersus_api::elements::FEATURE_CANVAS])
+                    // Applications lend views to each other on Linux alone so far.
+                    .chain(cfg!(target_os = "linux").then_some(peersus_api::elements::FEATURE_VIEW))
                     .collect();
                 config[peersus_api::elements::PAGE_FEATURES_KEY] = serde_json::json!(features);
                 answer(Outcome::ok(config))

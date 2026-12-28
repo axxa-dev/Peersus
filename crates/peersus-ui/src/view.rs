@@ -453,6 +453,8 @@ pub struct View {
     pub update: peersus_core::model::UpdateState,
     /// Languages as the owner reports them: the device's, the one shown, the files held and what is offered.
     pub languages: peersus_core::model::LanguageState,
+    /// Where fetching the themes that are offered has got to, as the owner reports it.
+    pub themes: peersus_core::model::ThemesState,
     /// Crash capture of the owner and the crash reports held, as the owner reports them.
     pub diagnostics: peersus_core::model::DiagnosticsState,
     /// Plugin-agnostic action outcomes and declared preferences for each paired device.
@@ -480,6 +482,8 @@ pub struct View {
     pub peer_displays: std::collections::BTreeMap<String, Vec<peersus_core::layout::Display>>,
     /// What each extension page shows, as the owner checked it.
     pub page_views: Vec<peersus_core::model::PageView>,
+    /// The views of other applications that extensions name for those pages.
+    pub shown_views: Vec<peersus_core::model::ShownView>,
     /// The paired devices that were brought near, by id, and why none can be found, if the platform said (see `peersus_core::nearby`).
     pub near: Vec<String>,
     /// Those of them whose person has Receive open now, by id.
@@ -593,6 +597,7 @@ impl View {
             relay: snapshot.relay,
             relay_probes: snapshot.relay_probes.clone(),
             page_views: snapshot.page_views.clone(),
+            shown_views: snapshot.shown_views.clone(),
             errors: snapshot.errors.clone(),
             errors_said: snapshot.errors_said,
             opened: snapshot.opened.clone(),
@@ -601,6 +606,7 @@ impl View {
             staged: snapshot.staged.clone(),
             store: snapshot.store.clone(),
             languages: snapshot.languages.clone(),
+            themes: snapshot.themes.clone(),
             diagnostics: snapshot.diagnostics.clone(),
             update: snapshot.update.clone(),
             actions: snapshot.actions.clone(),

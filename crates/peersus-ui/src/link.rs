@@ -228,9 +228,9 @@ impl Link {
                 if answered {
                     use std::os::unix::process::CommandExt;
                     // Returns only when the program could not be started.
-                    let _ = std::process::Command::new(&program)
-                        .args(std::env::args_os().skip(1))
-                        .exec();
+                    let mut command = std::process::Command::new(&program);
+                    command.args(std::env::args_os().skip(1));
+                    let _ = peersus_diagnostics::system_copy::as_before(|| command.exec());
                     return;
                 }
             }

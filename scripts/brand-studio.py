@@ -11,10 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / 'assets/concept/peersus-brand-studio-v5.html'
 SCHEMA = ROOT / 'assets/concept/peersus-brand-schema-v5.json'
 FONT = ROOT / 'crates/peersus-ui/assets/fonts/Quicksand[wght].ttf'
-MARKS = {
-    'peersus': 'cu-fundal-dark', 'peersus-light': 'cu-fundal-light',
-    'peersus-mark': 'transparent-dark', 'peersus-mark-light': 'transparent-light',
-}
+SIGN = ROOT / 'assets/icon/peersus-mark.svg'
+# The editor asks for a sign on a plate and without one, for a dark and a light ground: there is one drawing for all of them.
+ROLES = ('peersus', 'peersus-light', 'peersus-mark', 'peersus-mark-light')
 
 
 def studio_html():
@@ -41,13 +40,11 @@ def studio_html():
     if not start:
         raise ValueError('Expected the V5 artwork table')
     old, end = json.JSONDecoder().raw_decode(app[start.end():])
-    if not set(MARKS) <= old.keys():
+    if not set(ROLES) <= old.keys():
         raise ValueError('The V5 artwork roles changed')
-    assets = {}
-    for role, variant in MARKS.items():
-        data = (ROOT / 'assets/icon' / f'peersus-{variant}-preview.svg').read_bytes()
-        git_blob = hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest()
-        assets[role] = {'svg': data.decode(), 'sha': git_blob}
+    data = SIGN.read_bytes()
+    git_blob = hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest()
+    assets = {role: {'svg': data.decode(), 'sha': git_blob} for role in ROLES}
     app = app[:start.end()] + json.dumps(assets, ensure_ascii=False).replace('<', '\\u003c') + app[start.end() + end:]
     font = base64.b64encode(FONT.read_bytes()).decode('ascii')
     art_css, replacements = re.subn(r'@font-face\s*\{[^{}]+\}',

@@ -31,7 +31,6 @@ FLOORPLAN_REV = '94f81b463b7617e06d873ac71323ce71644c8399'
 SCHEMA = 'floorplan/graph@1'
 PUBLIC_SCHEMA = 'peersus/architecture-view@1'
 MAX_PUBLIC_BYTES = 2 * 1024 * 1024
-FONT = 'crates/peersus-ui/assets/fonts/'
 
 # Only identifiers, portable paths and reviewed explanations enter the artifact.
 WORD = re.compile(r'[A-Za-z0-9_.:/ @+()=,\-\[\]"&!]+\Z')
@@ -379,7 +378,7 @@ def code_view(g):
             if kind != 'dev':
                 deps[name].add(target)
             if forbidden_dependency(name, target, kind):
-                g.violation(cid, 'AGENTS.md:9–19', f'{name} depends on forbidden workspace crate {target}', g.source(manifest, 1))
+                g.violation(cid, 'AGENTS.md, who answers for what', f'{name} depends on forbidden workspace crate {target}', g.source(manifest, 1))
         for title, (path, kinds, target_config) in cargo_targets(g, folder, p):
             target = g.node(f'target:{name}:{title}', title, 'Program' if 'bin' in kinds else 'Library', f'{folder}/{path}',
                             view='code', doc=(ARCH, 'Workspace map'), note='Cargo target: ' + ', '.join(kinds) + '.',
@@ -419,7 +418,7 @@ def code_view(g):
         for group in cycles['groups'](modules, edges):
             if group and (group[0],) in known:
                 node = known[(group[0],)]
-                g.violation(node, 'AGENTS.md §146–154 · module cycle check', 'Mutually dependent modules: ' + ', '.join(group), g.nodes[node]['source'])
+                g.violation(node, 'Module cycle check', 'Mutually dependent modules: ' + ', '.join(group), g.nodes[node]['source'])
     depths = {}
     def depth(name, trail=()):
         if name in trail:
@@ -445,6 +444,7 @@ SERVICE_DOCS = {
     'peersus.language':"The person's language", 'peersus.pages':'Additional placements of declared pages',
     'peersus.actions':'Actions an extension takes back for now', 'peersus.drawings':'The drawings an extension keeps',
     'peersus.pictures':'The pictures an extension keeps', 'peersus.audio':'The sound an extension plays',
+    'peersus.views':'A view another application lends',
     'peersus.files':'Android file-selection and HTTPS host services', 'peersus.http':'Android file-selection and HTTPS host services',
     'peersus.location':'Android file-selection and HTTPS host services',
     'peersus.directories':'Approved directories', 'peersus.mounts':'Mounting a provider',
@@ -455,7 +455,7 @@ def host_members(g):
     modules = [HOST, APP+'platform_services.rs', APP+'platform_services/location.rs', APP+'page_offers.rs',
                APP+'status_service.rs', APP+'display_service.rs', APP+'page_frames.rs', APP+'drawing_layers.rs',
                APP+'transfer_events.rs', APP+'system_readings.rs', API+'canvas.rs', API+'elements.rs', API+'extension_data.rs',
-               API+'pictures.rs', API+'audio.rs', API+'notification.rs', API+'filesystem.rs']
+               API+'pictures.rs', API+'audio.rs', API+'notification.rs', API+'filesystem.rs', API+'views.rs']
     constants = {}
     aliases = {}
     for path in modules:
@@ -659,7 +659,7 @@ def broker(g):
                     if 'crate:'+dep in g.nodes:
                         g.edge(eid,'crate:'+dep,'depends on',kind)
                     if forbidden_dependency(eid,dep,kind):
-                        g.violation(eid,'AGENTS.md:19',f'{slug} depends on forbidden workspace crate {dep}',g.source(cargo,name))
+                        g.violation(eid,'AGENTS.md, who answers for what',f'{slug} depends on forbidden workspace crate {dep}',g.source(cargo,name))
     host_requests = Counter(owner for owner, _, key, _, _ in imports if key[0] == 'host' and key in catalog)
     for owner, total in sorted(host_requests.items()):
         g.edge(owner,host,'asks the host',f'{total} matching method and event declarations')
@@ -692,7 +692,7 @@ def broker(g):
             qualified = {name for name in policy_names if '"'+name+'"' in text}
             if qualified:
                 for at,name in named_predicates(text,qualified):
-                    g.violation('crate:'+crate,'AGENTS.md:69,105',f'Host predicate names concrete extension declaration {name}',g.source(relative,at))
+                    g.violation('crate:'+crate,'AGENTS.md, extension rule 2',f'Host predicate names concrete extension declaration {name}',g.source(relative,at))
     contract=[]
     enums=[('Operation','message.rs','kebab-case'),('Delivery','message.rs','kebab-case'),('Outcome','message.rs','kebab-case'),
            ('Node','elements.rs','snake_case'),('Event','elements.rs','snake_case'),('Execution','manifest.rs','snake_case'),
@@ -1580,17 +1580,16 @@ function checkGeometry({cards,labels,marks,wires,ports,gutter,frame}) {
 '''
 
 
-SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
+SKIN = r'''/* Everything outside the map uses the site's own stylesheet, unmodified. */
 #diagram, #palette {
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --k-rpc: var(--accent); --k-data: var(--blue); --k-config: var(--muted);
-  --k-event: var(--blue); --k-call: var(--ink); --k-import: var(--blue);
+  --k-event: var(--blue); --k-call: var(--text); --k-import: var(--blue);
 }
 #main.document { padding-block-start: 1.125rem; }
 #map-source:not([hidden]) { display: block; margin-block-end: .5rem; font-size: .75rem; line-height: 1.5; letter-spacing: normal; }
 #tools { position: relative; align-items: center; margin-block: 0 .625rem; }
 #tools .store-search { flex: 0 1 21rem; min-width: min(100%, 15rem); }
-#tools .button:not(.primary), #palette .button:not(.primary) { border-color: var(--line); color: var(--ink); }
+#tools .button:not(.primary), #palette .button:not(.primary) { border-color: var(--line); color: var(--text); }
 #tools .button:not(.primary):hover, #palette .button:not(.primary):hover { border-color: var(--muted); }
 #tools .store-search input { cursor: text; }
 #tabs { justify-content: flex-start; flex-wrap: wrap; border-block: 1px solid var(--line); }
@@ -1600,13 +1599,13 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #diagram .map-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 23%); gap: 1rem; align-items: start; margin-top: .875rem; }
 #diagram .map-layout.no-panel { grid-template-columns: minmax(0, 1fr); }
 #diagram .map-frame, #panel { min-width: 0; border: 1px solid var(--line); border-radius: 1rem; }
-#diagram .map-frame { overflow: hidden; background: var(--paper); }
+#diagram .map-frame { overflow: hidden; background: var(--ground); }
 #diagram .legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .8125rem; line-height: 1.45; }
 #diagram .legend-heading { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; }
-#diagram .legend-heading h2 { margin: 0; font-size: .9375rem; line-height: 1.35; letter-spacing: normal; color: var(--ink); }
+#diagram .legend-heading h2 { margin: 0; font-size: .9375rem; line-height: 1.35; letter-spacing: normal; color: var(--text); }
 #diagram .legend-heading strong { padding-inline-start: .625rem; border-inline-start: 1px solid var(--line); }
 #diagram .legend-keys { display: flex; flex: 1 1 21rem; flex-wrap: wrap; align-items: center; min-width: 0; gap: .35rem .875rem; }
-#diagram .legend strong { font: 700 .6875rem/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+#diagram .legend strong { font: 700 .6875rem/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
 #diagram .legend span { display: inline-flex; align-items: center; gap: .35rem; }
 #diagram .legend .legend-note { flex-basis: 100%; }
 #diagram .legend i { display: block; width: 1rem; border-top: 2px solid var(--wire); }
@@ -1614,16 +1613,16 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #diagram .legend .k-event i { border-top-style: dotted; }
 #diagram .k-rpc{--wire:var(--k-rpc)} #diagram .k-data{--wire:var(--k-data)} #diagram .k-config{--wire:var(--k-config)}
 #diagram .k-event{--wire:var(--k-event)} #diagram .k-call{--wire:var(--k-call)} #diagram .k-import{--wire:var(--k-import)}
-#stage { position: relative; overflow: auto; outline-offset: -3px; scrollbar-width: thin; scrollbar-color: var(--line) var(--paper); height: var(--stage-height, 30rem); }
+#stage { position: relative; overflow: auto; outline-offset: -3px; scrollbar-width: thin; scrollbar-color: var(--line) var(--ground); height: var(--stage-height, 30rem); }
 #diagram svg.i { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 #svg { display:block; touch-action:auto; }
-#zoom { display:flex; align-items:center; flex-wrap:wrap; gap: .3rem; padding:.5rem .75rem; background:var(--paper); border-top:1px solid var(--line); }
-#zoom .button { min-height:2.75rem; width:2.75rem; padding:0; color:var(--ink); background:transparent; }
-#zoom .button:hover { background:var(--panel); }
+#zoom { display:flex; align-items:center; flex-wrap:wrap; gap: .3rem; padding:.5rem .75rem; background:var(--ground); border-top:1px solid var(--line); }
+#zoom .button { min-height:2.75rem; width:2.75rem; padding:0; color:var(--text); background:transparent; }
+#zoom .button:hover { background:var(--sunk); }
 #zoom .button:disabled { opacity:.5; cursor:default; }
 #scale { color:var(--muted); font:.6875rem var(--mono); min-width:4ch; margin-inline-start:.45rem; }
 #zoom .hint { margin-inline-start:auto; color:var(--muted); font-size:.75rem; }
-#panel { padding:1.5rem; background:var(--panel); }
+#panel { padding:1.5rem; background:var(--sunk); }
 #panel:focus { outline-offset: -3px; }
 #panel .panel-top { display:none; }
 #panel .sec { padding:1rem 0; border-top:1px solid var(--line); }
@@ -1635,14 +1634,14 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #panel .pd { margin:.35rem 0 0; color:var(--muted); font-size:.9375rem; line-height:1.5; overflow-wrap:anywhere; }
 #panel h3 { font-size:1rem; line-height:1.3; margin:0 0 .5rem; }
 #panel .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.375rem; margin-top:1rem; }
-#panel .stats div { display:grid; align-content:start; gap:.2rem; min-width:0; padding:.5rem .32rem; border:1px solid var(--line); border-radius:.75rem; background:var(--paper); }
+#panel .stats div { display:grid; align-content:start; gap:.2rem; min-width:0; padding:.5rem .32rem; border:1px solid var(--line); border-radius:.75rem; background:var(--ground); }
 #panel .stats b { font-size:1.125rem; line-height:1.15; }
 #panel .stats span { font-size:.6875rem; line-height:1.28; color:var(--muted); }
 #panel .group-h { margin:.65rem 0 .18rem; }
 #panel .group-h:first-of-type { margin-top:0; }
-#diagram .row, #palette .row { width:100%; display:flex; align-items:flex-start; gap:.5rem; text-align:left; padding:.42rem .25rem; border:0; border-radius:.375rem; background:transparent; color:var(--ink); min-width:0; min-height:2.25rem; }
+#diagram .row, #palette .row { width:100%; display:flex; align-items:flex-start; gap:.5rem; text-align:left; padding:.42rem .25rem; border:0; border-radius:.375rem; background:transparent; color:var(--text); min-width:0; min-height:2.25rem; }
 #diagram .row:focus-visible, #palette .row:focus-visible { outline-offset:-2px; }
-#diagram .row:hover, #palette .row:hover { background:var(--paper); color:var(--accent); }
+#diagram .row:hover, #palette .row:hover { background:var(--ground); color:var(--accent); }
 #diagram .row .dot, #palette .row .dot { margin:.5rem 0 0; width:.375rem; height:.375rem; flex:none; }
 #diagram .rt, #palette .rt { min-width:0; flex:1; display:grid; gap:.1rem; }
 #diagram .rn, #palette .rn { font-size:.875rem; font-weight:700; line-height:1.3; overflow-wrap:anywhere; }
@@ -1653,7 +1652,7 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #panel .evidence code { font:.72rem/1.5 var(--mono); color:var(--muted); }
 #panel .evidence strong { display:block; }
 #panel .panel-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
-#diagram .map-card, .map-card-measure .map-card { background:var(--panel); border:1px solid var(--line); border-radius:1rem; width:100%; height:100%; display:grid; grid-template:auto 1fr auto/minmax(0,1fr); align-items:start; gap:.5rem; padding:1.25rem; position:relative; color:var(--ink); overflow-wrap:anywhere; }
+#diagram .map-card, .map-card-measure .map-card { background:var(--sunk); border:1px solid var(--line); border-radius:1rem; width:100%; height:100%; display:grid; grid-template:auto 1fr auto/minmax(0,1fr); align-items:start; gap:.5rem; padding:1.25rem; position:relative; color:var(--text); overflow-wrap:anywhere; }
 #diagram .fo-pad { width:100%; height:100%; }
 #diagram .node foreignObject { overflow:hidden; }
 #diagram .map-card .head, .map-card-measure .head { display:flex; align-items:center; gap:.5rem; min-width:0; }
@@ -1663,12 +1662,12 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #diagram .map-card .title, .map-card-measure .title { font-size:.9375rem; font-weight:700; line-height:1.25; min-width:0; }
 #diagram .map-card .desc, .map-card-measure .desc { font-size:.8125rem; line-height:1.4; color:var(--muted); }
 #diagram .map-card .foot, .map-card-measure .foot { display:flex; align-items:center; justify-content:space-between; gap:.4rem; min-height:1.34rem; }
-#diagram .map-card .meta, .map-card-measure .meta { font:700 .625rem/1.2 var(--mono); color:var(--muted); border:1px solid var(--line); border-radius:99rem; padding:.15rem .37rem; background:var(--paper); white-space:nowrap; }
+#diagram .map-card .meta, .map-card-measure .meta { font:700 .625rem/1.2 var(--mono); color:var(--muted); border:1px solid var(--line); border-radius:99rem; padding:.15rem .37rem; background:var(--ground); white-space:nowrap; }
 #diagram .card-hit, .map-card-measure .card-hit { position:absolute; inset:0; width:100%; height:100%; border:0; border-radius:inherit; background:none; }
 #diagram .card-hit:focus-visible { outline-offset:-3px; }
 #diagram .map-card:hover { border-color:var(--muted); }
 #diagram .node.sel .map-card { border-color:var(--accent); }
-#diagram .map-card .drill, .map-card-measure .drill { z-index:1; display:grid; place-items:center; min-height:2.125rem; min-width:2.125rem; margin:-.3rem -.2rem -.35rem 0; padding:0; background:var(--paper); color:var(--muted); border:1px solid var(--line); border-radius:.3125rem; }
+#diagram .map-card .drill, .map-card-measure .drill { z-index:1; display:grid; place-items:center; min-height:2.125rem; min-width:2.125rem; margin:-.3rem -.2rem -.35rem 0; padding:0; background:var(--ground); color:var(--muted); border:1px solid var(--line); border-radius:.3125rem; }
 #diagram .map-card .drill:hover { color:var(--accent); border-color:var(--accent); }
 #diagram .map-card.external, .map-card-measure .map-card.external { border-style:dashed; }
 .map-card-measure { position:fixed; top:0; left:0; visibility:hidden; pointer-events:none; }
@@ -1678,7 +1677,7 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #diagram .edge.k-config .trace { stroke-dasharray:5 5; }
 #diagram .edge.k-event .trace { stroke-dasharray:2 4; }
 #diagram .edge .trace.trunk { stroke-width:2.3; }
-#diagram .port { fill:var(--paper); stroke:currentColor; stroke-width:1.4; }
+#diagram .port { fill:var(--ground); stroke:currentColor; stroke-width:1.4; }
 #diagram .port.target { fill:currentColor; }
 #diagram .edge .hit { fill:none; stroke:transparent; stroke-width:12; cursor:pointer; }
 #diagram .edge:is(.hl,:hover,:focus-visible) .trace { stroke-opacity:1; stroke-width:2.35; }
@@ -1687,12 +1686,12 @@ SKIN = r'''/* Everything outside the map uses unmodified site/style.css. */
 #diagram .wire-label, #diagram .layer-number { fill:var(--muted); font:700 .625rem var(--mono); text-anchor:middle; dominant-baseline:central; pointer-events:none; }
 #diagram .layer-number { text-anchor:start; }
 #diagram .wire-leader { fill:none; stroke:currentColor; stroke-width:1; pointer-events:none; }
-#diagram .trunk-badge { fill:var(--paper); stroke:currentColor; stroke-width:1; }
+#diagram .trunk-badge { fill:var(--ground); stroke:currentColor; stroke-width:1; }
 #diagram .trunk-count { fill:currentColor; }
-#flowmenu, #palette { border:1px solid var(--line); border-radius:.75rem; background:var(--panel); color:var(--ink); }
+#flowmenu, #palette { border:1px solid var(--line); border-radius:.75rem; background:var(--sunk); color:var(--text); }
 #flowmenu { position:absolute; z-index:3; top:calc(100% + .375rem); left:0; width:min(23rem, 100%); padding:.375rem; }
 #flowmenu .row { padding:.55rem .7rem; }
-#flowbar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.75rem; align-items:center; padding:1rem; border-bottom:1px solid var(--line); background:var(--panel); }
+#flowbar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.75rem; align-items:center; padding:1rem; border-bottom:1px solid var(--line); background:var(--sunk); }
 #flowbar .fk { font:700 .6875rem/1.5 var(--mono); color:var(--accent); letter-spacing:.05em; text-transform:uppercase; }
 #flowbar .controls { display:flex; gap:.35rem; }
 #flowbar .controls .icon { width:3.125rem; padding:0; }
@@ -2445,7 +2444,7 @@ PAGE = r'''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="__CSP__">
 <title>__TITLE__</title>
@@ -2513,18 +2512,17 @@ def digest(text):
     return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode('ascii')
 
 
+FONT_NOTICE = 'licenses/fraunces-OFL-1.1.txt'
+
+
 def offline_chrome(page):
     site = runpy.run_path(str(ROOT / 'site/build.py'))
     page = site['chrome']('offline-map.html', page, None)
-    path = 'brand/peersus-web.svg'
+    path = site['SIGN']
     mark = data_uri('image/svg+xml', site['BORROWED'][path].read_bytes())
     page = page.replace(f'src="{path}"', f'src="{mark}"')
-    page = re.sub(r'<small>[^<]*<a href="[^"\n]+">SIL Open Font Licence</a></small>',
-                  '<small>Offline source map · Floorplan (MIT) · Typeface Quicksand, '
-                  '<a href="licenses/quicksand-OFL-1.1.txt">SIL Open Font Licence</a></small>', page, count=1)
-    header = re.search(r'(<header class="site-header">)(<a class="brand"[^>]*>.*?</a>)'
-                       r'<nav[^>]*>.*?(<button id="theme"[^>]*>.*?</button>)</nav></header>', page, re.S)
-    footer = re.search(r'<footer>(<a class="brand"[^>]*>.*?</a>).*?(<small>.*?</small>)</footer>', page, re.S)
+    header = re.search(r'(<header class="site-header wrap"[^>]*>)(<a class="brand"[^>]*>.*?</a>).*?</header>', page, re.S)
+    footer = re.search(r'(<footer class="wrap">)(<a class="brand"[^>]*>.*?</a>).*?<small>.*?</small></footer>', page, re.S)
     if not header or not footer:
         raise ValueError('Unexpected staged site chrome')
 
@@ -2532,14 +2530,10 @@ def offline_chrome(page):
         content = anchor.split('>', 1)[1].removesuffix('</a>')
         return f'<span class="brand" role="img" aria-label="Peersus">{content}</span>'
 
-    offline_header = f'{header[1]}{brand(header[2])}<nav aria-label="Theme">{header[3]}</nav></header>'
-    offline_footer = f'<footer>{brand(footer[1])}{footer[2]}</footer>'
+    offline_header = f'{header[1]}{brand(header[2])}</header>'
+    offline_footer = (f'{footer[1]}{brand(footer[2])}<small>Offline source map · Floorplan (MIT) · Letters by Fraunces, '
+                      f'<a href="{FONT_NOTICE}">SIL Open Font Licence</a></small></footer>')
     return page.replace(header[0], offline_header, 1).replace(footer[0], offline_footer, 1)
-
-
-def offline_theme():
-    text = between(read('site/app.js'), '// The theme button is in the header', '// Supporters who chose')
-    return 'const pages=[];\n' + text + 'for(const init of pages)init(new AbortController().signal);\n'
 
 
 def viewer_assets(site_root):
@@ -2573,7 +2567,7 @@ def stage_assets(site_root, policy):
     js = ('(() => {\n"use strict";\n'
           f'const PUBLIC_SCHEMA = {json.dumps(PUBLIC_SCHEMA)}, MAX_PUBLIC_BYTES = {MAX_PUBLIC_BYTES};\n'
           + js + client + '\n})();\n')
-    head = ('<link rel="icon" href="brand/peersus-web.svg" type="image/svg+xml">\n'
+    head = ('<link rel="icon" href="brand/peersus-mark.svg" type="image/svg+xml">\n'
             '<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="architecture.css">\n'
             '<script src="app.js" defer></script>\n<script src="architecture.js" defer></script>')
     page = (PAGE.replace('__TITLE__', 'Architecture — Peersus').replace('__CSP__', html.escape(policy, quote=True))
@@ -2586,21 +2580,22 @@ def stage_assets(site_root, policy):
 
 def render_floorplan(inventory, graph):
     js, zoom = viewer_assets(ROOT / 'site')
-    js = ('(() => {\n' + js + offline_theme() +
+    js = ('(() => {\n' + js +
           'mountArchitecture(JSON.parse(document.getElementById("map-data").textContent),new AbortController().signal);\n})();\n')
     if re.search(r'</script|<!--', js, re.I):
         raise ValueError('Unsafe inline viewer script')
-    site_style = read('site/style.css')
-    font = data_uri('font/ttf', (ROOT / (FONT + 'Quicksand[wght].ttf')).read_bytes())
+    site = runpy.run_path(str(ROOT / 'site/build.py'))
+    site_style = site['stylesheet']()
+    font = data_uri('font/ttf', (ROOT / 'site/fonts/Fraunces.ttf').read_bytes())
     # The literal stylesheet is unchanged. Resolve only its one local font before the body is parsed.
     font_source = re.findall(r'@font-face\{[^{}]*?src:url\("([^"\n]+)"\)', site_style)
-    if font_source != ['fonts/Quicksand.ttf'] or len(re.findall(r'url\(', site_style)) != 1:
+    if font_source != ['fonts/Fraunces.ttf'] or len(re.findall(r'url\(', site_style)) != 1:
         raise ValueError('Unexpected resource reference in site/style.css')
     initialise_font = ('{const rules=document.getElementById("site-style").sheet.cssRules;'
                        'for(const rule of rules)if(rule.type===CSSRule.FONT_FACE_RULE)'
                        'rule.style.setProperty("src",rule.style.getPropertyValue("src").replace('
                        f'{json.dumps(font_source[0])},{json.dumps(font)}));' + '}')
-    app_mark = read('assets/icon/peersus-web.svg')
+    app_mark = site['BORROWED'][site['SIGN']].read_text(encoding='utf-8')
     csp = (f"default-src 'none'; script-src 'sha256-{digest(js)}' 'sha256-{digest(initialise_font)}'; "
            f"style-src 'sha256-{digest(site_style)}' 'sha256-{digest(SKIN)}'; font-src data:; img-src data:; "
            "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
@@ -2609,7 +2604,7 @@ def render_floorplan(inventory, graph):
         raise ValueError('The pinned Floorplan licence has changed')
     head = (f'<link rel="icon" href="{data_uri("image/svg+xml", app_mark.encode())}" type="image/svg+xml">\n'
             f'<style id="site-style">{site_style}</style>\n<style>{SKIN}</style>\n'
-            f'<script data-license="licenses/quicksand-OFL-1.1.txt">{initialise_font}</script>')
+            f'<script data-license="{FONT_NOTICE}">{initialise_font}</script>')
     page = (offline_chrome(PAGE).replace('__TITLE__', 'Peersus').replace('__CSP__', html.escape(csp, quote=True))
             .replace('__FP_ZOOM__', zoom).replace('__ASSETS__', head)
             .replace('__DATA_FALLBACK__', 'the companion graph in <code>graph.json</code>'))
@@ -2623,7 +2618,7 @@ def render_floorplan(inventory, graph):
                         licence.decode('utf-8') + '\n-->\n', 1)
     return {'map.json': (json_text(inventory)+'\n').encode(), 'index.html': page.encode(),
             'graph.json': (graph_text+'\n').encode(), 'licenses/floorplan-MIT.txt': licence,
-            'licenses/quicksand-OFL-1.1.txt': (ROOT / (FONT+'OFL.txt')).read_bytes()}
+            FONT_NOTICE: (ROOT / 'site/fonts/Fraunces-OFL.txt').read_bytes()}
 
 
 

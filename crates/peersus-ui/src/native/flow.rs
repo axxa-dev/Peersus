@@ -200,6 +200,9 @@ impl Frame<'_> {
         placeholder: &str,
         active: bool,
     ) {
+        if active {
+            self.faces.written.set(Some((action, rect)));
+        }
         let theme = self.kit();
         self.scene.cursor(rect, xen::Cursor::Text);
         xen_kit::TextField::new(action, editor, &theme)
@@ -232,12 +235,13 @@ impl Frame<'_> {
         action: Action,
         mut content: impl FnMut(&mut Frame<'_>, &mut Flow),
     ) {
+        let area = area.into();
         let PageArea {
             viewport: view,
             top,
             pinned,
             bottom,
-        } = area.into();
+        } = area;
         let width = (view.w - 2. * margin).max(0.);
         let mut measured = Flow {
             x: view.x + margin,
@@ -250,6 +254,9 @@ impl Frame<'_> {
         if !pinned {
             self.watch_scroll(view, action);
         }
+        scroll.fit(view.h, height, self.wheel_step());
+        scroll.follow(area.clear());
+        let before = self.faces.written.take();
         self.scroll_content(view, scroll, height, action, |frame, body| {
             content(
                 frame,
@@ -261,6 +268,7 @@ impl Frame<'_> {
                 },
             );
         });
+        self.keep_written(scroll, area.clear(), before);
         self.scrollbar(
             PageArea {
                 pinned,

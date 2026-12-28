@@ -490,6 +490,15 @@ impl<'conn> Path<'conn> {
         self.data.upgrade(self.conn).stats()
     }
 
+    /// Peersus: how often this end proves the path alive, and after how long without a word it gives the path up. Upstream
+    /// has only the defaults of a new path (5 s and 15 s). See PATCHES.md.
+    pub fn set_pulse(&self, every: Duration, gone_after: Duration) {
+        let path = self.data.upgrade(self.conn);
+        // One that closed meanwhile has no pulse to set.
+        let _ = path.set_max_idle_timeout(Some(gone_after));
+        let _ = path.set_keep_alive_interval(Some(every));
+    }
+
     /// Returns the path's round-trip time estimate.
     pub fn rtt(&self) -> Duration {
         self.stats().rtt

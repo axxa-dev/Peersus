@@ -680,6 +680,7 @@ mod tests {
             ("xen-fonts", "Xen"),
             ("xen-draw", "Xen"),
             ("xen-scene", "Xen"),
+            ("xen-lend", "Xen"),
             // Byte buffers from the Tokio project (tokio-rs/bytes, MIT), used with its runtime.
             ("bytes", "Tokio"),
         ];

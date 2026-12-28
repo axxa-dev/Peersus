@@ -365,10 +365,8 @@ fn capture<A>(scene: &xen::Scene<A>, path: &Path, (width, height): (u32, u32)) -
         .into_iter()
         .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, 255])
         .collect();
-    if !pixels
-        .chunks_exact(4)
-        .any(|rgba| Scene::from_pixels(rgba) == Some(Scene::Dense))
-    {
+    let mut each = pixels.as_chunks::<4>().0.iter();
+    if !each.any(|rgba| Scene::from_pixels(rgba) == Some(Scene::Dense)) {
         return Err("the dense canvas pixels were not composited into the window".into());
     }
     ::image::save_buffer(path, &pixels, width, height, ::image::ColorType::Rgba8)?;
@@ -435,7 +433,7 @@ fn phase(
     }
     let cpu = CPU_NAMES.into_iter().zip(before.into_iter().zip(after)).map(|(name,(before,after))| {
         let ms = after.saturating_sub(before) as f64 / 1_000_000.;
-        (name.to_owned(), json!({"cpu_ms":ms,"cpu_ms_per_presented_frame":(presented > 0).then(|| ms / presented as f64),
+        (name.to_owned(), json!({"cpu_ms":ms,"cpu_ms_per_presented_frame":(presented > 0).then_some(ms / presented as f64),
                                 "percent_of_one_core":100. * ms / (elapsed * 1_000.)}))
     }).collect::<serde_json::Map<_,_>>();
     Ok(

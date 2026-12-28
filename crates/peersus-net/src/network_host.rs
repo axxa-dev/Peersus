@@ -110,6 +110,8 @@ struct Session {
     /// What the device said of itself last: that it sleeps. Starts awake and is only ever set by that device over this very
     /// connection, so a new connection (it woke, or came back) is awake until it says otherwise.
     asleep: bool,
+    /// The paths that were given the pulse named, for as long as that is the one wanted (see [`NetworkHost::pace`]).
+    paced: (crate::transport::Pulse, BTreeSet<iroh::endpoint::PathId>),
     /// The statuses of plugins that the device said it has, the whole set it last said over this connection. Empty until it says
     /// otherwise, and gone with the connection.
     statuses: Vec<StatusInfo>,
@@ -290,6 +292,8 @@ pub struct NetworkHost {
     history: History,
     sessions: BTreeMap<PeerId, Session>,
     connecting: BTreeSet<PeerId>,
+    /// The devices that did not answer, and when each is tried again while this one sleeps.
+    retries: crate::reconnect::Retries,
     work: JoinSet<Work>,
     waiting_files: VecDeque<WaitingFile>,
     admissions: usize,
@@ -382,6 +386,7 @@ impl NetworkHost {
             history,
             sessions: BTreeMap::new(),
             connecting: BTreeSet::new(),
+            retries: crate::reconnect::Retries::default(),
             work: JoinSet::new(),
             waiting_files: VecDeque::new(),
             admissions: 0,
@@ -543,6 +548,13 @@ impl NetworkHost {
     pub fn pairing(&self) -> Vec<PairingPrompt> {
         self.pairing.prompts()
     }
+    /// Whether a file is moving now, either way.
+    pub fn transferring(&self) -> bool {
+        self.transfers.any(&self.history, |state| {
+            *state == peersus_core::model::TransferState::Running
+        })
+    }
+
     pub fn transfers(&self) -> Vec<Transfer> {
         self.transfers.snapshot(&self.history)
     }
@@ -883,6 +895,7 @@ impl NetworkHost {
             self.pairing = PairingTasks::new(endpoint.id());
             self.connecting.clear();
             self.admissions = 0;
+            endpoint.set_resting(self.own_asleep);
             let previous = std::mem::replace(&mut self.endpoint, endpoint);
             self.reconnect_tick.reset_immediately();
             previous.close().await;
@@ -907,14 +920,14 @@ impl NetworkHost {
                         && self.work.is_empty()
                         && self.waiting_files.is_empty()
                         && self.sessions.values().all(|session| transport::selected_ip(&session.connection))
-                        && !self.transfers().iter().any(|transfer| matches!(
-                            transfer.state,
+                        && !self.transfers.any(&self.history, |state| matches!(
+                            state,
                             peersus_core::model::TransferState::Offered | peersus_core::model::TransferState::Running
                         ));
                     let mut ticked = None;
                     if let Some(policy) = &mut self.relay_policy {
                         let result = policy.tick(&self.endpoint, self.relay_access.as_ref(), may_retry).await;
-                        let connected = policy.diagnostics(&self.endpoint).health == peersus_core::relay::RelayHealth::Connected;
+                        let connected = policy.was_connected();
                         ticked = Some((result, connected));
                     }
                     if let Some((result, connected)) = ticked {
@@ -1094,7 +1107,11 @@ impl NetworkHost {
                         Work::Nudged => {}
                         Work::Resumed(peer, result, outgoing) => {
                             if outgoing { self.connecting.remove(&peer); } else { self.admissions = self.admissions.saturating_sub(1); }
+                            if outgoing && result.is_err() {
+                                self.retries.missed(&peer, tokio::time::Instant::now());
+                            }
                             if let Ok(connection) = result {
+                                self.retries.answered(&peer);
                                 if self.peers.get(&peer).is_none() { connection.close(1_u32.into(), b"forgotten"); }
                                 else {
                                     let preferred = outgoing == (self.endpoint.id() < connection.remote_id());
@@ -1297,7 +1314,7 @@ impl NetworkHost {
                         }
                     }
                 }
-                _ = self.reconnect_tick.tick() => { self.reconnect(); }
+                _ = self.reconnect_tick.tick() => { self.pace(); self.reconnect(); }
             }
         }
     }
@@ -1391,6 +1408,7 @@ impl NetworkHost {
                 preferred,
                 since: tokio::time::Instant::now(),
                 asleep: false,
+                paced: (crate::transport::Pulse::QUICK, BTreeSet::new()),
                 statuses: Vec::new(),
                 displays: Vec::new(),
                 accepts: None,
@@ -1564,6 +1582,144 @@ mod tests {
         host.close().await;
         incoming.close(0_u32.into(), b"fixture done");
         b.close().await;
+    }
+
+    /// Every packet wakes the radio of a phone that sleeps, whichever end sent it.
+    #[tokio::test]
+    async fn a_connection_with_a_device_that_sleeps_stays_open_and_is_almost_silent() {
+        use super::*;
+        let directory = tempfile::tempdir().unwrap();
+        let policy = peersus_core::NetworkSettings {
+            bind: Some("127.0.0.1".parse().unwrap()),
+            allow_relay: false,
+            ..Default::default()
+        };
+        let a = transport::bind(iroh::SecretKey::generate(), &policy)
+            .await
+            .unwrap();
+        let b = transport::bind(iroh::SecretKey::generate(), &policy)
+            .await
+            .unwrap();
+        let (outgoing, incoming) = tokio::join!(a.connect(b.addr(), reconnect::ALPN), async {
+            b.accept().await.unwrap().await.unwrap()
+        });
+        let connection = outgoing.unwrap();
+        let (sleeper, other) = (PeerId(a.id().to_string()), PeerId(b.id().to_string()));
+        let host = |endpoint, name: &str| {
+            NetworkHost::new(
+                endpoint,
+                name.into(),
+                Peers::open(directory.path().join(format!("peers-{name}.json"))).unwrap(),
+                History::open(directory.path().join(format!("history-{name}.json"))).unwrap(),
+            )
+        };
+        let (mut asleep, mut awake) = (host(a, "asleep"), host(b, "awake"));
+        asleep.install(connection.clone(), true);
+        awake.install(incoming, true);
+        asleep.set_asleep(true);
+        awake.sessions.get_mut(&sleeper).unwrap().asleep = true;
+        awake.pace();
+        // What the connection still had to say to be set up has gone by.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let before = connection.stats();
+        tokio::time::sleep(Duration::from_secs(42)).await;
+        let after = connection.stats();
+        assert!(connection.close_reason().is_none(), "the silence closed it");
+        assert!(asleep.sessions.contains_key(&other));
+        let packets = after.udp_tx.datagrams - before.udp_tx.datagrams + after.udp_rx.datagrams
+            - before.udp_rx.datagrams;
+        assert!(
+            (2..=16).contains(&packets),
+            "{packets} packets in 42 s: at the quick pulse there are more than thirty"
+        );
+        asleep.set_asleep(false);
+        assert_eq!(asleep.sessions[&other].paced.0, transport::Pulse::QUICK);
+        asleep.close().await;
+        awake.close().await;
+    }
+
+    /// A relay that starts again is away for a while. The path through it is what a connection goes on over when the direct one
+    /// ends, so the transport waits longer for it, and the pulse this application sets must leave it that.
+    #[tokio::test]
+    async fn the_path_through_a_relay_that_is_away_for_twenty_five_seconds_stays() {
+        use super::*;
+        use iroh::endpoint::{Builder, presets};
+        use iroh_relay::{
+            server::{CertConfig, RelayConfig, Server, ServerConfig, TlsConfig, testing},
+            tls::CaTlsConfig,
+        };
+        let (certificates, tls) = testing::self_signed_tls_certs_and_config();
+        let here = (std::net::Ipv4Addr::LOCALHOST, 0);
+        let mut relay = RelayConfig::new(here);
+        relay.tls = Some(TlsConfig::new(
+            here,
+            CertConfig::Manual { server_config: tls },
+        ));
+        let mut config = ServerConfig::default();
+        config.relay = Some(relay);
+        let server = Server::spawn(config).await.unwrap();
+        let url = server.https_url().unwrap();
+        let bind = || {
+            Builder::new(presets::Minimal)
+                .secret_key(iroh::SecretKey::generate())
+                .alpns(vec![reconnect::ALPN.to_vec()])
+                .relay_mode(iroh::RelayMode::Custom(iroh::RelayMap::from(url.clone())))
+                .ca_tls_config(CaTlsConfig::custom_roots(certificates.clone()))
+                .bind()
+        };
+        let (a, b) = (bind().await.unwrap(), bind().await.unwrap());
+        tokio::join!(a.online(), b.online());
+        // They meet over the relay, and find the direct path from there.
+        let through = iroh::EndpointAddr::new(b.id()).with_relay_url(url.clone());
+        let (outgoing, incoming) = tokio::join!(a.connect(through, reconnect::ALPN), async {
+            b.accept().await.unwrap().await.unwrap()
+        });
+        let connection = outgoing.unwrap();
+        let has = |relayed: bool| {
+            let paths = connection.paths();
+            paths.iter().any(|path| path.is_relay() == relayed)
+        };
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !(has(true) && has(false)) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("a path through the relay and a direct one");
+        let directory = tempfile::tempdir().unwrap();
+        let host = |endpoint, name: &str| {
+            NetworkHost::new(
+                endpoint,
+                name.into(),
+                Peers::open(directory.path().join(format!("peers-{name}.json"))).unwrap(),
+                History::open(directory.path().join(format!("history-{name}.json"))).unwrap(),
+            )
+        };
+        let (mut one, mut two) = (host(a, "one"), host(b, "two"));
+        one.install(connection.clone(), true);
+        two.install(incoming, true);
+        one.pace();
+        two.pace();
+        server.shutdown().await.unwrap();
+        // From the last word that came over it: one that is given up after 15 s without an answer is gone within 20 s, since this
+        // end says something after 5 s at most.
+        let heard = || {
+            let paths = connection.paths();
+            let relayed = paths.iter().find(|path| path.is_relay());
+            relayed.map(|path| path.stats().udp_rx.datagrams)
+        };
+        let (mut last, mut since) = (heard(), tokio::time::Instant::now());
+        while since.elapsed() < Duration::from_secs(25) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let now = heard();
+            assert!(now.is_some(), "given up after {:?}", since.elapsed());
+            if now != last {
+                (last, since) = (now, tokio::time::Instant::now());
+            }
+        }
+        assert!(has(false), "the direct path is not touched by it");
+        one.close().await;
+        two.close().await;
     }
 
     #[tokio::test]

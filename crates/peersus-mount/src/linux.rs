@@ -1,11 +1,11 @@
 //! The kernel-facing half. A request can only be answered by its validated provider;
 //! on loss the socket is poisoned, never replaced by access to the slot underneath.
 use fuser::{
-    BsdFileFlags, Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags,
-    Generation, INodeNo, InitFlags, KernelConfig, LockOwner, MountOption, OpenAccMode, OpenFlags,
-    Owner, RenameFlags, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory, ReplyDirectoryPlus,
-    ReplyEmpty, ReplyEntry, ReplyLock, ReplyOpen, ReplyStatfs, ReplyWrite, ReplyXattr,
-    Request as KernelRequest, Session, TimeOrNow, WriteFlags,
+    Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags, Generation, INodeNo,
+    InitFlags, KernelConfig, LockOwner, LockType, Mode, MountOption, OpenAccMode, OpenFlags, Owner,
+    RenameFlags, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory, ReplyDirectoryPlus, ReplyEmpty,
+    ReplyEntry, ReplyLock, ReplyOpen, ReplyStatfs, ReplyWrite, ReplyXattr,
+    Request as KernelRequest, SecurityContext, Session, SetAttr, TimeOrNow, WriteFlags,
 };
 use peersus_api::{
     filesystem::{
@@ -292,16 +292,16 @@ impl DirectoryReply {
         attr: Option<Attr>,
     ) -> Result<bool, Errno> {
         let ino = INodeNo(inode);
-        match self {
-            Self::Names(reply) => Ok(reply.add(
-                ino,
-                offset,
-                attr.map_or(FileType::Directory, |attr| kind(attr.kind)),
-                name,
-            )),
-            Self::Plus(reply) => {
-                let attr = provider.attr(attr.ok_or(Errno::EIO)?)?;
-                Ok(reply.add(ino, offset, name, &TTL, &attr, Generation(0)))
+        let listed = attr
+            .as_ref()
+            .map_or(FileType::Directory, |attr| kind(attr.kind));
+        match (self, attr) {
+            (Self::Names(reply), _) => Ok(reply.add(ino, offset, listed, name)),
+            // `.` and `..`: the kernel keeps no attributes of them, so the publisher is not asked for any.
+            (Self::Plus(reply), None) => Ok(reply.add_without_attr(ino, offset, listed, name)),
+            (Self::Plus(reply), Some(attr)) => {
+                let attr = provider.attr(attr)?;
+                Ok(reply.add(offset, name, &TTL, &attr, Generation(0)))
             }
         }
     }
@@ -365,15 +365,7 @@ impl Provider {
             if offset >= number {
                 continue;
             }
-            let attr = if matches!(reply, DirectoryReply::Plus(_)) {
-                match rpc.call(Op::Getattr { inode: ino }, deadline)?.0 {
-                    Answer::Attributes { attr } => Some(attr),
-                    _ => return Err(Errno::EIO),
-                }
-            } else {
-                None
-            };
-            if reply.add(self, ino, number, OsStr::new(name), attr)? {
+            if reply.add(self, ino, number, OsStr::new(name), None)? {
                 return (delivered != offset).then_some(()).ok_or(Errno::EINVAL);
             }
             delivered = number;
@@ -522,8 +514,8 @@ impl Filesystem for Provider {
         Ok(())
     }
 
-    fn destroy(&mut self) {
-        if let Ok(rpc) = self.rpc.get_mut()
+    fn destroy(&self) {
+        if let Ok(mut rpc) = self.rpc.lock()
             && let Some(socket) = rpc.socket.take()
         {
             let _ = socket.shutdown(Shutdown::Both);
@@ -778,15 +770,16 @@ impl Filesystem for Provider {
         _: &KernelRequest,
         parent: INodeNo,
         name: &OsStr,
-        mode: u32,
-        umask: u32,
-        flags: i32,
+        mode: Mode,
+        umask: Mode,
+        flags: OpenFlags,
         _: bool,
         _: Owner,
+        _: &[SecurityContext<'_>],
         reply: ReplyCreate,
     ) {
-        let executable = mode & !umask & 0o100 != 0;
-        let (mode, append) = file_open(OpenFlags(flags));
+        let executable = (mode - umask).contains(Mode::S_IXUSR);
+        let (mode, append) = file_open(flags);
         match basename(name).and_then(|name| {
             self.operate(Op::Create {
                 parent: parent.0,
@@ -816,9 +809,10 @@ impl Filesystem for Provider {
         _: &KernelRequest,
         parent: INodeNo,
         name: &OsStr,
-        _: u32,
-        _: u32,
+        _: Mode,
+        _: Mode,
         _: Owner,
+        _: &[SecurityContext<'_>],
         reply: ReplyEntry,
     ) {
         match basename(name).and_then(|name| {
@@ -892,33 +886,19 @@ impl Filesystem for Provider {
         &self,
         _: &KernelRequest,
         ino: INodeNo,
-        mode: Option<u32>,
-        uid: Option<u32>,
-        gid: Option<u32>,
-        size: Option<u64>,
-        atime: Option<TimeOrNow>,
-        mtime: Option<TimeOrNow>,
-        _: Option<SystemTime>,
+        changes: SetAttr,
         fh: Option<FileHandle>,
-        crtime: Option<SystemTime>,
-        chgtime: Option<SystemTime>,
-        bkuptime: Option<SystemTime>,
-        flags: Option<BsdFileFlags>,
         _: bool,
         reply: ReplyAttr,
     ) {
         if !self.access.writable() {
             return reply.error(Errno::EROFS);
         }
-        if mode.is_some()
-            || uid.is_some()
-            || gid.is_some()
-            || crtime.is_some()
-            || chgtime.is_some()
-            || bkuptime.is_some()
-            || flags.is_some()
-            || (size.is_none() && mtime.is_none() && atime.is_none())
-        {
+        // A size and the two times are all the publisher changes; `ctime` follows any change by itself.
+        let (size, atime, mtime) = (changes.size, changes.atime, changes.mtime);
+        let mut other = changes;
+        (other.size, other.atime, other.mtime, other.ctime) = (None, None, None, None);
+        if other != SetAttr::default() || (size.is_none() && mtime.is_none() && atime.is_none()) {
             return reply.error(Errno::EOPNOTSUPP);
         }
         let result = (|| {
@@ -1003,8 +983,7 @@ impl Filesystem for Provider {
         _: LockOwner,
         _: u64,
         _: u64,
-        _: i32,
-        _: u32,
+        _: LockType,
         reply: ReplyLock,
     ) {
         reply.error(Errno::EOPNOTSUPP);
@@ -1018,7 +997,7 @@ impl Filesystem for Provider {
         _: LockOwner,
         _: u64,
         _: u64,
-        _: i32,
+        _: LockType,
         _: u32,
         _: bool,
         reply: ReplyEmpty,

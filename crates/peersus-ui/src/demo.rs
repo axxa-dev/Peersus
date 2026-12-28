@@ -507,8 +507,10 @@ fn snapshot_at(peers: usize, transfers: usize, step: usize) -> Snapshot {
         relay_probes: BTreeMap::new(),
         page_views: Vec::new(),
         kept_layers: Vec::new(),
+        shown_views: Vec::new(),
         nearby: Default::default(),
         languages: Default::default(),
+        themes: Default::default(),
         diagnostics: fixture_diagnostics(),
     }
 }

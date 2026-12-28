@@ -9,6 +9,7 @@
 //! * [`message`]: the only messages that cross the hub boundary.
 //! * [`elements`]: what an extension shows on a page of its own, and the events it gets back.
 //! * [`canvas`]: frames published by an extension's helper and canvas layout/theme metadata.
+//! * [`views`]: what another application on the device lends, shown on a page of an extension.
 //! * [`agreement`]: the licences and notice a person reads and accepts before an extension installs.
 //! * [`chord`]: the keys pressed together that a person may bind to an action.
 //! * [`notification`]: a short text shown for its sender, with the buttons the sender names.
@@ -40,6 +41,7 @@ pub mod package;
 pub mod permission;
 pub mod pictures;
 pub mod platform;
+pub mod views;
 
 pub use error::{Error, Result};
 // The SDK uses these codecs for the already-public JSON contract.

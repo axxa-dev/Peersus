@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Drawn for Peersus in the style of the IconPark pictures beside it; colours are currentColor. -->
+  <rect x="4" y="8" width="40" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" />
+  <path d="M24 8V40" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+</svg>

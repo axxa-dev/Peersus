@@ -24,7 +24,7 @@ for name in ("peersus", "peersus-ui", "peersus-wasm-host", "peersus-wasm-canvas-
 for source, target in (
     ("packaging/linux/dev.axxa.Peersus.desktop", "share/applications/dev.axxa.Peersus.desktop"),
     ("packaging/linux/dev.axxa.Peersus.metainfo.xml", "share/metainfo/dev.axxa.Peersus.metainfo.xml"),
-    ("assets/icon/peersus-cu-fundal-dark-preview.svg", DESKTOP_ICON),
+    ("assets/icon/peersus-mark.svg", DESKTOP_ICON),
     ("LICENSE", "share/licenses/peersus/LICENSE"),
     ("NOTICE", "share/licenses/peersus/NOTICE"),
 ):

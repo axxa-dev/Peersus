@@ -54,7 +54,7 @@ const STORE_ROOT = new URL(".", document.currentScript.src);
   })();
 
   if (test) {
-    document.getElementById("store-eyebrow").textContent = "EXTENSIONS / DEVELOPMENT PREVIEW";
+    document.getElementById("store-eyebrow").textContent = "Extensions, development preview";
     document.getElementById("store-title").textContent = "Test extensions";
     document.getElementById("store-lede").textContent = "Public signed fixtures that exercise the development store. They are not production approvals.";
   }

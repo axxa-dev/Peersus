@@ -405,8 +405,8 @@ fn do_poll<T: Transport, W: Width>(
         .get(start..end)
         .ok_or_else(|| Error::new("invalid guest memory range"))?;
     let mut handles = Vec::with_capacity(count);
-    for bytes in bytes.chunks_exact(4) {
-        let handle = i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    for bytes in bytes.as_chunks().0 {
+        let handle = i32::from_le_bytes(*bytes);
         if handle <= 0 || handles.contains(&handle) {
             return Err(Error::new("invalid readiness handle"));
         }

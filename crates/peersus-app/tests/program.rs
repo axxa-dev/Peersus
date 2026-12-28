@@ -64,6 +64,14 @@ fn the_cli_launches_only_the_adjacent_window_and_forwards_store_links() {
     let bare = invoke(x11, &[]);
     assert!(bare.status.success());
     assert_eq!(bare.stdout, b"0\n");
+    // The window says for itself that the system keeps nothing of it, and starts programs of the person's.
+    std::fs::write(&ui, "#!/bin/sh\ncat /proc/self/limits\n").unwrap();
+    let limits = invoke(x11, &[]).stdout;
+    assert_eq!(
+        core_limit(&limits),
+        core_limit(&std::fs::read("/proc/self/limits").unwrap())
+    );
+    std::fs::write(&ui, "#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\"\n").unwrap();
     let link = "peersus://store/sample";
     for display in [x11, Some(("WAYLAND_SOCKET", "3"))] {
         let linked = invoke(display, &[link]);
@@ -84,6 +92,17 @@ fn the_cli_launches_only_the_adjacent_window_and_forwards_store_links() {
     let cli = invoke(None, &["settings"]);
     assert!(cli.status.success());
     assert!(serde_json::from_slice::<serde_json::Value>(&cli.stdout).is_ok());
+}
+
+/// What a process may leave to the system of its memory, and what it may be let to at most.
+#[cfg(target_os = "linux")]
+fn core_limit(limits: &[u8]) -> (String, String) {
+    let line = text(limits)
+        .lines()
+        .find_map(|line| Some(line.strip_prefix("Max core file size")?.to_owned()));
+    let line = line.expect("the limit is named");
+    let mut words = line.split_whitespace().map(str::to_owned);
+    (words.next().unwrap(), words.next().unwrap())
 }
 
 /// A data directory the program may use, and nothing else of the user's.
@@ -466,6 +485,21 @@ fn an_option_nobody_defined_is_refused_before_anything_starts() {
         !data.path().join("peersus").exists(),
         "the program made its directory for arguments it refused"
     );
+}
+
+#[cfg(all(feature = "test-identity", target_os = "linux"))]
+#[test]
+fn the_system_keeps_nothing_of_an_owner_that_crashes() {
+    use std::os::unix::process::ExitStatusExt;
+    let data = data();
+    let mut owner = Owner::start(data.path());
+    let child = owner.child.as_mut().unwrap();
+    let limits = std::fs::read(format!("/proc/{}/limits", child.id())).unwrap();
+    assert_eq!(core_limit(&limits).0, "1");
+    let pid = rustix::process::Pid::from_child(child);
+    rustix::process::kill_process(pid, rustix::process::Signal::ABORT).unwrap();
+    let ended = child.wait().unwrap();
+    assert_eq!((ended.signal(), ended.core_dumped()), (Some(6), false));
 }
 
 #[cfg(feature = "test-identity")]

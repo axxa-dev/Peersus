@@ -81,7 +81,10 @@ impl NetworkHost {
     /// without one, the transport is told to look again.
     pub(super) fn watch_relays(&mut self, connected: bool) {
         if connected {
-            self.relay_lost_since = None;
+            if self.relay_lost_since.take().is_some() {
+                // The network is back: every device is worth a try again.
+                self.retries.forget();
+            }
             return;
         }
         let now = tokio::time::Instant::now();
@@ -98,7 +101,10 @@ impl NetworkHost {
             return;
         }
         self.own_asleep = asleep;
+        self.endpoint.set_resting(asleep);
+        self.pace();
         if !asleep {
+            self.retries.forget();
             // Android tells iroh nothing about networks (its route monitor is empty there), so sockets and relay connections that
             // died while the device slept are never redone: it stays reachable by nobody. Waking is a network change.
             self.nudge_network();
@@ -106,6 +112,27 @@ impl NetworkHost {
         let online: Vec<PeerId> = self.sessions.keys().cloned().collect();
         for peer in online {
             self.tell_presence(&peer);
+        }
+    }
+
+    /// Give every connection the pulse it needs now: slow while this device or the other one sleeps. A path that opened since is
+    /// new here and is given it as well; one that has it is left alone, since being told again would count as a word from it.
+    pub(super) fn pace(&mut self) {
+        use crate::transport::Pulse;
+        for session in self.sessions.values_mut() {
+            let wanted = if self.own_asleep || session.asleep {
+                Pulse::SLOW
+            } else {
+                Pulse::QUICK
+            };
+            if session.paced.0 != wanted {
+                session.paced = (wanted, BTreeSet::new());
+            }
+            for path in session.connection.paths().iter() {
+                if session.paced.1.insert(path.id()) {
+                    path.set_pulse(wanted.every, wanted.patience(path.is_relay()));
+                }
+            }
         }
     }
 
@@ -562,6 +589,11 @@ impl NetworkHost {
             let remembered = entries[index];
             let peer = remembered.peer.id.clone();
             if self.sessions.contains_key(&peer) || self.connecting.contains(&peer) {
+                continue;
+            }
+            // Each try is a lookup over HTTPS and a handshake to every address: asleep, a device that is not there is left alone
+            // for longer each time. It calls this one by itself when it comes back.
+            if self.own_asleep && !self.retries.due(&peer, tokio::time::Instant::now()) {
                 continue;
             }
             self.connecting.insert(peer.clone());

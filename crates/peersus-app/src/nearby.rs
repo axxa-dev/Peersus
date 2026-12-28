@@ -25,8 +25,9 @@ use crate::runtime::Reply;
 
 /// How often what was heard is taken from the radio while it listens.
 const LISTEN_EVERY: Duration = Duration::from_millis(500);
-/// How often the switch being on is looked at again while no window is in front: only for a window coming to the front.
-const IDLE_EVERY: Duration = Duration::from_secs(1);
+/// How often the radio is asked to go on announcing while no window is in front: only for Bluetooth that was switched off and on
+/// again meanwhile. What it announces changes far less often (see [`until_next_tag`]).
+const IDLE_EVERY: Duration = Duration::from_secs(60);
 /// How often the owner is asked what this device announces to devices nearby, while a window is in front: at every
 /// look. What a page lets the device be found for changes the moment a person opens or leaves it, and devices nearby
 /// are told within this long. The asking is a word to the owner in this process and costs nothing on the air: the
@@ -384,6 +385,12 @@ fn unix_seconds() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// How long the tag announced now is still the one to announce.
+fn until_next_tag(unix_seconds: u64) -> Duration {
+    let every = peersus_core::nearby::PERIOD_SECONDS;
+    Duration::from_secs(every - unix_seconds % every)
+}
+
 /// What the owner said of this device and devices nearby: whether a window is open (their offers are listened for),
 /// and what this device announces to them, from the invitation the owner made for it and what it is for. Nothing is
 /// announced when the owner made none (the page shown lets this device be found for nothing) or it does not fit an
@@ -403,12 +410,13 @@ fn framed(name: &str, reply: Result<Reply, &'static str>) -> (bool, Option<Vec<u
 }
 
 /// Tell the owner what nearness says, now and whenever it changes, for as long as it runs. `in_front` says whether a
-/// window is in front now. Dropping the future drops the radio, which lets go of what it held of the system.
-pub async fn follow<R: Radio>(
+/// window is in front now, and `comes_to_front` ends when one may have come there. Dropping the future drops the radio, which lets go of what it held of the system.
+pub async fn follow<R: Radio, F: Future<Output = ()> + Send>(
     client: crate::runtime::Client,
     own: PeerId,
     radio: R,
     in_front: impl Fn() -> bool + Send,
+    comes_to_front: impl Fn() -> F + Send,
 ) {
     let mut states = client.subscribe();
     let started = Instant::now();
@@ -477,8 +485,28 @@ pub async fn follow<R: Radio>(
             }
             told = (found, offers);
         }
-        if on {
-            tokio::time::sleep(if front { LISTEN_EVERY } else { IDLE_EVERY }).await;
+        if on && front {
+            tokio::time::sleep(LISTEN_EVERY).await;
+        } else if on {
+            // Nothing to hear and nothing new to say: rest until there is.
+            let rest = tokio::time::sleep(IDLE_EVERY.min(until_next_tag(unix_seconds())));
+            tokio::pin!(rest);
+            let mut came = std::pin::pin!(comes_to_front());
+            loop {
+                tokio::select! {
+                    () = &mut came => break,
+                    () = &mut rest => break,
+                    // The switch, by another window of this owner.
+                    changed = states.changed() => {
+                        if changed.is_err() {
+                            return;
+                        }
+                        if !states.borrow_and_update().settings.nearby_send {
+                            break;
+                        }
+                    }
+                }
+            }
         } else if states.changed().await.is_err() {
             return;
         }

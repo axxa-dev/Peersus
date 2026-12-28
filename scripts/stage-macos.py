@@ -26,7 +26,7 @@ IDENTIFIER = "dev.axxa.Peersus"
 WINDOW = "peersus-ui"
 # The window starts the owner that lies next to it, and the owner its helpers: they share one directory.
 PROGRAMS = (WINDOW, "peersus", "peersus-wasm-host", "peersus-wasm-canvas-host", "peersus-store-fetch", "peersus-native-host")
-ICON = "assets/icon/peersus-cu-fundal-dark-preview.png"
+ICON = "assets/icon/peersus-mark.png"
 # The sizes `iconutil` names, up to the source's own 512 pixels: nothing is enlarged.
 ICON_SIZES = ((16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1))
 TOOLS = ("sips", "iconutil", "codesign")

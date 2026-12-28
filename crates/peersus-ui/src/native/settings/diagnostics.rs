@@ -12,6 +12,7 @@ use super::{
     about::tab::Notice,
 };
 use crate::{
+    diagnostics_page::NOTE,
     i18n::{self, Language},
     link::{Link, Platform, UrlOpener},
     renderer_settings::{self, saved_backend},
@@ -27,7 +28,6 @@ use xen_kit::{GlideState, OverflowLine};
 
 const CAPTURE: &str = "Crash capture";
 const TITLE: &str = "Capture crashes";
-const NOTE: &str = "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch.";
 const PRIVACY: &str = "Reports stay on this device. Older reports are removed automatically.";
 const OPEN_FOLDER: &str = "Open folder";
 const REFRESH: &str = "Refresh reports";

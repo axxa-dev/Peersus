@@ -214,6 +214,8 @@ public final class StoreDownloadTest {
         for (String[] scenario : new String[][] {
                 {"store-tree", "/store/git/trees/extension?recursive=1", "application/vnd.github+json", "200 OK", "data"},
                 {"languages-tree", "/store/git/trees/languages?recursive=1", "application/vnd.github+json", "200 OK", "data"},
+                {"themes", "/store/contents/themes/themes.json?ref=themes", "application/vnd.github.raw+json", "200 OK", "data"},
+                {"themes", "/store/contents/themes/themes.json?ref=themes", "application/vnd.github.raw+json", "404 Not Found", "null"},
                 {"store-blob-" + sha, "/store/git/blobs/" + sha, "application/vnd.github.raw+json", "200 OK", "data"},
                 {"store-release-upload--v1.2.3", "/store/releases/tags/extension%2Fupload%2Fv1.2.3", "application/vnd.github+json", "404 Not Found", "null"},
                 {"app-tags", "/store/git/matching-refs/tags/v", "application/vnd.github+json", "200 OK", "data"},

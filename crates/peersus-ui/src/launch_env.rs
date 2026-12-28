@@ -1,4 +1,5 @@
 //! Install the window's glibc allocator default before the allocator starts.
+use peersus_diagnostics::system_copy::as_before;
 use std::{ffi::OsStr, io, os::unix::process::CommandExt, path::Path, process::Command};
 
 const THRESHOLD: &str = "MALLOC_MMAP_THRESHOLD_";
@@ -16,18 +17,17 @@ pub fn prepare() -> io::Result<()> {
 fn prepare_at(path: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> io::Result<()> {
     let threshold = std::env::var_os(THRESHOLD);
     if threshold.as_ref().is_none_or(|value| value.is_empty()) {
-        Err(Command::new(path)
+        let mut command = Command::new(path);
+        command
             .args(args)
             .env(THRESHOLD, DEFAULT)
             .env(MARKER, DEFAULT)
-            .env(REEXEC_PID, std::process::id().to_string())
-            .exec())
+            .env(REEXEC_PID, std::process::id().to_string());
+        Err(as_before(|| command.exec()))
     } else if std::env::var_os(MARKER).is_some() && !applied_here() {
-        Err(Command::new(path)
-            .args(args)
-            .env_remove(MARKER)
-            .env_remove(REEXEC_PID)
-            .exec())
+        let mut command = Command::new(path);
+        command.args(args).env_remove(MARKER).env_remove(REEXEC_PID);
+        Err(as_before(|| command.exec()))
     } else {
         Ok(())
     }

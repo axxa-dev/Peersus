@@ -1739,6 +1739,15 @@ impl Endpoint {
         self.inner.network_change().await;
     }
 
+    /// Peersus: says whether the device this endpoint runs on rests (its screen is off). While it does, the address and the
+    /// relays are looked at again every five minutes instead of every 20 to 26 seconds. A change of the network is still
+    /// acted on at once. See PATCHES.md.
+    pub fn set_resting(&self, resting: bool) {
+        self.inner
+            .resting
+            .store(resting, std::sync::atomic::Ordering::Relaxed);
+    }
+
     // # Methods to update internal state.
 
     /// Sets the initial user-defined data to be published in Address Lookups for this endpoint.

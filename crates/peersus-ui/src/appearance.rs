@@ -34,6 +34,8 @@ pub fn search(index: &mut crate::settings_index::Index, view: &crate::view::View
         .map(|choice| index.tr(choice))
         .join(" · ");
     index.add("Appearance", choices);
+    let words = index.tr("Share a theme (opens browser)");
+    index.add("MORE THEMES", words);
     crate::renderer_settings::search(index);
     if !cfg!(target_os = "android") {
         let words = index

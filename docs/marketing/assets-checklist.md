@@ -4,7 +4,7 @@ Prepare only the capture the next [calendar entry](posting-calendar.md) needs. T
 
 | ID | Asset | What to use or make |
 | --- | --- | --- |
-| A0 | Project mark | Use the existing artwork in [`assets/icon/`](../../assets/icon/) for Peersus posts and neutral listings, not as the AXXA.DEV publisher avatar. The existing [README hero](../../assets/hero/hero.png) is brand art and an app preview, not evidence for the current package. |
+| A0 | Project mark | Use the existing artwork in [`assets/icon/`](../../assets/icon/) for Peersus posts and neutral listings, not as the AXXA.DEV publisher avatar. The [README hero](../../assets/hero/hero.png) is brand art, not evidence for the current package. |
 | A1 | Incoming-offer screenshot | Capture the exact tested Android build showing a small synthetic file, such as `sample.txt`, awaiting the receiving user's decision. Suggested alt text: “Peersus on Android shows an incoming offer for sample.txt and lets the receiver accept or decline.” Check the visible wording and adapt the description. |
 | A2 | First-transfer pair of stills | One Linux still with `sample.txt` selected, one Android still showing receipt or the saved file. If composited, show the order without implying they were taken simultaneously. Suggested alt text: “Linux selects sample.txt in Peersus; Android shows the accepted file after the transfer.” |
 | A3 | Relay settings screenshot | Capture the Network settings on the tested build, with hostnames, addresses, tokens and diagnostics hidden. Use alt text describing the enabled/disabled controls, not claiming the shown transfer took a particular route. Skip the image if redaction hides the useful part. |

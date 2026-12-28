@@ -45,7 +45,7 @@ pub const APPLICATION_ID: &str = "dev.axxa.Peersus";
 
 const ENTRY: &str = include_str!("../../../packaging/linux/dev.axxa.Peersus.desktop");
 const METAINFO: &[u8] = include_bytes!("../../../packaging/linux/dev.axxa.Peersus.metainfo.xml");
-const ICON: &[u8] = include_bytes!("../../../assets/icon/peersus-cu-fundal-dark-preview.svg");
+const ICON: &[u8] = include_bytes!("../../../assets/icon/peersus-mark.svg");
 const LICENSE: &[u8] = include_bytes!("../../../LICENSE");
 const NOTICE: &[u8] = include_bytes!("../../../NOTICE");
 

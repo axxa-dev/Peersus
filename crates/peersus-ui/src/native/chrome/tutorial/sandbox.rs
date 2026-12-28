@@ -459,8 +459,10 @@ fn fixture(settings: &Settings, language: Language) -> Snapshot {
         relay_probes: Default::default(),
         page_views: Vec::new(),
         kept_layers: Vec::new(),
+        shown_views: Vec::new(),
         nearby: Default::default(),
         languages: Default::default(),
+        themes: Default::default(),
         diagnostics: Default::default(),
     }
 }

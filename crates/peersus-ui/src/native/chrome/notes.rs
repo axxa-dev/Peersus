@@ -422,12 +422,26 @@ impl Frame<'_> {
         }
     }
 
+    /// What a press on the bell reaches, over every page while something is kept.
+    pub(in crate::native) fn bell(v: &View, slot: &Slot, state: &State) -> Option<Rect> {
+        let (room, size) = (slot.body, KeptList::TARGET);
+        let foot = KeptList::button_inset(state.dock);
+        let x = room.w - KeptList::GAP + KeptList::OVERHANG - size;
+        let y = if state.dock.opens_up() {
+            room.h - foot - size
+        } else {
+            foot
+        };
+        (!v.kept.is_empty()).then_some(room.at(x, y, size, size))
+    }
+
     pub(in crate::native) fn kept(&mut self, v: &View, slot: &Slot, state: &mut State) {
+        let target = Self::bell(v, slot, state);
         let notes = &mut state.notes;
-        if v.kept.is_empty() {
+        let Some(target) = target else {
             notes.open = false;
             return;
-        }
+        };
         let now = self.scene.now();
         if notes.open {
             let idle = Duration::from_millis(KeptList::IDLE_MS);
@@ -444,14 +458,8 @@ impl Frame<'_> {
         let room = slot.body;
         let bell = KeptList::BUTTON;
         let w = KeptList::width_in(room.w);
-        let foot = KeptList::box_inset(state.dock);
-        let x = room.x + room.w - KeptList::GAP;
-        let y = if up {
-            room.y + room.h - foot - bell
-        } else {
-            room.y + foot
-        };
-        let icon = Rect::new(x - bell, y, bell, bell);
+        let icon = target.inset(KeptList::OVERHANG, KeptList::OVERHANG);
+        let (x, y) = (icon.x + bell, icon.y);
         let wide = self.form == view::Form::Wide;
         let list = |frame: &mut Frame<'_>, flow: &mut Flow| {
             for (index, card) in v.kept.iter().enumerate() {
@@ -618,7 +626,6 @@ impl Frame<'_> {
         let count = v.kept.len();
         let title = KeptList::button_name_in(self.language, count);
         let a = Action::Chrome(Act::Bell);
-        let target = icon.at(-4., -4., KeptList::TARGET, KeptList::TARGET);
         self.scene.describe(
             Description::new(Role::Button, target)
                 .name(&title)

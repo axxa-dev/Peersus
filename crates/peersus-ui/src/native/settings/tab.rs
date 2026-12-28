@@ -80,13 +80,13 @@ impl Cx<'_> {
         };
         #[cfg(not(any(windows, target_os = "macos")))]
         let mut command = tokio::process::Command::new("xdg-open");
-        let status = command
+        command
             .arg(address)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .status();
+            .kill_on_drop(true);
+        let status = peersus_diagnostics::system_copy::as_before(|| command.status());
         matches!(tokio::time::timeout(Duration::from_secs(10), status).await, Ok(Ok(status)) if status.success())
     }
 }

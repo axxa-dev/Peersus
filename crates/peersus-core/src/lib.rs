@@ -21,6 +21,7 @@ pub mod private_store;
 pub mod profile;
 pub mod relay;
 pub mod secret;
+pub mod themes;
 
 pub use config::{Navigation, NetworkSettings, Renderer, Settings, SettingsError, Theme};
 

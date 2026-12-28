@@ -27,12 +27,46 @@ const CONNECTION_RECEIVE_WINDOW: u32 = 4 * STREAM_RECEIVE_WINDOW;
 /// What this device sends before the other one acknowledges it: no smaller than what one stream may carry.
 pub(crate) const SEND_WINDOW: u64 = 2 * STREAM_RECEIVE_WINDOW as u64;
 
+/// How often each end of a connection proves one of its paths alive, and how long it waits for a word before it gives the path
+/// up. A phone's radio wakes at every one of them, whichever end sent it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Pulse {
+    pub(crate) every: std::time::Duration,
+    pub(crate) gone_after: std::time::Duration,
+}
+
+impl Pulse {
+    /// The transport's own: a device that goes away is noticed in 15 s, over a direct path.
+    pub(crate) const QUICK: Self = Self {
+        every: std::time::Duration::from_secs(5),
+        gone_after: std::time::Duration::from_secs(15),
+    };
+    /// While either end sleeps. No connection of this transport outlives 30 s of silence.
+    pub(crate) const SLOW: Self = Self {
+        every: std::time::Duration::from_secs(20),
+        gone_after: std::time::Duration::from_secs(30),
+    };
+
+    /// How long a path waits for a word. One through a relay is given the longest there is, as the transport itself gives it: the
+    /// connection to a relay that started again, or that a phone lost with its network, is made anew by itself, and until then
+    /// nothing comes over it.
+    pub(crate) fn patience(self, relayed: bool) -> std::time::Duration {
+        if relayed {
+            Self::SLOW.gone_after
+        } else {
+            self.gone_after
+        }
+    }
+}
+
 /// The transport's own settings, with the windows above.
 fn quic_config() -> QuicTransportConfig {
     QuicTransportConfig::builder()
         .stream_receive_window(VarInt::from_u32(STREAM_RECEIVE_WINDOW))
         .receive_window(VarInt::from_u32(CONNECTION_RECEIVE_WINDOW))
         .send_window(SEND_WINDOW)
+        // Each path has a pulse of its own (see `Pulse`), and that one is what notices a device that is gone.
+        .keep_alive_interval(Pulse::SLOW.every)
         .build()
 }
 

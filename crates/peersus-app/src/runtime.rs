@@ -14,7 +14,7 @@ use peersus_core::{
     config::Language,
     model::{
         ActionFailure, ActionState, Command, FileDestination, Peer, PeerId, Snapshot, StagedText,
-        TransferState, TransferText,
+        TransferText,
     },
     plugins::{Grants, PluginId, Value},
 };
@@ -360,6 +360,8 @@ async fn confirm_delivery(
     }
 }
 
+/// Said when this owner was given no place to keep themes, or no way to fetch them.
+const NO_THEMES: &str = "Themes are not available here";
 /// Said when this owner was given no place to keep languages, or no way to fetch them.
 const NO_LANGUAGES: &str = "Languages are not available here";
 
@@ -399,6 +401,8 @@ pub enum Reply {
     KeptPicture(peersus_core::profile::Kept),
     /// The text of the language file the windows are shown in.
     LanguageText(String),
+    /// The file with the themes that were fetched last.
+    ThemesText(String),
     /// What an extension keeps for its drawings, by layer id with the stamp of each content, as a window asked for it (see
     /// [`Command::LayerIndex`]).
     LayerIndex(peersus_core::model::LayerIndex),
@@ -691,6 +695,8 @@ pub struct Runtime {
     surfaces: crate::surfaces::Surfaces,
     /// What extensions show on their own pages, and the events on their way to them.
     page_views: crate::page_views::PageViews,
+    /// The views of other applications that extensions name for their pages.
+    shown_views: crate::shown_views::ShownViews,
     page_frames: crate::page_frames::Relay,
     /// What the platform's Bluetooth adapter last said of nearness (see `nearby`); told to windows for paired devices only.
     nearby: peersus_core::nearby::Found,
@@ -826,6 +832,9 @@ pub struct Runtime {
     /// The one fetch of languages in flight. It returns only unchecked bytes; they are checked and kept on the loop.
     language_tasks:
         tokio::task::JoinSet<Result<crate::languages::Fetched, crate::catalog::Refusal>>,
+    /// The themes that are offered, when this owner was given a place to keep them, and the one fetch of them in flight.
+    themes: Option<crate::themes::Themes>,
+    theme_tasks: tokio::task::JoinSet<Result<Vec<u8>, crate::catalog::Refusal>>,
     /// Crash capture of this owner and the crash reports it read, when this owner was given a data directory to keep them
     /// in. Without it the Diagnostics page shows capture off and no reports.
     crash_capture: Option<crate::crash_capture::CrashCapture>,
@@ -1011,8 +1020,10 @@ impl Runtime {
             relay_probes: network.relay_probes(),
             page_views: Vec::new(),
             kept_layers: Vec::new(),
+            shown_views: Vec::new(),
             nearby: Default::default(),
             languages: Default::default(),
+            themes: Default::default(),
             diagnostics: Default::default(),
         }));
         let (commands, requests) = mpsc::channel(REQUESTS_WAITING);
@@ -1066,6 +1077,7 @@ impl Runtime {
                 inbound_visit_ends: tokio::task::JoinSet::new(),
                 parked_stops: tokio::task::JoinSet::new(),
                 page_views: crate::page_views::PageViews::default(),
+                shown_views: Default::default(),
                 page_frames: page_frames.clone(),
                 nearby: Default::default(),
                 nearby_offers: Vec::new(),
@@ -1129,6 +1141,8 @@ impl Runtime {
                 restart: None,
                 languages: None,
                 language_tasks: tokio::task::JoinSet::new(),
+                themes: None,
+                theme_tasks: tokio::task::JoinSet::new(),
                 crash_capture: None,
                 trail: peersus_diagnostics::trail::Trail::default(),
             },
@@ -1274,6 +1288,14 @@ impl Runtime {
     #[must_use]
     pub fn with_languages(mut self, languages: crate::languages::Languages) -> Self {
         self.languages = Some(languages);
+        self.publish();
+        self
+    }
+
+    /// Give this owner the themes that are offered, kept under the data directory. They come from the store's fetcher, when a
+    /// person asks for them.
+    pub fn with_themes(mut self, themes: crate::themes::Themes) -> Self {
+        self.themes = Some(themes);
         self.publish();
         self
     }
@@ -1505,6 +1527,7 @@ impl Runtime {
                     .collect();
                 self.page_offers.forget(&id);
                 self.layers.forget_plugin(&id);
+                self.shown_views.forget_plugin(&id);
                 self.kept_pictures().clear(&id);
                 self.sound.clear(&id);
                 self.microphone.clear(&id);
@@ -1533,6 +1556,7 @@ impl Runtime {
             self.revoke_platform_calls(&plugin);
             self.page_offers.forget(&plugin);
             self.layers.forget_plugin(&plugin);
+            self.shown_views.forget_plugin(&plugin);
             self.kept_pictures().clear(&plugin);
             self.sound.clear(&plugin);
             self.microphone.clear(&plugin);
@@ -1913,6 +1937,14 @@ impl Runtime {
                     }
                     self.publish();
                 }
+                // The themes a person asked for came, or did not.
+                Some(finished) = self.theme_tasks.join_next(), if !self.theme_tasks.is_empty() => {
+                    let result = finished.unwrap_or(Err(crate::catalog::Refusal("The themes could not be fetched")));
+                    if let Some(themes) = self.themes.as_mut() {
+                        themes.finish(result);
+                    }
+                    self.publish();
+                }
                 // The windows have been told: end, so that whatever started this owner starts the new one.
                 _ = async { match self.restart { Some(at) => tokio::time::sleep_until(at).await, None => std::future::pending().await } } => {
                     self.requests.close();
@@ -1935,7 +1967,7 @@ impl Runtime {
                     let plugins_changed = self.check_plugin_health();
                     if plugins_changed
                         || !self.network.pairing().is_empty()
-                        || self.network.transfers().iter().any(|t| t.state == TransferState::Running)
+                        || self.network.transferring()
                     {
                         self.publish();
                     }
@@ -2092,6 +2124,7 @@ impl Runtime {
         self.page_frames.forget(plugin);
         self.page_offers.forget(plugin);
         self.layers.forget_plugin(plugin);
+        self.shown_views.forget_plugin(plugin);
         self.kept_pictures().clear(plugin);
         self.sound.clear(plugin);
         self.microphone.clear(plugin);
@@ -2139,6 +2172,7 @@ impl Runtime {
         self.page_frames.forget(plugin);
         self.page_offers.forget(plugin);
         self.layers.forget_plugin(plugin);
+        self.shown_views.forget_plugin(plugin);
         self.kept_pictures().clear(plugin);
         self.sound.clear(plugin);
         self.microphone.clear(plugin);
@@ -2694,6 +2728,11 @@ impl Runtime {
             Command::LanguagesRefresh {} => {
                 self.languages.as_mut().ok_or(NO_LANGUAGES)?.ask();
                 self.automatic_languages(None);
+            }
+            Command::ThemesRefresh {} => self.refresh_themes()?,
+            Command::ThemesText {} => {
+                let themes = self.themes.as_ref().ok_or(NO_THEMES)?;
+                return themes.text().map(Reply::ThemesText);
             }
             Command::WindowOpened {} => {
                 self.trail.record(peersus_diagnostics::trail::WINDOW_OPENED);

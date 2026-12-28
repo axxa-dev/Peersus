@@ -702,6 +702,9 @@ impl Frame<'_> {
                 state.scroll.scroll_to(0.);
             }
         }
+        // A field that is written in stands above the search control, which floats over the foot of the page.
+        let room = area.band(0., (area.h - foot).max(0.));
+        state.scroll.follow(room);
         // The scroll range is already fitted above. A lifted relay can cast into the page
         // margins without enlarging the wheel target or scrolling past either end.
         let viewport = document.viewport;
@@ -714,6 +717,7 @@ impl Frame<'_> {
         };
         self.watch_scroll(wheel, action(Act::Scroll));
         self.scene.on_scroll(wheel, action(Act::Scroll));
+        let before = self.faces.written.take();
         self.clipped(state.network.lift_clip(viewport.intersect(body)), |frame| {
             let mut flow = Flow {
                 x: body.x,
@@ -723,6 +727,7 @@ impl Frame<'_> {
             };
             frame.settings_groups(view, &mut flow, state, manage);
         });
+        self.keep_written(&mut state.scroll, room, before);
         let rail = if state.compact {
             // The group buttons must clear the fixed header when Settings is a page.
             // Their lane is shorter, but a track press still moves one full viewport.
@@ -2616,6 +2621,31 @@ mod tests {
                 search
             );
         }
+    }
+
+    #[test]
+    fn a_field_low_on_the_page_is_painted_in_the_first_frame_the_keyboard_takes_its_place() {
+        // What is out of sight is not painted, and on a phone a field that is not painted loses the keyboard: the window grows
+        // back, the field asks for the keyboard again, and the two come and go without end.
+        let mut host = showing(SettingsTab::Network, (390, 844));
+        let label = "New relay: relay.example.org";
+        let below = reach(&mut host, Role::TextField, label);
+        assert!(below.y > 422., "low enough for the keyboard to cover it");
+        assert!(host.click_on(Role::TextField, label));
+        host.frame();
+        for height in [422, 844, 422] {
+            host.resize(390, height);
+            host.frame();
+            let field = host
+                .find(Role::TextField, label)
+                .unwrap_or_else(|| panic!("the field is gone at a height of {height}"));
+            assert!(field.target.is_some());
+            let search = host.find(Role::Button, "Search settings").unwrap().bounds;
+            assert!(field.bounds.y >= 0. && field.bounds.y + field.bounds.h <= search.y);
+        }
+        host.type_text("relay.example.org");
+        host.frame();
+        assert!(host.find(Role::TextField, label).is_some());
     }
 
     #[test]

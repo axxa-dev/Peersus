@@ -157,6 +157,8 @@ pub(super) fn needs_no_device(permission: &Permission) -> bool {
         crate::platform_services::INPUT_CAPABILITY,
         // A notification is shown to the person at THIS device, whichever device it is about.
         crate::platform_services::NOTIFY_CAPABILITY,
+        // What is shown is lent by another application on THIS device.
+        peersus_api::views::CAPABILITY,
         // Where THIS device is; to whom the extension then sends it is its own per-device guard.
         crate::platform_services::location::CAPABILITY,
     ]

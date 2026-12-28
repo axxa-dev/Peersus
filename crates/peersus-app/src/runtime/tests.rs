@@ -1237,6 +1237,50 @@ async fn each_executor_can_publish_a_canvas_and_claim_its_stream() {
 }
 
 #[cfg(unix)]
+/// A phone whose screen is off must not decode every change of the owner for a window nobody sees.
+#[tokio::test]
+async fn a_window_that_is_not_shown_is_told_nothing_and_has_the_newest_state_once_it_is() {
+    use crate::ipc;
+    let root = tempfile::tempdir().unwrap();
+    let (runtime, owner) = loopback_runtime(root.path(), Registry::default()).await;
+    let socket = root.path().join("control.sock");
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let mut server = tokio::task::JoinSet::new();
+    server.spawn(ipc::serve(listener, owner.clone(), Default::default()));
+    let (shows, shown) = watch::channel(true);
+    let (client, _window) = ipc::attach_with_local_frames(socket, &owner, shown)
+        .await
+        .unwrap();
+    let mut seen = client.subscribe();
+    let said = |port: u16| {
+        let mut next = (*owner.snapshot()).clone();
+        next.listening_port = Some(port);
+        runtime.send_if_changed(next);
+    };
+    let port = |port: u16| move |state: &Arc<Snapshot>| state.listening_port == Some(port);
+    said(1);
+    tokio::time::timeout(Duration::from_secs(5), seen.wait_for(port(1)))
+        .await
+        .expect("a window that is shown follows the owner")
+        .unwrap();
+
+    shows.send_replace(false);
+    // The question already on its way is still answered; the ones after it are not asked.
+    said(2);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    for hidden in 3..=5 {
+        said(hidden);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(seen.borrow().listening_port <= Some(2));
+
+    shows.send_replace(true);
+    tokio::time::timeout(Duration::from_secs(5), seen.wait_for(port(5)))
+        .await
+        .expect("the newest state is there when the window is seen again")
+        .unwrap();
+}
+
 #[tokio::test]
 async fn an_in_process_canvas_shares_the_latest_pixels_and_closes_its_claim_on_unmount() {
     use crate::ipc::{self, FrameKey, FramePoll, FrameReader};
@@ -1249,7 +1293,9 @@ async fn an_in_process_canvas_shares_the_latest_pixels_and_closes_its_claim_on_u
     let listener = tokio::net::UnixListener::bind(&socket).unwrap();
     let mut server = tokio::task::JoinSet::new();
     server.spawn(ipc::serve(listener, owner.clone(), Default::default()));
-    let (client, window) = ipc::attach_with_local_frames(socket, &owner).await.unwrap();
+    let (client, window) = ipc::attach_with_local_frames(socket, &owner, watch::channel(true).1)
+        .await
+        .unwrap();
     let key = FrameKey {
         plugin: PluginId::new("fixture").unwrap(),
         page: "page".into(),
@@ -1503,6 +1549,7 @@ async fn an_extension_keeps_layers_for_its_drawings_that_windows_fetch_and_that_
     let expected: Vec<_> = peersus_api::elements::PAGE_FEATURES
         .into_iter()
         .chain([peersus_api::elements::FEATURE_CANVAS])
+        .chain(cfg!(target_os = "linux").then_some(peersus_api::elements::FEATURE_VIEW))
         .collect();
     assert_eq!(
         value[peersus_api::elements::PAGE_FEATURES_KEY],
@@ -1534,6 +1581,74 @@ async fn an_extension_keeps_layers_for_its_drawings_that_windows_fetch_and_that_
     runtime.stop_plugin(&chart).await;
     runtime.publish();
     assert!(kept().is_empty());
+}
+
+#[tokio::test]
+async fn a_named_view_reaches_the_windows_only_while_its_extension_may_show_it_and_goes_with_it() {
+    use peersus_api::{
+        message::Outcome,
+        views::{CAPABILITY, FORGET, SERVICE, SHOW},
+    };
+    use serde_json::json;
+    let mut registry = Registry::default();
+    registry
+        .register(plugin_importing("shell", HOST, SERVICE, 1, &[SHOW, FORGET]))
+        .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let (mut runtime, client) = loopback_runtime(root.path(), registry).await;
+    let shell = PluginId::new("shell").unwrap();
+    let named = || {
+        let snapshot = client.snapshot();
+        let views = snapshot.shown_views.iter();
+        views
+            .map(|shown| format!("{} {}", shown.plugin.as_str(), shown.show.view))
+            .collect::<Vec<_>>()
+    };
+    let call = |runtime: &mut Runtime, caller: &str, method: &str, args: serde_json::Value| {
+        runtime.answer_plugin_call(caller, SERVICE, method, &args).0
+    };
+    let board = |id: &str, view: &str| json!({"id":id,"application":"dev.example.board","view":view,"help":"Turn it on"});
+    let ok = |outcome: Outcome| matches!(outcome, Outcome::Ok { value } if value == json!({}));
+    let allow = |on| Command::Allow {
+        plugin: shell.clone(),
+        peer: None,
+        permission: permission(HOST, CAPABILITY),
+        on,
+    };
+
+    // The hub lets nobody call it without the permission; what was named before it was withdrawn is in no snapshot either.
+    assert!(ok(call(&mut runtime, "shell", SHOW, board("a", "board"))));
+    assert!(named().is_empty());
+    runtime.execute(allow(true)).await.unwrap();
+    runtime.publish();
+    assert_eq!(named(), ["shell board"]);
+    // From then on a window hears of it at once.
+    assert!(ok(call(&mut runtime, "shell", SHOW, board("b", "list"))));
+    assert_eq!(named(), ["shell board", "shell list"]);
+    assert!(ok(call(
+        &mut runtime,
+        "shell",
+        FORGET,
+        json!({"ids":["a"]})
+    )));
+    assert_eq!(named(), ["shell list"]);
+    assert!(matches!(
+        call(&mut runtime, "shell", SHOW, json!({"id":"b","view":"list"})),
+        Outcome::Error { code, .. } if code == "refused"
+    ));
+    assert!(matches!(
+        call(&mut runtime, "nobody", SHOW, board("a", "board")),
+        Outcome::Error { code, .. } if code == "unknown-method"
+    ));
+    runtime.execute(allow(false)).await.unwrap();
+    runtime.publish();
+    assert!(named().is_empty());
+    runtime.execute(allow(true)).await.unwrap();
+    runtime.publish();
+    assert_eq!(named(), ["shell list"]);
+    runtime.stop_plugin(&shell).await;
+    runtime.publish();
+    assert!(named().is_empty());
 }
 
 #[test]

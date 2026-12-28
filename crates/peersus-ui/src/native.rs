@@ -9,6 +9,7 @@ mod contributed;
 mod flow;
 mod fonts;
 mod icons;
+mod lent;
 mod manage;
 mod peers;
 mod pictures;
@@ -73,6 +74,8 @@ pub(crate) enum Action {
     Transfers(transfers::Act),
     Settings(settings::Act),
     Manage(manage::Act),
+    /// The window of a view another application lends, and what can be pressed in its place, by the number the view has here.
+    Lent(u32, lent::Act),
 }
 
 /// A point belongs to one recipient; hovering and releasing use the same test.
@@ -190,6 +193,8 @@ pub(crate) struct Faces {
     system: bool,
     selection: std::cell::Cell<(Option<Action>, f32)>,
     tips: std::cell::RefCell<xen_kit::TooltipState<Action>>,
+    /// The field that is written in, where it was painted, for the place that scrolls around it.
+    written: std::cell::Cell<Option<(Action, Rect)>>,
 }
 
 impl Faces {
@@ -230,6 +235,7 @@ impl Faces {
         let bold = face.clone().weight(700);
         Ok(Self {
             tips: Default::default(),
+            written: Default::default(),
             selection: std::cell::Cell::new((None, 1.)),
             mono: face.clone().weight(600),
             system: false,
@@ -264,6 +270,9 @@ pub(crate) struct App {
     settings: settings::State,
     manage: manage::State,
     pages: contributed::Pages,
+    /// The views of other applications on those pages, and the window of one of them if the host has that at hand.
+    lent: lent::Lent,
+    at: Option<Action>,
     /// The extension page the shared place shows once the person chose one; its first page until then.
     chosen: Option<(PluginId, String)>,
     /// Whether the list of the shared place's pages is open.
@@ -305,6 +314,8 @@ impl App {
             command: None,
             scroll: Viewport::default(),
             pages: contributed::Pages::default(),
+            lent: Default::default(),
+            at: None,
             chosen: None,
             choosing: false,
         })
@@ -348,7 +359,15 @@ impl App {
         if changed {
             self.chrome.updated(self.view.as_ref());
         }
+        self.follow_views();
         self.follow_pictures();
+    }
+
+    /// Takes in which views of other applications extensions name.
+    fn follow_views(&mut self) {
+        if let Some(view) = &self.view {
+            self.lent.follow(&view.shown_views);
+        }
     }
 
     /// Asks the owner for the pictures the view names that are not here yet.
@@ -402,7 +421,8 @@ impl App {
             | Action::Peers(_)
             | Action::Transfers(_)
             | Action::Settings(_)
-            | Action::Manage(_) => Vec::new(),
+            | Action::Manage(_)
+            | Action::Lent(..) => Vec::new(),
         }
     }
 
@@ -433,18 +453,16 @@ impl App {
     }
 }
 
-/// The application's mark for a header of that ground, decoded once for each.
-pub(crate) fn mark(for_light: bool) -> Option<Picture> {
+/// The application's mark, decoded once.
+pub(crate) fn mark() -> Option<Picture> {
     thread_local! {
-        static MARKS: std::cell::RefCell<[Option<Picture>; 2]> = const { std::cell::RefCell::new([None, None]) };
+        static MARK: std::cell::OnceCell<Option<Picture>> = const { std::cell::OnceCell::new() };
     }
-    MARKS.with_borrow_mut(|marks| {
-        let slot = &mut marks[usize::from(for_light)];
-        if slot.is_none() {
-            *slot = crate::icon::mark_pixels(for_light)
-                .and_then(|(side, pixels)| Picture::rgba(side, side, pixels));
-        }
-        slot.clone()
+    MARK.with(|mark| {
+        mark.get_or_init(|| {
+            crate::icon::mark_pixels().and_then(|(side, pixels)| Picture::rgba(side, side, pixels))
+        })
+        .clone()
     })
 }
 
@@ -460,6 +478,7 @@ impl Render for App {
 
     fn mounted(&mut self, redraw: Redraw) {
         self.pages.canvases.mounted(redraw.clone());
+        self.lent.mounted(redraw.clone());
         self.pictures.mounted(redraw.clone());
         self.redraw = Some(redraw.clone());
         if let Some(arrivals) = &self.arrivals {
@@ -482,11 +501,33 @@ impl Render for App {
             self.settings.mounted(redraw.clone(), link);
             self.manage.mounted(redraw.clone(), link);
         }
+        self.follow_views();
         self.follow_pictures();
         self.mount_chrome(redraw);
     }
 
+    /// Something is new: a snapshot, a picture, or what another application says of a view it lends.
+    fn woken(&mut self) -> xen::Changed<Action> {
+        self.lent.woken();
+        xen::Changed::All
+    }
+
+    fn windows(&self, windows: &mut xen::Windows<Action>) {
+        self.lent.windows(windows);
+    }
+
+    fn in_window(&mut self, window: Option<Action>) {
+        self.at = window;
+    }
+
+    fn content(&mut self, window: Option<Action>) -> Option<&mut dyn Render<Action = Action>> {
+        self.lent.content(window)
+    }
+
     fn editor(&mut self) -> Option<(Action, &mut xen::Editor)> {
+        if self.at.is_some() {
+            return None;
+        }
         if self.manage.modal() {
             return self
                 .manage
@@ -556,6 +597,10 @@ impl Render for App {
     }
 
     fn key(&mut self, key: &xen::Keystroke) -> bool {
+        if self.at.is_some() {
+            // Whatever is typed into another application is typed there, this window's own strokes as well.
+            return false;
+        }
         self.chrome.activity(None);
         if matches!(
             key.key,
@@ -622,7 +667,7 @@ impl Render for App {
     }
 
     fn key_up(&mut self, key: &xen::Keystroke<'_>) -> bool {
-        self.settings.key_up(key)
+        self.at.is_none() && self.settings.key_up(key)
     }
 
     fn gestures(&self) -> xen::Gestures {
@@ -632,10 +677,17 @@ impl Render for App {
     }
 
     fn ui_scale(&self, width: f32, _height: f32) -> f32 {
+        if self.at.is_some() {
+            return self.lent.scale();
+        }
         self.chrome.scale(width, self.view.as_ref())
     }
 
     fn focus_changed(&mut self, focused: bool) -> bool {
+        if let Some(Action::Lent(number, _)) = self.at {
+            return self.lent.focus(number, focused);
+        }
+        self.lent.window_focused(focused);
         let (part, mut cx) = part!(self, send);
         let mut changed = part.focus(focused, &mut cx);
         let (part, mut cx) = part!(self, settings);
@@ -647,12 +699,15 @@ impl Render for App {
     }
 
     fn renderer_changed(&mut self, status: xen::RendererStatus) {
+        if self.at.is_some() {
+            return;
+        }
         self.settings.renderer_changed(&status);
         self.chrome.renderer = Some(status);
     }
 
     fn take_renderer_change(&mut self) -> Option<xen::Renderer> {
-        self.chrome.change.take()
+        self.chrome.change.take_if(|_| self.at.is_none())
     }
 
     fn native_ime(&self) -> bool {
@@ -660,27 +715,42 @@ impl Render for App {
     }
 
     fn frame_started(&mut self) {
-        self.chrome.frame_started();
+        if self.at.is_none() {
+            self.chrome.frame_started();
+        }
     }
     fn frame_finished(&mut self) {
-        self.chrome.frame_finished();
+        if self.at.is_none() {
+            self.chrome.frame_finished();
+        }
     }
 
     fn window_changed(&mut self, state: &xen::WindowState) -> bool {
+        if self.at.is_some() {
+            return false;
+        }
+        self.lent.window_changed(state);
         self.report_window(state)
     }
 
     fn observe_press(&mut self, _: xen::Pointer, point: (f32, f32), _: Duration) -> bool {
+        if self.at.is_some() {
+            return false;
+        }
         // The down has already been routed. Never activate a control here:
         // its own Press, if any, is delivered on release.
         self.chrome.observe_press(point);
         self.settings.observe_press();
+        self.lent.observe_press();
         true
     }
 
     fn touch(&mut self, touch: &xen::Touch) -> bool {
         use peersus_api::elements::PointerPhase;
         use xen::TouchPhase;
+        if self.at.is_some() {
+            return false;
+        }
         let phase = match touch.phase {
             TouchPhase::Start => PointerPhase::Down,
             TouchPhase::Move => PointerPhase::Move,
@@ -696,6 +766,9 @@ impl Render for App {
     }
 
     fn files_hovered(&mut self, hover: Option<xen::FileHover>) -> bool {
+        if self.at.is_some() {
+            return false;
+        }
         let target = hover.and_then(|h| self.file_target(h.point));
         self.manage.drop_point(
             hover
@@ -706,12 +779,18 @@ impl Render for App {
     }
 
     fn files_dropped(&mut self, paths: &[std::path::PathBuf], point: (f32, f32)) -> bool {
+        if self.at.is_some() {
+            return false;
+        }
         let taken = self.drop_files(paths, point);
         self.manage.drop_point(None);
         taken
     }
 
     fn take_window_command(&mut self) -> Option<WindowCommand> {
+        if let Some(Action::Lent(number, _)) = self.at {
+            return self.lent.window_command(number);
+        }
         self.command.take()
     }
 
@@ -727,6 +806,12 @@ impl Render for App {
             return false;
         }
         let target = target.content();
+        if let Action::Lent(number, act) = target {
+            if event == Event::Press {
+                self.chrome.activity(Some(target));
+            }
+            return self.lent.event(number, act, event);
+        }
         if matches!(
             event,
             Event::Press | Event::Secondary { .. } | Event::Hold { .. }
@@ -786,7 +871,13 @@ impl Render for App {
     }
 
     fn render(&mut self, scene: &mut Scene<Action>, bounds: Rect) -> Option<Duration> {
+        if self.at.is_some() {
+            // The one it was lent by paints there, and nobody once that is over.
+            return None;
+        }
         self.faces.begin(scene);
+        let covered = self.input_blocked() || self.chrome.sheet();
+        self.lent.begin(scene.ui_scale, covered);
         self.compose(scene, bounds);
         if scene.key_target(xen::Key::Back).is_none() {
             scene.on_key(xen::Key::Back, Action::Chrome(chrome::Act::Back));
@@ -1153,6 +1244,7 @@ impl App {
         let view = self.view.as_ref().filter(|_| offline.is_none());
         let guests = contributed::Guests {
             pages: &mut self.pages,
+            lent: &mut self.lent,
             link: link_of(&self.session, &self.local),
             // A canvas is drawn for the pixels it will cover, whatever the window's scale and zoom.
             metrics: canvas::metrics(f64::from(scene.system_scale * scene.ui_scale), palette),

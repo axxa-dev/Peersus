@@ -27,6 +27,35 @@ pub async fn connect(
     connect_remembered(endpoint, remembered).await
 }
 
+/// When the devices that did not answer are tried again by one that sleeps: after 5 s, then twice as long each time, at most
+/// every fifteen minutes. A device that is awake does not wait: somebody may be looking for the other one.
+#[derive(Default)]
+pub(crate) struct Retries(std::collections::BTreeMap<PeerId, (u32, tokio::time::Instant)>);
+
+impl Retries {
+    const FIRST: std::time::Duration = std::time::Duration::from_secs(5);
+    const LONGEST: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+    pub(crate) fn missed(&mut self, peer: &PeerId, now: tokio::time::Instant) {
+        let (times, next) = self.0.entry(peer.clone()).or_insert((0, now));
+        *next = now + (Self::FIRST * (1 << (*times).min(8))).min(Self::LONGEST);
+        *times = times.saturating_add(1);
+    }
+
+    pub(crate) fn answered(&mut self, peer: &PeerId) {
+        self.0.remove(peer);
+    }
+
+    /// Everything is worth a try again: this device woke up, or its network came back.
+    pub(crate) fn forget(&mut self) {
+        self.0.clear();
+    }
+
+    pub(crate) fn due(&self, peer: &PeerId, now: tokio::time::Instant) -> bool {
+        self.0.get(peer).is_none_or(|(_, next)| now >= *next)
+    }
+}
+
 /// How long a name is given to be looked up. Past this the typed address is left out and the device is tried at the addresses it already
 /// has: a name that does not answer must not hold up a connection that would have worked without it.
 const LOOKUP_FOR: std::time::Duration = std::time::Duration::from_secs(5);
@@ -204,4 +233,34 @@ pub(crate) async fn accept_known(
         return Err(error);
     }
     Ok(connection)
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_device_that_never_answers_is_tried_less_and_less_and_at_once_after_a_change() {
+        let peer = PeerId(iroh::SecretKey::from_bytes(&[7; 32]).public().to_string());
+        let mut retries = Retries::default();
+        let mut now = tokio::time::Instant::now();
+        assert!(retries.due(&peer, now), "one that was never tried is due");
+        let mut waits = Vec::new();
+        for _ in 0..10 {
+            retries.missed(&peer, now);
+            let start = now;
+            while !retries.due(&peer, now) {
+                now += Duration::from_secs(1);
+            }
+            waits.push((now - start).as_secs());
+        }
+        assert_eq!(waits, [5, 10, 20, 40, 80, 160, 320, 640, 900, 900]);
+        retries.missed(&peer, now);
+        retries.forget();
+        assert!(retries.due(&peer, now));
+        retries.missed(&peer, now);
+        retries.answered(&peer);
+        assert!(retries.due(&peer, now));
+    }
 }

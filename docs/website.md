@@ -24,13 +24,13 @@ Choose a nonexistent directory outside `site/`. The builder refuses to overwrite
 
 For a stage with real release inputs, run `./website.sh --stage-live NEW_DIRECTORY`. It makes anonymous read-only GitHub requests for the inputs and writes one fresh stage for the relay and Cloudflare. Unlike the local fixture preview it needs network access; it starts no server and never deploys.
 
-Check wide and narrow layouts, keyboard navigation, theme changes, reduced-motion behavior, readable text and the empty/unavailable catalog states. Static validation cannot establish that the page looks correct.
+Check wide and narrow layouts, the menu of a narrow screen, keyboard navigation, Pause, reduced-motion behavior, readable text and the empty/unavailable catalog states. Static validation cannot establish that the page looks correct.
 
 ## One site, no reloads for ordinary pages
 
 The pages are Home (`index.html`), Store (`store.html` and one `store/<id>.html` per approved extension), Install (`install.html`), Security & privacy (`privacy.html`), Architecture (`architecture.html`), Brand (`brand/`) and Support (`support.html`). `relay.html` is the relay's own page, served by the relay alone (`noindex`).
 
-Every page but the relay's has one header slot (`<header class="site-header"></header>`) and one footer slot (`<footer></footer>`); `build.py` fills both from `chrome()`, so the navigation, the GitHub link and the footer are written once. Ordinary pages load the shared stylesheet and scripts (`tour.js`, `store.js`, `downloads.js`, then `app.js`). Staging generates Architecture's viewer assets and a bundled `architecture/map.json`; the page can refresh the snapshot from the `architecture-map` publication branch. Brand stages the artwork, a downloadable Brand Studio V5 and its project JSON. The relay's page has its own stylesheet and no script.
+Every page but the relay's has one header slot (`<header class="site-header"></header>`) and one footer slot (`<footer></footer>`); `build.py` fills both from `chrome()`, so the navigation, the GitHub link and the footer are written once. The body gets `data-at`, the page's own name, which the shared style asks for. Ordinary pages load the shared stylesheet and scripts (`tour.js`, `store.js`, `downloads.js`, then `app.js`). Staging generates Architecture's viewer assets and a bundled `architecture/map.json`; the page can refresh the snapshot from the `architecture-map` publication branch. Brand stages the artwork, a downloadable Brand Studio V5 and its project JSON. The relay's page has its own stylesheet and no script.
 
 `app.js` changes ordinary pages in place: it fetches the page, swaps its main part, header, footer, title and description, and pushes its address; Back and Forward use the same swap. If the fetch fails or the response lacks the expected page structure, it falls back to a normal document load. Navigation into and out of Architecture and Brand loads a full document on purpose: Architecture allows the map fetch, while Brand disallows network connections from the page. External links and downloads are not swapped. Each shared page script gives `window.peersusPages` one function, run on every page shown with an `AbortSignal` that ends its document listeners and timers when the next page comes; it does nothing where its elements are absent. Each page is still a whole document, for search engines, readers without JavaScript and links opened directly.
 
@@ -40,9 +40,15 @@ The home page phone is `site/demo/phone.html`, an interactive model with made-up
 
 The desktop picture on Install comes from Peersus itself. `python3 scripts/site-shots.py` runs the `demo_shots` example with `--features demo` and `--site`, then encodes the PNGs as `site/shots/*.webp` with `cwebp`. Xen renders the dark synthetic fixture on the CPU at twice the logical resolution, advancing virtual time past the update toast. This produces desktop Send and five phone views (Send, Receive, Peers, Transfers and Store). The interactive home page does not use the phone captures. No desktop display or connected phone is required.
 
-The home page shows what only Peersus does instead of a generic download page: the transfer portal, consent before anything lands, and pairing by a number both people read, drawn as the two screens show it (the same three numbers, turned on one side; `core::pairing`). Other file-sharing projects are named only on the Related tools line of the marketing plan, never imitated in copy or layout.
+The home page shows what only Peersus does instead of a generic download page: the application itself in the page, consent before anything lands, and pairing by a number both people read, drawn as the two screens show it (the same three numbers, turned on one side; `core::pairing`). What can go wrong is on it in full, never folded away. Other file-sharing projects are named only on the Related tools line of the marketing plan, never imitated in copy or layout.
 
-The typeface is the application's own (Quicksand, SIL OFL 1.1): `build.py` stages `crates/peersus-ui/assets/fonts/Quicksand[wght].ttf` and its `OFL.txt` under `fonts/`, and the footer links the licence.
+## The look
+
+The site is dark only and shares its frame with the maintainer's other projects: `site/kit/base.css` is a copy of the common style (header, first picture, chapters, steps, questions, footer), changed at its origin and never here. `site/style.css` gives that frame its colours and draws what only this site has. `build.py` puts the two together (`stylesheet()`) and stages them as one `style.css`; the offline architecture map carries the same text.
+
+The first picture is made of layers in `site/art/`: the sparks, the swallows, the courier, and one swallow ahead of the others, joined to the seal on his chest by a thread. Each is placed by its numbers on a board of 2032 by 1152, written in `style.css`, so the picture keeps its shape at every width. It moves by its style alone; `app.js` only says when it may: it stands still after Pause, in a hidden tab, scrolled out of sight, or when the reader asks for less motion. On a narrow screen the courier is above and the words are below him.
+
+The headings are set in Fraunces (SIL OFL 1.1), one weight with only the characters needed, as `site/fonts/Fraunces.ttf` with its licence beside it. It is a TTF because the relay serves that kind of file. Everything else uses the reader's system font. The phone in the page keeps the application's own typeface, Quicksand, staged with its licence from `crates/peersus-ui/assets/fonts/`. The footer links both licences.
 
 ## Search engines and LLMs
 

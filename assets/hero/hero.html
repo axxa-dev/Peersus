@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<!-- The source of three pictures, made of the layers of the site's first page: hero.png here (a window of 1544 by 680),
+     site/brand/peersus-social.png (1200 by 630) and Google Play's featureGraphic.png (1024 by 500).
+     Open it from the checkout in a browser window of that size and save what it shows. The second is the picture of a link,
+     whose title already says the slogan: it has the name, large, and what the application does. -->
+<head>
+<meta charset="utf-8">
+<title>Peersus — Make files fly</title>
+<style>
+@font-face{font-family:Fraunces;src:url("../../site/fonts/Fraunces.ttf");font-weight:470}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000}
+body{position:relative;container-type:size;overflow:hidden;color:#f4eee6;font:470 16px/1 Fraunces,serif}
+/* Every layer keeps the numbers of its board, 2032 by 1152, as in site/style.css. */
+.painting{position:absolute;right:0;top:-4cqh;height:114cqh;aspect-ratio:2032/1152}
+.painting>*{position:absolute;left:calc(var(--x)/20.32*1%);top:calc(var(--y)/11.52*1%);width:calc(var(--w)/20.32*1%)}
+.shade{position:absolute;inset:0;background:linear-gradient(to top,#000,transparent 17%),linear-gradient(90deg,#000 20%,transparent 50%)}
+.words{position:absolute;inset:0 auto 0 6.4cqw;display:flex;flex-direction:column;justify-content:center}
+.name{display:flex;align-items:center;font-size:7.6cqh;letter-spacing:.14em;text-transform:uppercase}
+.name img{width:1.68em;height:1.68em;margin:0 -.03em 0 -.12em}
+.name span{translate:0 .2em}
+h1{margin:.42em 0 .34em;font-size:min(21cqh,8.7cqw);font-weight:470;line-height:.98;letter-spacing:-.034em}
+em{font-style:normal;color:#ee7d66}
+p{margin:0;font-size:5.6cqh;letter-spacing:.002em;color:#cfc9c1}
+.link{display:none}
+@media(max-aspect-ratio:2/1){
+  h1,h1+p{display:none}
+  .name{font-size:11.3cqh;letter-spacing:.1em}
+  .link{display:block;margin-top:.8em;font-size:6.4cqh;line-height:1.2}
+}
+</style>
+</head>
+<body>
+<div class="painting">
+<img style="--x:0;--y:0;--w:2032" src="../../site/art/sparks.webp" alt="">
+<img style="--x:1818;--y:-15;--w:198" src="../../site/art/swallow-7.webp" alt="">
+<img style="--x:1892;--y:90;--w:184" src="../../site/art/swallow-8.webp" alt="">
+<img style="--x:1777;--y:134;--w:181" src="../../site/art/swallow-10.webp" alt="">
+<img style="--x:1893;--y:230;--w:183" src="../../site/art/swallow-9.webp" alt="">
+<img style="--x:1903;--y:398;--w:154" src="../../site/art/swallow-11.webp" alt="">
+<img style="--x:1510;--y:30;--w:226" src="../../site/art/swallow-4.webp" alt="">
+<img style="--x:1752;--y:258;--w:221" src="../../site/art/swallow-1.webp" alt="">
+<img style="--x:1707;--y:397;--w:218" src="../../site/art/swallow-6.webp" alt="">
+<img style="--x:1072;--y:36;--w:961" src="../../site/art/courier.webp" alt="">
+<svg style="--x:760;--y:380;--w:760" viewBox="0 0 760 620" fill="none"><defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="715" y1="585" x2="330" y2="115"><stop stop-color="#ffc9ad" stop-opacity=".95"/><stop offset=".45" stop-color="#ff8a5f" stop-opacity=".6"/><stop offset="1" stop-color="#ffd9c4" stop-opacity=".25"/></linearGradient></defs><path stroke="url(#light)" stroke-width="2.6" stroke-linecap="round" d="M715 585C606 640 408 566 344 404C306 304 314 192 330 116"/></svg>
+<img style="--x:905;--y:330;--w:236;filter:drop-shadow(0 0 22px #ff7a5270)" src="../../site/art/swallow-3.webp" alt="">
+</div>
+<div class="shade"></div>
+<div class="words">
+<div class="name"><img src="../icon/peersus-mark.svg" alt=""><span>eersus</span></div>
+<h1>Make files<br><em>fly</em></h1>
+<p>Move it. Don’t store it.</p>
+<p class="link">Files, straight<br>between your devices</p>
+</div>
+</body>
+</html>

@@ -190,6 +190,10 @@ A page that places a kept picture (`{"k":"picture",…}`, `peersus.pictures`) ca
 
 A window lets go of a picture once no page places it. See [The pictures an extension keeps](service-messages.md#the-pictures-an-extension-keeps).
 
+## Views extensions name
+
+`snapshot.shown_views` lists the views of other applications that extensions name for their pages (`peersus.views`), as `{"plugin":"<id>","show":{"id":…,"application":…,"view":…,"help":…}}`, and only those of extensions that hold `views.show`. The owner never meets the application that lends one: a window borrows it, and gives back what a snapshot no longer lists. See [A view another application lends](service-messages.md#a-view-another-application-lends).
+
 ## Application update commands
 
 Three commands, none with a field: `{"command":"update-check"}`, `{"command":"update-install"}` and `{"command":"update-restart"}`. They name nothing: what is fetched and installed is decided by the signed release, never by the client. Each returns at once; progress is read from `snapshot.update`:

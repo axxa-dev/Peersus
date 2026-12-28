@@ -43,6 +43,7 @@ pub(super) fn checked(node: &Node) -> bool {
                         .map(|item| item.id.len() + item.label.len())
                         .sum::<usize>()
             }
+            Node::View { id, .. } => id.len(),
             Node::Text { text, .. } | Node::Tip { text, .. } => text.len(),
             Node::Button { id, label, .. } | Node::Toggle { id, label, .. } => {
                 id.len() + label.len()
@@ -434,7 +435,7 @@ impl Layout<'_, '_> {
             ),
             Node::Segments { .. } => (width, 48.),
             Node::PullSwitch { .. } => (width, xen_kit::Switch::CARRY_HEIGHT),
-            Node::Box { style, .. } | Node::Canvas { style, .. } => {
+            Node::Box { style, .. } | Node::Canvas { style, .. } | Node::View { style, .. } => {
                 cell.scroll = style.scroll && !outer_scroll;
                 let (size, content) =
                     self.container(style, node.children(), first, space, cell.scroll);
@@ -443,7 +444,7 @@ impl Layout<'_, '_> {
                 if revealing {
                     let id = match node {
                         Node::Box { id, .. } => id.as_deref(),
-                        Node::Canvas { id, .. } => Some(id.as_str()),
+                        Node::Canvas { id, .. } | Node::View { id, .. } => Some(id.as_str()),
                         _ => None,
                     };
                     let now = self.frame.scene.now();

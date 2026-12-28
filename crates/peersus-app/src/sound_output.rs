@@ -330,10 +330,8 @@ fn write_frame<T: Sample + FromSample<i16>>(frame: &mut [T], left: i16, right: i
 }
 
 fn samples(bytes: &[u8]) -> Vec<i16> {
-    bytes
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
-        .collect()
+    let pairs = bytes.as_chunks().0.iter();
+    pairs.map(|pair| i16::from_le_bytes(*pair)).collect()
 }
 
 #[cfg(test)]

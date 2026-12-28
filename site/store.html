@@ -1,7 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="The Peersus extension store: the signed list of extensions a maintainer approved, with versions, authors, sizes and SHA-256 digests. Display only: the application verifies the signature."><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Extension store — Peersus</title><link rel="icon" href="brand/peersus-web.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"><script src="tour.js" defer></script><script src="store.js" defer></script><script src="downloads.js" defer></script><script src="app.js" defer></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="The Peersus extension store: the signed list of extensions a maintainer approved, with versions, authors, sizes and SHA-256 digests. Display only: the application verifies the signature."><meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Extension store — Peersus</title><link rel="icon" href="brand/peersus-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"><script src="tour.js" defer></script><script src="store.js" defer></script><script src="downloads.js" defer></script><script src="app.js" defer></script></head>
 <body><a class="skip" href="#main">Skip to content</a><header class="site-header"></header>
 <main class="document store" id="main">
-<p class="eyebrow" id="store-eyebrow">EXTENSIONS</p>
+<p class="eyebrow" id="store-eyebrow">Extensions</p>
 <h1 id="store-title">Extension store</h1>
 <p class="intro" id="store-lede">Extensions the maintainer approved for Peersus. Install opens them in Peersus, which checks every signature itself.</p>
 <div class="store-toolbar">
@@ -20,14 +20,5 @@
 <p>An update from the store, over a copy that was itself installed from the store, keeps what you allowed only where the new version asks for the same permission unchanged; a changed, unused or newly requested permission starts off. An extension replaced by hand, or one that was damaged, starts with none. Each extension has its own Automatic updates switch in Settings → Extensions, off by default. How Peersus updates itself is on the <a href="install.html#updates">download page</a>.</p>
 <p>Download is there to read what you would install. An archive installed by hand is treated as coming from outside the store, with its own warning. To compare a download with its signed digest:</p>
 <pre><code>sha256sum &lt;archive&gt;</code></pre>
-</section>
-<section class="store-project" aria-labelledby="store-project-title"><h2 id="store-project-title">What the project is building</h2>
-<p class="extension-lede">Four extensions are written by the project. They are described here so you know what to expect. None of them is in the store yet, and nothing on this site installs them.</p>
-<ul class="extension-notes" aria-label="Extensions written by the project">
-<li><h3>Monitor</h3><p>How this device is doing: processor, graphics, memory, storage, network and battery, each shown only if you allow it. Numbers from another device are not shown yet.</p><p class="extension-state">NOT IN THE STORE YET</p></li>
-<li><h3>Control</h3><p>Use your phone as a touchpad and keyboard for a paired computer. Both devices have to allow it.</p><p class="extension-state">NOT IN THE STORE YET</p></li>
-<li><h3>Clipboard</h3><p>Share text between paired devices, by hand or, if you allow it, automatically. Android only lets an app read the clipboard while it is in front.</p><p class="extension-state">NOT IN THE STORE YET · UNDER DEVELOPMENT</p></li>
-<li><h3>Upload</h3><p>Upload one file you choose, to a destination you approve. A provider may keep a readable copy: this is not the end-to-end encrypted transfer.</p><p class="extension-state">NOT IN THE STORE YET · UNDER DEVELOPMENT</p></li>
-</ul>
 </section>
 </main><footer></footer></body></html>

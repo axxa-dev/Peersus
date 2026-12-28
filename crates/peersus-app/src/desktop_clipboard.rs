@@ -569,7 +569,7 @@ mod tests {
     async fn join_owners(service: &Arc<DesktopClipboard>) {
         let retired: Vec<Retired> = {
             let mut owners = service.board.owners.lock().await;
-            let mut retired: Vec<Retired> = owners.retired.drain(..).collect();
+            let mut retired = std::mem::take(&mut owners.retired);
             retired.extend(owners.current.take().map(Owner::retire));
             retired
         };

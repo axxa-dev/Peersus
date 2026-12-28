@@ -1771,7 +1771,7 @@ msgstr ""
 msgid "Capture crashes"
 msgstr ""
 
-msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch."
+msgid "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch."
 msgstr ""
 
 msgid "Peersus core"
@@ -4867,4 +4867,158 @@ msgid "Renderer sample failed"
 msgstr ""
 
 msgid "Could not save settings"
+msgstr ""
+
+# A part of another application on an extension's page
+msgid "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it."
+msgstr ""
+
+msgid "That view was not understood"
+msgstr ""
+
+msgid "This extension shows as many views as it may"
+msgstr ""
+
+msgid "Those views were not understood"
+msgstr ""
+
+msgid "Now say yes in {name} too."
+msgstr ""
+
+msgid "The system does not say which program it is."
+msgstr ""
+
+msgid "It runs {program}"
+msgstr ""
+
+msgid "Say yes only if {name} shows this number now."
+msgstr ""
+
+msgid "It takes the place of {friend}, which is paired now."
+msgstr ""
+
+msgid "No"
+msgstr ""
+
+msgid "Yes, the same"
+msgstr ""
+
+msgid "{name} was not opened for pairing."
+msgstr ""
+
+msgid "{name} and Peersus were not paired."
+msgstr ""
+
+msgid "Open {name} and let it pair an application. Both show the same number then."
+msgstr ""
+
+msgid "Calling {name}…"
+msgstr ""
+
+msgid "{name} asks whether it may be shown here. Answer in its window, which can be behind this one."
+msgstr ""
+
+msgid "{name} covers it for now."
+msgstr ""
+
+msgid "Ask again"
+msgstr ""
+
+msgid "This page shows a part of {name}. Pair the two applications once; then {name} asks you before it shows anything."
+msgstr ""
+
+msgid "{name} does not answer. It is closed, or does not let other applications show it yet."
+msgstr ""
+
+msgid "{name} turned Peersus away. If it no longer knows Peersus, pair the two again."
+msgstr ""
+
+msgid "Something else answers in the place of {name}. Pair the two again only if you know why."
+msgstr ""
+
+msgid "{name} now runs {program}, which is not what you paired. An update can be the reason."
+msgstr ""
+
+msgid "The system no longer says which program {name} is."
+msgstr ""
+
+msgid "You said no in {name}."
+msgstr ""
+
+msgid "{name} shows nothing called {view} to other applications."
+msgstr ""
+
+msgid "It has ended."
+msgstr ""
+
+msgid "Open again"
+msgstr ""
+
+msgid "{name} was closed, or no longer lets other applications show it."
+msgstr ""
+
+msgid "{name} took it back."
+msgstr ""
+
+msgid "{name} and Peersus do not understand each other. One of them needs an update."
+msgstr ""
+
+msgid "Applications cannot show a part of each other on this system yet."
+msgstr ""
+
+msgid "{name} cannot be reached: {reason}"
+msgstr ""
+
+msgid "{name} stopped answering."
+msgstr ""
+
+msgid "It is the same"
+msgstr ""
+
+msgid "does not answer"
+msgstr ""
+
+msgid "only to be seen"
+msgstr ""
+
+msgid "This is shown on the extension's own page."
+msgstr ""
+
+msgid "Split"
+msgstr ""
+
+msgid "wants to be looked at"
+msgstr ""
+
+msgid "MORE THEMES"
+msgstr ""
+
+msgid "Themes others made. The list is fetched only when you ask for it. Press one to try it: nothing is kept until you save it."
+msgstr ""
+
+msgid "Show themes"
+msgstr ""
+
+msgid "Looking for themes…"
+msgstr ""
+
+msgid "Share a theme (opens browser)"
+msgstr ""
+
+msgid "The themes could not be fetched"
+msgstr ""
+
+msgid "What the themes branch sent could not be read"
+msgstr ""
+
+msgid "No themes are offered yet"
+msgstr ""
+
+msgid "The themes could not be saved"
+msgstr ""
+
+msgid "Themes are not available here"
+msgstr ""
+
+msgid "There are no themes on this device yet"
 msgstr ""

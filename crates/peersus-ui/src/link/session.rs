@@ -102,7 +102,7 @@ pub(super) fn replace_this_program(healed: Option<String>) {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let _ = command.exec();
+        let _ = peersus_diagnostics::system_copy::as_before(|| command.exec());
     }
     #[cfg(not(unix))]
     if command.spawn().is_ok() {
@@ -180,7 +180,7 @@ pub(super) fn start_owner(log: &Path) -> io::Result<std::process::Child> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    command.spawn()
+    peersus_diagnostics::system_copy::as_before(|| command.spawn())
 }
 
 /// Open the owner's log to go on at its end, making its directory first if this is the very first
@@ -233,10 +233,23 @@ impl Session {
             Some(source) => watch_dark(source, std::time::Duration::from_millis(500)),
             None => crate::system_theme::watch(&handle),
         };
+        // Behind another application, or with the screen off, nothing of the window is seen: it is not kept up to date then.
+        let (seen, shown) = tokio::sync::watch::channel(true);
+        if let Some(mut activity) = platform.activity.clone() {
+            handle.spawn(async move {
+                loop {
+                    let now = *activity.borrow_and_update();
+                    seen.send_replace(now.resumed && now.screen_on);
+                    if activity.changed().await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
         let link = executor
             .block_on(async {
                 match canvas_owner {
-                    Some(owner) => ipc::attach_with_local_frames(socket, owner).await,
+                    Some(owner) => ipc::attach_with_local_frames(socket, owner, shown).await,
                     None => ipc::attach(socket).await,
                 }
             })

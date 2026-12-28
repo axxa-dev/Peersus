@@ -321,6 +321,11 @@ pub const HOST_CAPABILITIES: &[(&str, &str, &str)] = &[
         peersus_api::audio::RECORD_CAPABILITY,
         AUDIO_RECORD_DESCRIPTION,
     ),
+    (
+        peersus_api::views::SERVICE,
+        peersus_api::views::CAPABILITY,
+        VIEWS_SHOW_DESCRIPTION,
+    ),
 ];
 
 /// What a permission of the application lets an extension do, by the permission's name; `None` for a name the application does not
@@ -381,6 +386,8 @@ pub const CLOCK_WALL_DESCRIPTION: &str =
 /// The capability that guards `peersus.audio` `record`, `finish` and `cancel`.
 pub const AUDIO_RECORD_DESCRIPTION: &str =
     "Record from this device's microphone when you start a recording in it.";
+/// The capability that guards `peersus.views` `show` and `forget`.
+pub const VIEWS_SHOW_DESCRIPTION: &str = "Show a part of another application, such as a terminal, on its page. You use it there as at home, and that application asks you too. The extension cannot see it or type in it.";
 
 /// The application's methods that need no permission, and why each: every one of them is about the caller itself, and
 /// tells it nothing of this device, the person, another device or another extension. Every other method the application
@@ -917,6 +924,32 @@ pub(crate) fn exports_for(plugins: &[&PluginSpec]) -> Vec<peersus_api::manifest:
                             .into(),
                 },
             )]),
+            events: BTreeMap::new(),
+        });
+    }
+    let consumers = consumers_among(plugins.iter().copied(), peersus_api::views::SERVICE);
+    if !consumers.is_empty() {
+        use peersus_api::views;
+        let guarded = |capability: &str, description: &str| Member {
+            capability: Some(capability.to_owned()),
+            description: description.to_owned(),
+        };
+        exports.push(Export {
+            service: views::SERVICE.into(),
+            version: 1,
+            description: "Views other applications on this device lend, for the caller's own pages."
+                .into(),
+            consumers,
+            methods: BTreeMap::from([
+                (
+                    views::SHOW.into(),
+                    guarded(views::CAPABILITY, "Names one view for the caller's pages by the application that lends it and what it is called there. The caller is told nothing of it."),
+                ),
+                (
+                    views::FORGET.into(),
+                    guarded(views::CAPABILITY, "Lets go of views the caller named: each is given back."),
+                ),
+            ]),
             events: BTreeMap::new(),
         });
     }

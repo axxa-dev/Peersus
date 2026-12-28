@@ -298,18 +298,7 @@ impl Palette {
 
 /// Contrast ratio of two colours (1 to 21), as the accessibility guidelines define it.
 pub fn contrast_ratio(a: Rgb, b: Rgb) -> f32 {
-    let channel = |v: u8| {
-        let v = f32::from(v) / 255.;
-        if v <= 0.039_28 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let luminance =
-        |(r, g, b): Rgb| 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-    let (x, y) = (luminance(a), luminance(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    peersus_core::themes::contrast([a.0, a.1, a.2], [b.0, b.1, b.2])
 }
 
 /// `from` moved `part` of the way (0 to 1) toward `to`.

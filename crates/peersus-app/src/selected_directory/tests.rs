@@ -297,6 +297,88 @@ fn an_unrelated_fuse_root_is_distinct_from_a_provider_or_its_bind_alias() {
     assert_eq!(mount_allowed(rows, 14), None);
 }
 
+/// A folder of projects holds more files than are known by number at a time, and stays mounted for weeks.
+#[test]
+fn a_share_with_more_files_than_are_known_at_a_time_never_refuses_one() {
+    let (_scratch, shared) = fixture();
+    let many = shared.join("many");
+    fs::create_dir(&many).unwrap();
+    fs::write(shared.join("open"), b"still open").unwrap();
+    for i in 0..=MAX_NODES {
+        fs::File::create(many.join(i.to_string())).unwrap();
+    }
+    let root = Arc::new(Directory::select(shared).unwrap());
+    let mut reader = Reader::new(root, Access::ReadWrite);
+    let find = |reader: &mut Reader, parent: u64, file: &str| {
+        let lookup = Op::Lookup {
+            parent,
+            name: name(file.as_bytes()),
+        };
+        match reader.read_operation(lookup).0 {
+            Answer::Attributes { attr } => attr.inode,
+            refused => panic!("{file}, with {} known: {refused:?}", reader.nodes.len()),
+        }
+    };
+    let open = find(&mut reader, ROOT, "open");
+    let (Answer::Opened { handle }, _) = reader.read_operation(Op::Open {
+        inode: open,
+        mode: OpenMode::Read,
+        append: false,
+    }) else {
+        panic!("the file was not opened");
+    };
+    let many = find(&mut reader, ROOT, "many");
+    let first = find(&mut reader, many, "0");
+    for i in 1..=MAX_NODES {
+        find(&mut reader, many, &i.to_string());
+    }
+    assert!(reader.nodes.len() <= MAX_NODES);
+    assert_eq!(
+        reader.read_operation(Op::Getattr { inode: first }).0,
+        Answer::Error {
+            fault: Fault::Stale
+        },
+        "the one used longest ago is let go of"
+    );
+    assert_ne!(
+        find(&mut reader, many, "0"),
+        first,
+        "and is found again by its name"
+    );
+    assert_eq!(
+        reader.read_operation(Op::Read {
+            inode: open,
+            handle,
+            offset: 0,
+            size: 64,
+        }),
+        (Answer::Data { len: 10 }, b"still open".to_vec()),
+        "a file that is open is never let go of"
+    );
+    // As full as it gets: a new file finds a place too.
+    let mut again = 0;
+    while reader.nodes.len() < MAX_NODES {
+        again += 1;
+        find(&mut reader, many, &again.to_string());
+    }
+    let create = Op::Create {
+        parent: many,
+        name: name(b"new"),
+        mode: OpenMode::ReadWrite,
+        append: false,
+        executable: false,
+    };
+    assert!(matches!(
+        reader.read_operation(create).0,
+        Answer::Created { .. }
+    ));
+    let widest = reader.nodes.capacity().max(reader.children.capacity());
+    assert!(
+        widest <= MAX_NODES,
+        "a table that was full and emptied in part does not double: {widest} places"
+    );
+}
+
 #[test]
 fn writer_can_replace_only_confined_entries_and_open_handles_follow_its_rename() {
     let (scratch, shared) = fixture();

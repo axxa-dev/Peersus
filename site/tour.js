@@ -16,7 +16,7 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let at = 0;
   let ready = false;
-  let inView = true;
+  let inView = false;
   let held = false;
   let timer = 0;
 
@@ -89,17 +89,21 @@
   phone.addEventListener("pointerleave", hold(false), { signal });
   document.addEventListener("visibilitychange", () => schedule(), { signal });
   calm.addEventListener("change", () => schedule(), { signal });
-  if ("IntersectionObserver" in window) {
-    const watcher = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
-      schedule();
-    }, { threshold: 0.35 });
-    watcher.observe(root);
-    signal.addEventListener("abort", () => watcher.disconnect());
-  }
-  // The phone may have said it is ready before this page listened.
-  const loaded = () => { ready = true; mark(order[at], STAY); schedule(); };
-  if (phone.contentDocument?.readyState === "complete") loaded();
+  // Whether the middle of the phone is on the screen. An observer would wake this thread at every frame in which something moves.
+  const look = () => {
+    const { top, height } = phone.getBoundingClientRect();
+    const seen = top + height * 0.65 > 0 && top + height * 0.35 < innerHeight;
+    if (seen === inView) return;
+    inView = seen;
+    if (seen) mark(order[at], STAY);
+    schedule();
+  };
+  addEventListener("scroll", look, { passive: true, signal });
+  addEventListener("resize", look, { signal });
+  // The phone may have said it is ready before this page listened; before it is loaded its frame holds an empty document.
+  const loaded = () => { ready = true; look(); mark(order[at], STAY); schedule(); };
+  const there = phone.contentDocument;
+  if (there?.readyState === "complete" && there.URL !== "about:blank") loaded();
   phone.addEventListener("load", loaded, { signal });
   signal.addEventListener("abort", () => clearTimeout(timer));
   root.classList.add("is-live");

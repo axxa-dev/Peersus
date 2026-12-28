@@ -18,6 +18,8 @@ pub const STORE_REPOSITORY: &str = "axxa-dev/Peersus";
 /// The branch of that repository the application's languages are on: one directory of language files per release
 /// (`languages/<version>/`). Its files are fetched by blob, as the extensions branch's are.
 pub const LANGUAGE_BRANCH: &str = "languages";
+/// The branch of that repository with the themes that are offered: one file has them all.
+pub const THEME_BRANCH: &str = "themes";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
@@ -270,6 +272,14 @@ impl Store {
                 .push(revision);
             address.query_pairs_mut().append_pair("recursive", "1");
             return Ok(Some((address, false, false)));
+        }
+        if name == "themes" {
+            // One request, for one file. The branch may not be there yet, which is no failure.
+            let mut address = root
+                .join("contents/themes/themes.json")
+                .map_err(|_| Error::Address)?;
+            address.query_pairs_mut().append_pair("ref", THEME_BRANCH);
+            return Ok(Some((address, true, true)));
         }
         if let Some(sha) = name.strip_prefix("store-blob-") {
             if sha.len() != 40
@@ -812,6 +822,18 @@ mod tests {
                 "/git/trees/languages?recursive=1".to_owned(),
                 "application/vnd.github+json",
                 false,
+            ),
+            (
+                "themes".to_owned(),
+                "/contents/themes/themes.json?ref=themes".to_owned(),
+                "application/vnd.github.raw+json",
+                false,
+            ),
+            (
+                "themes".to_owned(),
+                "/contents/themes/themes.json?ref=themes".to_owned(),
+                "application/vnd.github.raw+json",
+                true,
             ),
             (
                 format!("store-blob-{}", "a".repeat(40)),
