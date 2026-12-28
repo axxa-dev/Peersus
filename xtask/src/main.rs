@@ -8,6 +8,7 @@ mod catalog;
 mod judge;
 mod languages;
 mod manifest;
+mod themes;
 mod update;
 
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
@@ -524,6 +525,7 @@ fn task(name: &str) -> Result<(), String> {
             run("python3", &["scripts/test-triage-pull-request.py"])?;
             run("python3", &["scripts/test-ci-runner.py"])?;
             run("python3", &["scripts/test-play-upload.py"])?;
+            run("python3", &["scripts/test-prune-dev-releases.py"])?;
             run("python3", &["scripts/test-dependency-news.py"])?;
             run("python3", &["scripts/test-dependency-roll.py"])?;
             run("python3", &["scripts/test-extension-tools.py"])
@@ -705,6 +707,9 @@ fn task(name: &str) -> Result<(), String> {
             println!(
                 "\ncargo xtask languages-offer [DIRECTORY]\n  Writes languages.json, the offer of one release's language files (default languages/<version>/ of a local copy of the languages branch): each language, the name it gives itself and how many template messages it translates. Problems are printed; the files are offered for what fits.\ncargo xtask check-languages [DIRECTORY]\n  CI on the languages branch: fails when a file does not fit the template (crates/peersus-ui/languages/messages.pot) or languages.json is not the offer of its files."
             );
+            println!(
+                "\ncargo xtask themes-offer [DIRECTORY]\n  Writes themes.json, the list of the themes that are offered, out of the theme files beside it (default themes/, a local copy of that directory of the themes branch). A file that cannot be offered is printed and left out.\ncargo xtask check-themes [DIRECTORY]\n  CI on the themes branch: fails when a file is no theme, its words could not be read, two have one name, or themes.json is not the list of its files."
+            );
 
             println!(
                 "\ncargo xtask bench [--seconds=N] [--save=NAME] [--compare=NAME] [--sizes] [--programs=DIR] [--no-build] [--no-window] [--on-screen] [--with-surface=DIR] [--measure-programs=DIR]\n  Builds and measures synthetic application workloads (bench-build only builds). --sizes adds desktop executable sizes; --with-surface uses the same prepared Canvas fixture for each revision. --measure-programs measures actual staged desktop executables on Linux against the fixed repository fixtures; it requires a staged test-identity owner and private Xvfb.\ncargo xtask bench-compare (--base=NAME[,NAME…] | --no-baseline) --head=NAME[,NAME…] [--markdown=PATH]\n  Compares kept samples from the same runner. Fails for a blocking regression or an inconclusive comparison."
@@ -743,6 +748,8 @@ fn main() -> ExitCode {
                 | "check-manifest"
                 | "languages-offer"
                 | "check-languages"
+                | "themes-offer"
+                | "check-themes"
         )
     ) {
         let result = match optioned {
@@ -754,6 +761,8 @@ fn main() -> ExitCode {
             Some("bench-compare") => bench::compare(&tasks[1..]),
             Some("languages-offer") => languages::write(&tasks[1..]),
             Some("check-languages") => languages::check(&tasks[1..]),
+            Some("themes-offer") => themes::write(&tasks[1..]),
+            Some("check-themes") => themes::check(&tasks[1..]),
             _ => bench::run(&tasks[1..]),
         };
         return match result {

@@ -12,43 +12,51 @@ const SITE_ROOT = new URL(".", document.currentScript.src);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const pages = (window.peersusPages ||= []);
 
-// Sections arrive as they are scrolled to. Nothing is hidden unless this runs (the rules are under `.js`), and nothing at all
-// when motion is reduced or the browser has no IntersectionObserver: then everything is simply there.
+// The menu of a narrow screen.
 pages.push((signal) => {
-  const items = document.querySelectorAll(".reveal:not(.is-in)");
-  if (!items.length || calm.matches || !("IntersectionObserver" in window)) return;
-  document.documentElement.classList.add("js");
-  const watcher = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add("is-in");
-      watcher.unobserve(entry.target);
-    }
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-  items.forEach((item) => watcher.observe(item));
-  signal.addEventListener("abort", () => watcher.disconnect());
+  const button = document.querySelector(".menu");
+  const nav = document.getElementById("nav");
+  if (!button || !nav) return;
+  const show = (open) => {
+    nav.classList.toggle("open", open);
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => show(!nav.classList.contains("open")), { signal });
+  nav.addEventListener("click", () => show(false), { signal });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !nav.classList.contains("open")) return;
+    show(false);
+    button.focus();
+  }, { signal });
 });
 
-// The theme button is in the header, which each page brings again; the chosen theme stays on the document for the visit.
+// The first page's picture moves by its style alone; the document says when it may: `paused` while the page is hidden, after
+// Pause or when less motion is asked for, `unseen` while the picture is scrolled away. No IntersectionObserver: while one
+// waits, Chromium wakes this thread at every frame in which something moves.
+let stopped = false;
 pages.push((signal) => {
-  const button = document.getElementById("theme");
-  if (!button) return;
-  button.hidden = false;
-  const dark = () => {
-    const explicit = document.documentElement.dataset.theme;
-    return explicit ? explicit === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  };
+  const root = document.documentElement;
+  const art = document.querySelector(".art");
+  const button = document.getElementById("motion");
+  const state = () => root.classList.toggle("paused", stopped || document.hidden || calm.matches);
+  const look = () => root.classList.toggle("unseen", !art || scrollY >= art.offsetHeight * 0.95);
   const label = () => {
-    const words = dark() ? "Light theme" : "Dark theme";
-    button.textContent = words;
-    button.setAttribute("aria-label", `Switch to ${words.toLowerCase()}`);
+    if (!button) return;
+    button.title = `${stopped ? "Resume" : "Pause"} background animation`;
+    button.setAttribute("aria-label", button.title);
+    button.querySelector("path").setAttribute("d", stopped ? "M4 2l9 6-9 6Z" : "M5 2v12M11 2v12");
   };
-  button.addEventListener("click", () => {
-    document.documentElement.dataset.theme = dark() ? "light" : "dark";
+  button?.addEventListener("click", () => {
+    stopped = !stopped;
     label();
+    state();
   }, { signal });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", label, { signal });
+  calm.addEventListener("change", state, { signal });
+  document.addEventListener("visibilitychange", state, { signal });
+  if (art) addEventListener("scroll", look, { passive: true, signal });
   label();
+  state();
+  look();
 });
 
 // Supporters who chose to be thanked in public, on the support page.
@@ -143,7 +151,7 @@ pages.push(() => {
         const theirs = next.head.querySelector(selector);
         if (mine && theirs) mine.replaceWith(document.adoptNode(theirs));
       }
-      for (const name of ["data-test-catalog"]) {
+      for (const name of ["data-test-catalog", "data-at"]) {
         if (next.body.hasAttribute(name)) document.body.setAttribute(name, next.body.getAttribute(name));
         else document.body.removeAttribute(name);
       }

@@ -459,10 +459,15 @@ impl App {
         self.chrome.fullscreen = state.fullscreen;
         self.chrome.maximised = state.maximized;
         self.chrome.on_screen = visible;
-        if self.chrome.focused != state.focused {
-            return xen::Render::focus_changed(self, state.focused) || changed;
+        // While something inside it is typed in, this is the one the person is in all the same.
+        let active = state.focused || state.active;
+        if self.chrome.focused == active {
+            changed
+        } else if active == state.focused {
+            xen::Render::focus_changed(self, active) || changed
+        } else {
+            self.focus_window(active) || changed
         }
-        changed
     }
 
     pub(in crate::native) fn focus_window(&mut self, focused: bool) -> bool {

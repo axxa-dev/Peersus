@@ -24,9 +24,10 @@ const NARROW: Size = (412, 915);
 
 const PAGES: [&str; 5] = ["send", "receive", "peers", "transfers", "settings"];
 /// The tabs of Settings, by the words their sidebar entries read.
-const TABS: [&str; 6] = [
+const TABS: [&str; 7] = [
     "Device",
     "Appearance",
+    "Themes",
     "Network",
     "Extensions",
     "Permissions",

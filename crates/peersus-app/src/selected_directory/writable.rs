@@ -56,7 +56,7 @@ impl Reader {
                 append,
                 executable,
             } => {
-                self.reserve_node()?;
+                self.reserve_node(parent)?;
                 let handle = self.reserve_handle()?;
                 let (_, path) = self.child_path(parent, &name)?;
                 let permissions = if executable {
@@ -92,7 +92,7 @@ impl Reader {
                 Ok(Answer::Created { attr, handle })
             }
             Op::Mkdir { parent, name } => {
-                self.reserve_node()?;
+                self.reserve_node(parent)?;
                 let (fd, _) = self.child_path(parent, &name)?;
                 self.check_access(intent, live)?;
                 fs::mkdirat(&fd, basename(&name), Mode::RWXU).map_err(fault)?;
@@ -159,9 +159,9 @@ impl Reader {
                     for node in self.nodes.values_mut() {
                         if let Ok(tail) = node.path.strip_prefix(&old_path) {
                             node.path = if tail.as_os_str().is_empty() {
-                                new_path.clone()
+                                new_path.as_path().into()
                             } else {
-                                new_path.join(tail)
+                                new_path.join(tail).into_boxed_path()
                             };
                         }
                     }
@@ -266,18 +266,18 @@ impl Reader {
         Ok((fd, path))
     }
 
-    fn reserve_node(&self) -> Result<(), Fault> {
-        (self.nodes.len() < MAX_NODES && self.next_node < i64::MAX as u64 - 2)
-            .then_some(())
-            .ok_or(Fault::Busy)
+    /// A place for what is about to be made in `parent`: nothing is made and then refused.
+    fn reserve_node(&mut self, parent: u64) -> Result<(), Fault> {
+        if self.next_node >= i64::MAX as u64 - 2 {
+            return Err(Fault::Busy);
+        }
+        self.mark(parent);
+        self.make_room()
     }
 
     fn invalidate(&mut self, path: &Path) {
         self.nodes.retain(|_, node| !node.path.starts_with(path));
-        self.children.retain(|_, id| self.nodes.contains_key(id));
-        self.access.retain(|inode| self.nodes.contains_key(&inode));
-        self.cookies
-            .retain(|_, cursor| self.nodes.contains_key(&cursor.directory));
+        self.forget_missing();
     }
 }
 

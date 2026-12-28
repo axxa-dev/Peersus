@@ -918,7 +918,9 @@ fn scanner_ignores_the_square_corners_retries_permission_and_joins_a_decoded_fra
         let qr = crate::qr::raster(&crate::qr::for_code(&code)).unwrap();
         let luma = qr
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|pixel| pixel[1])
             .collect::<Vec<_>>();
         scan.frame(&luma, qr.side as usize, qr.side as usize, Instant::now());

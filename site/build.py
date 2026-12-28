@@ -17,7 +17,11 @@ SOURCE = Path(__file__).resolve().parent
 BRAND_PAGE = "brand/index.html"
 BRAND_STUDIO = "brand/studio.txt"
 FILES = ("index.html", "install.html", "privacy.html", "store.html", "support.html", "style.css", "app.js", "store.js", "downloads.js", "relay.html", "relay.css", "supporters.json", "tour.js", "demo/phone.html", "demo/phone.css", "demo/phone.js", "shots/desktop-send.webp", "brand/peersus-social.png", "brand/peersus-touch.png")
-FILES += ("architecture/floorplan-MIT.txt", "install.sh")
+FILES += ("architecture/floorplan-MIT.txt", "install.sh", "fonts/Fraunces.ttf", "fonts/Fraunces-OFL.txt")
+# The layers of the first page's picture, placed by the numbers in style.css.
+FILES += ("art/courier.webp", "art/sparks.webp", *(f"art/swallow-{number}.webp" for number in (1, 3, 4, 6, 7, 8, 9, 10, 11)))
+# The style every site of the family shares, a copy of site-kit's kit/base.css: staged in front of style.css, in one file.
+FAMILY_STYLE = "kit/base.css"
 ARCHITECTURE_FILES = ("architecture.html", "architecture.css", "architecture.js", "architecture/map.json")
 GENERATED = (*ARCHITECTURE_FILES, BRAND_PAGE, BRAND_STUDIO)
 ARCHITECTURE_INPUTS = ("architecture/floorplan-parts.json", "architecture/site-client.js")
@@ -27,11 +31,8 @@ ARTWORK = SOURCE.parent / "assets/icon"
 BORROWED = {
     "fonts/Quicksand.ttf": SOURCE.parent / "crates/peersus-ui/assets/fonts/Quicksand[wght].ttf",
     "fonts/OFL.txt": SOURCE.parent / "crates/peersus-ui/assets/fonts/OFL.txt",
-    "brand/peersus.svg": ARTWORK / "peersus-cu-fundal-dark-preview.svg",
-    "brand/peersus-light.svg": ARTWORK / "peersus-cu-fundal-light-preview.svg",
-    "brand/peersus-mark.svg": ARTWORK / "peersus-transparent-dark-preview.svg",
-    "brand/peersus-mark-light.svg": ARTWORK / "peersus-transparent-light-preview.svg",
-    "brand/peersus-web.svg": ARTWORK / "peersus-web.svg",
+    "brand/peersus-mark.svg": ARTWORK / "peersus-mark.svg",
+    "brand/peersus-mark.png": ARTWORK / "peersus-mark.png",
     "brand/hero.png": SOURCE.parent / "assets/hero/hero.png",
     "brand/schema.json": SOURCE.parent / "assets/concept/peersus-brand-schema-v5.json",
 }
@@ -49,19 +50,20 @@ ARCHITECTURE_POLICY = (
 # The stores Peersus is distributed through, and where an Android tester joins: the install page's recommended ways.
 STORES = {"https://apps.microsoft.com/detail/9nttxldqlr20", "https://groups.google.com/g/peersus-testers",
           "https://play.google.com/apps/testing/ro.peersus"}
-EXTERNAL = {"https://ko-fi.com/DarkPhilosophy", "https://www.iroh.computer/", REPOSITORY_URL, REPOSITORY_URL + "/releases", *STORES}
+EXTERNAL = {"https://ko-fi.com/DarkPhilosophy", "https://www.iroh.computer/", REPOSITORY_URL, REPOSITORY_URL + "/releases",
+            REPOSITORY_URL + "/blob/main/LICENSE", REPOSITORY_URL + "/blob/main/NOTICE", *STORES}
 # Where the site is served (the project relay's own name): what canonical addresses, the sitemap and llms.txt name.
 SITE_URL = "https://peersus.axxa.dev"
 # Each page's address and what it is about, for search engines, link previews and llms.txt. A page that already says what it is
 # about in its own description keeps it; these are for the pages that do not.
 PAGES = {
-    "index.html": ("/", "Peersus hands a file from one of your devices to another: paired by a number both people read, and nothing lands until the receiving device says yes. Free software."),
+    "index.html": ("/", "Sends files straight between your own devices. Nothing lands until the other side says yes."),
     "store.html": ("/store.html", "Extensions the maintainer approved for Peersus, with what each does, its platforms and its downloads. Peersus verifies every signature itself."),
     "install.html": ("/install.html", "Install the Peersus development prerelease from the Microsoft Store, the Google Play test or one Linux command, download any build with its size, or build it from source; and what is not ready yet."),
     "privacy.html": ("/privacy.html", "How Peersus transfers are encrypted, what a relay can see, what an extension may reach, and what Peersus and this website do and do not collect."),
     "architecture.html": ("/architecture.html", "Explore the parts of Peersus, the extension broker and what happens from file selection to arrival."),
     "support.html": ("/support.html", "Voluntary support for Peersus: what a tip is and is not, how the payment provider handles it, and who chose to be thanked in public."),
-    BRAND_PAGE: ("/brand/", "The Peersus mark, its two palettes, the adaptive SVG and the offline Brand Studio V5."),
+    BRAND_PAGE: ("/brand/", "The Peersus sign and how the name is written with it, the pictures to download, and the offline Brand Studio V5."),
     "relay.html": ("/relay.html", "The Peersus relay: what it forwards between devices that cannot reach each other directly, and what it cannot read."),
 }
 
@@ -69,6 +71,7 @@ PAGES = {
 # page shows of the others, so that the store, the guide and the notes are one site and not pages that lead out of it.
 NAVIGATION = (("index.html", "Home"), ("store.html", "Store"), ("install.html", "Install"),
               ("privacy.html", "Security"), ("architecture.html", "Architecture"), (BRAND_PAGE, "Brand"), ("support.html", "Support"))
+SIGN = "brand/peersus-mark.svg"
 HEADER_SLOT = '<header class="site-header"></header>'
 FOOTER_SLOT = "<footer></footer>"
 
@@ -91,30 +94,36 @@ def size_words(bytes_):
     return f"{bytes_} B"
 
 
+def stylesheet():
+    """The site's one stylesheet: the family's shared style, then this site's own."""
+    family, own = ((SOURCE / name).read_text(encoding="utf-8") for name in (FAMILY_STYLE, "style.css"))
+    return f'@charset "UTF-8";\n{family.rstrip()}\n{own}'
+
+
 def chrome(current, html, stars, up=""):
     """The page with the site's header and footer in their slots. `current` is marked in both; `stars` is the repository's
     star count read when the site was built (never by the visitor's browser), or None when it was not read; `up` leads from a
-    page in a folder back to the site's root."""
-    if html.count(HEADER_SLOT) != 1 or html.count(FOOTER_SLOT) != 1:
-        raise ValueError(f"A page of the site has one header slot and one footer slot: {current}")
+    page in a folder back to the site's root. The body says which page it is (`data-at`), as the shared style asks."""
+    if html.count(HEADER_SLOT) != 1 or html.count(FOOTER_SLOT) != 1 or html.count("<body>") != 1:
+        raise ValueError(f"A page of the site has one plain body, one header slot and one footer slot: {current}")
     e = markup.escape
     # The home page by its canonical address, the site's root, never a second address `index.html`.
     def address(page):
         if page == BRAND_PAGE:
             return up + "brand/"
         return (up or "./") if page == "index.html" else f"{up}{page}"
-    def links():
+    def links(pages):
         return "".join(f'<a href="{address(page)}"' + (' aria-current="page"' if page == current else "")
                        + (' data-document-nav' if page in ("architecture.html", BRAND_PAGE) else "") + f">{e(title)}</a>"
-                       for page, title in NAVIGATION)
-    star = "" if stars is None else f'<span class="stars" title="{stars:,} stars on GitHub"><span aria-hidden="true">★</span> {compact(stars)}<span class="visually-hidden"> stars</span></span>'
-    github = f'<a class="github" href="{REPOSITORY_URL}" rel="external noopener noreferrer">GitHub{star}</a>'
-    def marks(size):
-        return f'<img class="mark" src="{up}brand/peersus-web.svg" width="{size}" height="{size}" alt="">'
-    brand = (f'<a class="brand" href="{address("index.html")}" aria-label="Peersus home"><span class="brand-line">{marks(44)}'
-             '<span class="word">eersus</span></span><span class="edition">THE TRANSFER PORTAL</span></a>')
-    header = (f'<header class="site-header">{brand}<nav aria-label="Main navigation">{links()}{github}'
-              '<button id="theme" type="button" hidden aria-label="Switch to dark theme">Dark theme</button></nav></header>')
+                       for page, title in pages)
+    star = "" if stars is None else f' <span class="stars" title="{stars:,} stars on GitHub"><span aria-hidden="true">★</span> {compact(stars)}<span class="visually-hidden"> stars</span></span>'
+    # The sign is the first letter of the name.
+    brand = (f'<a class="brand" href="{address("index.html")}" aria-label="Peersus home"><img class="mark" src="{up}{SIGN}" '
+             'width="47" height="47" alt=""><span class="word">eersus</span></a>')
+    # The name leads home, so the menu does not say it again.
+    header = (f'<header class="site-header wrap" id="top">{brand}<nav id="nav" aria-label="Main navigation">{links(NAVIGATION[1:])}</nav>'
+              f'<a class="badge" href="{REPOSITORY_URL}" rel="external noopener noreferrer">GitHub{star}</a>'
+              '<button class="menu" type="button" aria-label="Toggle navigation" aria-controls="nav" aria-expanded="false">Menu</button></header>')
     credits = f' · <a href="{up}architecture/floorplan-MIT.txt">Floorplan (MIT)</a>' if current == "architecture.html" else ""
     map_status = ""
     if current == "architecture.html":
@@ -123,11 +132,12 @@ def chrome(current, html, stars, up=""):
             f'data-check-interval="{ARCHITECTURE_CHECK_HOURS * 60 * 60 * 1000}" '
             f'data-retry-interval="{ARCHITECTURE_RETRY_HOURS * 60 * 60 * 1000}"></span>'
         )
-    footer = (f'<footer><a class="brand" href="{address("index.html")}" aria-label="Peersus home"><span class="brand-line">{marks(32)}'
-              '<span class="word">eersus</span></span></a><p>Move it. Don’t store it.</p>'
-              f'<div>{links()}<a href="{REPOSITORY_URL}" rel="external noopener noreferrer">Source on GitHub</a></div>'
-              f'<small>{map_status}Pre-release · No analytics · No advertising · Apache-2.0 · Typeface Quicksand, <a href="{up}fonts/OFL.txt">SIL Open Font Licence</a>{credits}</small></footer>')
-    return html.replace(HEADER_SLOT, header).replace(FOOTER_SLOT, footer)
+    footer = (f'<footer class="wrap">{brand}<div class="foot-links">{links(NAVIGATION)}'
+              f'<a href="{REPOSITORY_URL}" rel="external noopener noreferrer">Source on GitHub</a><a href="#top">Back to top ↑</a></div>'
+              f'<small>{map_status}Pre-release · No analytics · No advertising · Apache-2.0 · Letters by <a href="{up}fonts/Fraunces-OFL.txt">Fraunces</a> '
+              f'and <a href="{up}fonts/OFL.txt">Quicksand</a>, SIL Open Font Licence{credits}</small></footer>')
+    at = "home" if current == "index.html" else re.sub(r"[^a-z]", "", current.removesuffix("/index.html").removesuffix(".html"))
+    return html.replace("<body>", f'<body data-at="{at}">').replace(HEADER_SLOT, header).replace(FOOTER_SLOT, footer)
 
 
 class Document(HTMLParser):
@@ -485,7 +495,7 @@ def head_metadata(name, html):
     image = f"{SITE_URL}/brand/peersus-social.png"
     tags += [
         f'<link rel="canonical" href="{SITE_URL}{path}">',
-        '<meta name="theme-color" content="#151a3a">',
+        '<meta name="theme-color" content="#000000">',
         '<link rel="apple-touch-icon" href="/brand/peersus-touch.png">',
         '<meta property="og:site_name" content="Peersus">',
         '<meta property="og:type" content="website">',
@@ -497,7 +507,7 @@ def head_metadata(name, html):
         '<meta property="og:image:type" content="image/png">',
         '<meta property="og:image:width" content="1200">',
         '<meta property="og:image:height" content="630">',
-        '<meta property="og:image:alt" content="Peersus: Move it. Don\'t store it. Device to device. Consent first.">',
+        '<meta property="og:image:alt" content="Peersus: files, straight between your devices.">',
         '<meta name="twitter:card" content="summary_large_image">',
         f'<meta name="twitter:title" content="{markup.escape(markup.unescape(title))}">',
         f'<meta name="twitter:description" content="{markup.escape(description)}">',
@@ -549,16 +559,16 @@ def extension_page(entry, page_style, media, stars):
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<meta name="description" content="{e(description[:300])}">'
-        '<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">'
+        '<meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer">'
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'\">"
-        f'<title>{e(title)}</title><link rel="icon" href="../brand/peersus-web.svg" type="image/svg+xml"><link rel="stylesheet" href="../{page_style}">'
+        f'<title>{e(title)}</title><link rel="icon" href="../{SIGN}" type="image/svg+xml"><link rel="stylesheet" href="../{page_style}">'
         # Every page of the site carries the same scripts: a page shown in place of this one starts with what it needs.
         '<script src="../tour.js" defer></script><script src="../store.js" defer></script><script src="../downloads.js" defer></script><script src="../app.js" defer></script>'
         f'<link rel="canonical" href="{SITE_URL}/store/{e(name)}.html"><meta property="og:site_name" content="Peersus"><meta property="og:type" content="website">'
         f'<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description[:300])}"><meta property="og:url" content="{SITE_URL}/store/{e(name)}.html">'
         f'<meta name="twitter:card" content="summary"><script type="application/ld+json">{data}</script></head>'
         f'<body><a class="skip" href="#main">Skip to content</a>{HEADER_SLOT}'
-        f'<main class="document store" id="main"><p class="eyebrow">EXTENSION · v{e(version)}</p><h1>{e(name)}</h1>'
+        f'<main class="document store" id="main"><p class="eyebrow">Extension, version {e(version)}</p><h1>{e(name)}</h1>'
         f'<p class="intro">{e(description)}</p><p>By {e(entry["author"])} · for {e(", ".join(platforms))} · {weight} to download · approved and signed by the maintainer.</p>'
         f'<p class="store-sheet-actions"><a class="store-button store-button-large store-install" href="peersus://store/{e(name)}">Install {e(name)}</a>'
         f'<a class="store-button store-button-large store-button-quiet" href="../store.html#{e(name)}">Open in the store</a></p>'
@@ -647,12 +657,15 @@ def main():
             if not args.test_catalog:
                 destination.write_text(html, encoding="utf-8")
                 continue
-            marker = '<body data-test-catalog="true"><aside class="preview-banner" role="note">Development testing preview · Unpublished prerelease · Public test fixtures only, not production approvals.</aside>'
-            if "<body>" not in html:
+            marker = r'<body\1 data-test-catalog="true"><aside class="preview-banner" role="note">Development testing preview · Unpublished prerelease · Public test fixtures only, not production approvals.</aside>'
+            html, marked = re.subn(r'<body( data-at="[a-z]+")?>', marker, html, count=1)
+            if not marked:
                 raise ValueError(f"Missing preview annotation point: {name}")
-            destination.write_text(html.replace("<body>", marker, 1), encoding="utf-8")
+            destination.write_text(html, encoding="utf-8")
         elif name in generated:
             destination.write_bytes(generated[name])
+        elif name == "style.css":
+            destination.write_text(stylesheet(), encoding="utf-8")
         else:
             shutil.copyfile(SOURCE / name, destination)
     for name, path in BORROWED.items():

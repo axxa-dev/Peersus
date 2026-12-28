@@ -32,7 +32,7 @@ class Staging(unittest.TestCase):
         for name in programs:
             (built / name).write_text("artifact:" + name)
             (built / name).chmod(0o755)
-        for name in ("LICENSE", "NOTICE", "assets/icon/peersus-cu-fundal-dark-preview.png"):
+        for name in ("LICENSE", "NOTICE", "assets/icon/peersus-mark.png"):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("metadata:" + name)

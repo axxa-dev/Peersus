@@ -40,7 +40,7 @@ pub fn entries(view: &View, language: Language, features: Features<'_>) -> Vec<E
             SettingsTab::Overview => {}
             SettingsTab::Device => device(&mut index, view, features),
             SettingsTab::Appearance => {
-                crate::appearance::search(&mut index, view);
+                crate::appearance::search(&mut index);
                 if features.window_bar {
                     use crate::settings_page::{
                         WINDOW, WINDOW_BAR_POSITION, WINDOW_BAR_POSITION_NOTE, WINDOW_BUTTONS,
@@ -53,6 +53,7 @@ pub fn entries(view: &View, language: Language, features: Features<'_>) -> Vec<E
                     index.add(WINDOW_BUTTONS_SIDE, index.tr(WINDOW_BUTTONS_SIDE_NOTE));
                 }
             }
+            SettingsTab::Themes => crate::appearance::search_themes(&mut index, view),
             SettingsTab::Languages => crate::languages_page::search(&mut index, view),
             SettingsTab::Network => crate::relay_choice::search(&mut index),
             SettingsTab::Extensions => extensions(&mut index, view),

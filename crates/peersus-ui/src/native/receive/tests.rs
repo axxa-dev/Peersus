@@ -310,6 +310,41 @@ fn minimum_desktop_can_scroll_the_code_field_clear_of_the_floating_bar() {
 }
 
 #[test]
+fn the_field_that_is_written_in_stays_above_the_keyboard_and_the_page_can_still_be_scrolled() {
+    let mut host = window(&[]);
+    host.resize(PHONE.0, PHONE.1);
+    host.frame();
+    tab(&mut host, "RECEIVE");
+    let seen = |host: &Host| {
+        let field = host.find(Role::TextField, "Paste the code")?;
+        let r = field.bounds;
+        let at = |y| host.scene().target(r.x + r.w / 2., y) == field.target;
+        (field.target.is_some() && at(r.y + 1.) && at(r.y + r.h - 1.)).then_some(r)
+    };
+    click(&mut host, Role::TextField, "Paste the code");
+    host.frame();
+    assert!(seen(&host).is_some());
+
+    // The keyboard of a phone leaves the window its upper half, and says so with a smaller window.
+    host.resize(PHONE.0, 480);
+    host.frame();
+    host.frame();
+    let field = seen(&host).expect("the field is under the keyboard");
+    host.type_text("a");
+    host.frame();
+    assert_eq!(seen(&host), Some(field));
+
+    // Whoever looks at something else on the page meanwhile is not pulled back, whatever is written.
+    host.wheel(200., 200., xen::Scroll::Home);
+    host.frame();
+    host.type_text("b");
+    host.frame();
+    host.frame();
+    assert_eq!(seen(&host), None);
+    assert_eq!(host.app().receive.page.code.text(), "ab");
+}
+
+#[test]
 fn receive_is_ready_on_both_layouts_and_only_opens_a_real_camera() {
     for size in SIZES {
         let mut host = window(&[]);
@@ -1107,7 +1142,9 @@ fn a_raster_is_reused_per_physical_disc_and_preserves_a_compact_invitation() {
         let pixels = picture.resource().bytes();
         assert_eq!(pixels[3], 0, "the corners of the disc must be transparent");
         let luma: Vec<_> = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| if p[3] == 0 { 255 } else { p[1] })
             .collect();
         assert_eq!(
@@ -1188,7 +1225,13 @@ fn surface(host: &Host) -> Option<&xen::Surface> {
 fn submit_code(scanner: &crate::scanner::Scanner, code: &str, at: Instant) {
     let raster = crate::qr::raster(code).unwrap();
     let side = raster.side as usize;
-    let luma = raster.rgba.chunks_exact(4).map(|p| p[1]).collect();
+    let luma = raster
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| p[1])
+        .collect();
     scanner.submit(
         crate::scanner::Frame {
             width: side,
@@ -1625,7 +1668,7 @@ fn the_detached_panel_shares_offers_and_only_outside_notifications_and_a_carry_i
         assert!(!shows(&host, "Internal only"));
         assert!(shows(&host, "Presentation ready"));
         assert_eq!(host.app().caption_height(), Some(0.));
-        assert_eq!(host.scene().window_outline_radius(), Some(16.));
+        assert_eq!(host.scene().window_outline_radii(), Some(16.0.into()));
         for (maximized, fullscreen) in [(true, false), (false, true), (false, false)] {
             let mut state = xen::WindowState::default();
             state.scale = 1.;
@@ -1634,8 +1677,8 @@ fn the_detached_panel_shares_offers_and_only_outside_notifications_and_a_carry_i
             host.window(state);
             host.frame();
             assert_eq!(
-                host.scene().window_outline_radius(),
-                (!(maximized || fullscreen)).then_some(16.)
+                host.scene().window_outline_radii(),
+                (!(maximized || fullscreen)).then(|| 16.0.into())
             );
         }
         click(&mut host, Role::Button, "View files");

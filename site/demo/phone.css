@@ -20,7 +20,7 @@ button{appearance:none;border:0;background:none;padding:0;cursor:pointer}
 .brand{border-left:0;border-bottom-right-radius:28px;padding-left:18px}
 .status{border-right:0;border-bottom-left-radius:28px;padding-right:14px}
 .mark{width:36px;height:36px}
-.word{font:700 28px/1 Quicksand,sans-serif;margin-left:-8px;letter-spacing:-.01em}
+.word{font:700 28px/1 Quicksand,sans-serif;margin-left:-10px;letter-spacing:-.01em}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
 .dot.green{background:var(--green)}.dot.violet{background:var(--violet)}.dot.coral{background:var(--coral)}.dot.blue{background:var(--blue)}
 .gear{width:40px;height:40px;border-radius:50%;background:var(--coral);display:grid;place-items:center;color:#fff}

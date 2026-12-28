@@ -671,7 +671,7 @@ fn phone_corners_cover_the_page_but_their_gap_paints_and_takes_page_presses() {
             matches!(primitive, xen::Primitive::Text { range, y, .. }
                 if scene.text.get(range.clone()) == Some("Peers") && *y >= mark.y + mark.h)
         }));
-        assert_eq!(host.scene().window_outline_radius(), None);
+        assert_eq!(host.scene().window_outline_radii(), None);
         let x = connect.bounds.x + connect.bounds.w * 0.4;
         let y = mark.y + mark.h / 2.;
         let gear_x = gear.x + gear.w / 2.;
@@ -1231,7 +1231,7 @@ fn back_uses_each_press_time_even_without_an_intervening_frame() {
 }
 
 #[test]
-fn the_intro_emblem_grows_with_its_glow_but_not_its_button() {
+fn the_intro_sign_grows_but_not_its_button() {
     let (owner, snapshots, _commands) = owner(false);
     snapshots.send_modify(|current| Arc::make_mut(current).settings.reduced_motion = false);
     let mut host = Headless::new(App::new(owner).unwrap(), 1200, 780);
@@ -1244,16 +1244,12 @@ fn the_intro_emblem_grows_with_its_glow_but_not_its_button() {
     };
     let start = host.find(Role::Button, "Start").unwrap().bounds;
     assert_eq!(scale(&host), Some(0.55));
-    let [tile]: [_; 1] = casters(&host, 32.).try_into().unwrap();
-    let rim = |host: &mut Headless<App>| rgb(host, (1200, 780), tile.x - 2., tile.y + tile.h / 2.);
-    let before = rim(&mut host);
     after(&mut host, view::Popup::DURATION_MS / 4);
     let expected = 0.55 + 0.45 * view::Popup::at(0.25).opacity;
     assert!((scale(&host).unwrap() - expected).abs() < 0.001);
     shot(&mut host, "chrome-intro-arriving");
     after(&mut host, view::Popup::DURATION_MS * 3 / 4);
     assert_eq!(scale(&host), None);
-    assert_ne!(rim(&mut host), before);
     assert_eq!(host.find(Role::Button, "Start").unwrap().bounds, start);
 }
 
@@ -1265,15 +1261,9 @@ fn tutorial_uses_a_local_owner_and_only_commits_the_name_and_seen_flag() {
     assert!(words(&host, "Make files fly."));
     shot(&mut host, "chrome-intro");
     let size = (1200, 780);
-    let [tile]: [_; 1] = casters(&host, 32.).try_into().unwrap();
-    assert_eq!(casters(&host, 14.), [tile]);
-    let y = tile.y + tile.h / 2.;
-    let rim = rgb(&mut host, size, tile.x - 2., y);
-    let halo = rgb(&mut host, size, tile.x - 17., y);
-    let outside = rgb(&mut host, size, tile.x - 40., y);
     assert!(
-        rim[0] > halo[0] + 20 && halo[2] > outside[2] + 10,
-        "{rim:?} {halo:?} {outside:?}"
+        casters(&host, 32.).is_empty() && casters(&host, 14.).is_empty(),
+        "the sign stands on the dialog itself, without a plate or a glow"
     );
     host.resize(540, 230);
     host.frame();
@@ -1835,7 +1825,9 @@ msgstr "SAU ALEGE UN DISPOZITIV SALVAT"
         if width == 390 {
             let portal = host.find(Role::Button, "ALEGE FIȘIERE").unwrap();
             let nav = host.find(Role::Tab, "SEND").unwrap().bounds;
-            host.wheel(195., 50., Scroll::End);
+            // Beside the sign and the name, where the page itself is under the pointer.
+            let name = host.find(Role::Image, "Peersus").unwrap().bounds;
+            host.wheel(name.x + name.w + 4., 50., Scroll::End);
             host.frame();
             let moved = host.find(Role::Button, "ALEGE FIȘIERE").unwrap();
             assert!(moved.bounds.y < portal.bounds.y);
@@ -2350,7 +2342,7 @@ fn native_frame_follows_both_caption_edges_and_the_actual_maximise_state() {
         let gear = host.find(Role::Button, "Settings").unwrap().bounds;
         let (x, y) = (gear.x + 16., gear.y + 16.);
         let scene = host.scene();
-        assert_eq!(scene.window_outline_radius(), Some(12.));
+        assert_eq!(scene.window_outline_radii(), Some(12.0.into()));
         assert_eq!(scene.window_border(), 6.);
         assert!(!scene.window_drag_at(x, y));
         assert_eq!(scene.cursor_at(x, y), Some(xen::Cursor::Pointer));
@@ -2368,7 +2360,7 @@ fn native_frame_follows_both_caption_edges_and_the_actual_maximise_state() {
         window.maximized = true;
         host.window(window);
         host.frame();
-        assert_eq!(host.scene().window_outline_radius(), None);
+        assert_eq!(host.scene().window_outline_radii(), None);
         assert_eq!(host.scene().window_border(), 0.);
         assert!(host.find(Role::Button, "Restore window").is_some());
         if edge == DesktopBarPosition::Bottom {
@@ -2378,7 +2370,7 @@ fn native_frame_follows_both_caption_edges_and_the_actual_maximise_state() {
         window.fullscreen = true;
         host.window(window);
         host.frame();
-        assert_eq!(host.scene().window_outline_radius(), None);
+        assert_eq!(host.scene().window_outline_radii(), None);
         assert_eq!(host.scene().window_border(), 0.);
         window.fullscreen = false;
         window.minimized = true;
@@ -2391,7 +2383,7 @@ fn native_frame_follows_both_caption_edges_and_the_actual_maximise_state() {
         host.window(window);
         host.frame();
         assert!(host.app().chrome.focused && host.app().chrome.visible);
-        assert_eq!(host.scene().window_outline_radius(), Some(12.));
+        assert_eq!(host.scene().window_outline_radii(), Some(12.0.into()));
         assert!(host.find(Role::Button, "Maximise window").is_some());
         host.press(Pointer::Mouse, x, y);
         // A little travel is still a hold in this app, including the last pixel
@@ -2435,7 +2427,7 @@ fn large_type_and_landscape_reveal_the_last_recipient_and_back_restores_the_choi
         app.chrome.held = true;
         let mut host = Headless::new(app, width, height);
         host.frame();
-        assert_eq!(host.scene().window_outline_radius(), None);
+        assert_eq!(host.scene().window_outline_radii(), None);
         press(&mut host, Role::Button, "Start");
         press(&mut host, Role::Button, "Show the tutorial");
         circle(&mut host, false);

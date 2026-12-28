@@ -224,7 +224,7 @@ fn uses_system_fallback_when_quicksand_lacks_glyphs() {
         north, capital,
         "different characters must not both render the missing-glyph box"
     );
-    assert!(capital.chunks_exact(4).any(|rgba| rgba[3] == 255));
+    assert!(capital.as_chunks::<4>().0.iter().any(|rgba| rgba[3] == 255));
 }
 
 #[test]
@@ -263,7 +263,7 @@ fn a_line_that_stands_is_kept_as_drawn_and_one_left_out_is_dropped() {
             .to_vec()
     };
     let first = draw(&frame("Peersus", 1.));
-    assert!(first.chunks_exact(4).any(|rgba| rgba[3] == 255));
+    assert!(first.as_chunks::<4>().0.iter().any(|rgba| rgba[3] == 255));
     assert_eq!(
         draw(&frame("Peersus", 1.)),
         first,
@@ -340,6 +340,6 @@ fn lines_past_the_budget_are_drawn_and_not_kept() {
     let alone = render_fixture(&mut Renderer::default(), DisplayList::parse(&last).unwrap())
         .unwrap()
         .to_vec();
-    assert!(alone.chunks_exact(4).any(|rgba| rgba[3] == 255));
+    assert!(alone.as_chunks::<4>().0.iter().any(|rgba| rgba[3] == 255));
     assert_eq!(crowded, alone);
 }

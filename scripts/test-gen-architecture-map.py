@@ -227,19 +227,19 @@ assert.deepEqual(checkGeometry({...good,wires:pair,ports:[]}), []);
         text = (self.output_dir / 'index.html').read_text()
         match = re.search(r'<style id="site-style">(.*?)</style>', text, re.S)
         self.assertIsNotNone(match)
-        self.assertEqual(match[1], (ROOT / 'site/style.css').read_text())
+        self.assertEqual(match[1], runpy.run_path(str(ROOT / 'site/build.py'))['stylesheet']())
         self.assertIn('<main class="document store" id="main">', text)
         self.assertEqual(re.findall(r'<h1\b[^>]*>', text), ['<h1 class="visually-hidden">'])
         self.assertRegex(text, r'<header id="legend"[^>]*>\s*<div[^>]*><h2 id="board-title"')
-        self.assertRegex(text, r'<footer><span class="brand"[^>]*><span class="brand-line"><img class="mark\b')
-        self.assertRegex(text, r'<header class="site-header"><span class="brand"[^>]*><span class="brand-line"><img class="mark\b')
+        self.assertRegex(text, r'<footer class="wrap"><span class="brand"[^>]*><img class="mark\b')
+        self.assertRegex(text, r'<header class="site-header wrap"[^>]*><span class="brand"[^>]*><img class="mark\b')
 
     def test_offline_chrome_does_not_link_unbuilt_checkout_pages(self):
         text = (self.output_dir / 'index.html').read_text()
-        header = re.search(r'<header class="site-header">(.*?)</header>', text, re.S)[1]
-        footer = re.search(r'<footer>(.*?)</footer>', text, re.S)[1]
+        header = re.search(r'<header class="site-header wrap"[^>]*>(.*?)</header>', text, re.S)[1]
+        footer = re.search(r'<footer class="wrap">(.*?)</footer>', text, re.S)[1]
         self.assertNotIn('href=', header)
-        self.assertEqual(re.findall(r'href="([^"]+)"', footer), ['licenses/quicksand-OFL-1.1.txt'])
+        self.assertEqual(re.findall(r'href="([^"]+)"', footer), ['licenses/fraunces-OFL-1.1.txt'])
 
     def test_data_only_reads_only_covered_repository_inputs_and_writes_no_viewer(self):
         workflow = ROOT / '.github/workflows/architecture-map.yml'
@@ -324,19 +324,19 @@ finally:
                     self.unlicensed.append('executable script')
 
             def handle_data(self, data):
-                if 'data:font/' in data and self.current_notice != 'licenses/quicksand-OFL-1.1.txt':
+                if 'data:font/' in data and self.current_notice != 'licenses/fraunces-OFL-1.1.txt':
                     self.unlicensed.append('embedded font')
 
         assets = Assets()
         assets.feed((self.output_dir / 'index.html').read_text())
         self.assertEqual(assets.unlicensed, [])
-        self.assertLessEqual({'licenses/floorplan-MIT.txt', 'licenses/quicksand-OFL-1.1.txt'}, assets.notices)
+        self.assertLessEqual({'licenses/floorplan-MIT.txt', 'licenses/fraunces-OFL-1.1.txt'}, assets.notices)
         on_disk = {f.relative_to(self.output_dir).as_posix() for f in (self.output_dir / 'licenses').iterdir() if f.is_file()}
         self.assertEqual(on_disk, assets.notices)
         self.assertEqual((self.output_dir / 'licenses/floorplan-MIT.txt').read_bytes(),
                          (ROOT / 'site/architecture/floorplan-MIT.txt').read_bytes())
-        self.assertEqual((self.output_dir / 'licenses/quicksand-OFL-1.1.txt').read_bytes(),
-                         (ROOT / 'crates/peersus-ui/assets/fonts/OFL.txt').read_bytes())
+        self.assertEqual((self.output_dir / 'licenses/fraunces-OFL-1.1.txt').read_bytes(),
+                         (ROOT / 'site/fonts/Fraunces-OFL.txt').read_bytes())
 
     def test_check_reports_stale_and_missing_files_without_creating_or_replacing_them(self):
         mod = runpy.run_path(str(SCRIPT))
@@ -349,7 +349,7 @@ finally:
             self.assertEqual((directory / 'map.json').read_bytes(), b'unrelated stale bytes')
             self.assertFalse((directory / 'index.html').exists())
             for name in ('map.json', 'index.html', 'graph.json', 'licenses/floorplan-MIT.txt',
-                         'licenses/quicksand-OFL-1.1.txt'):
+                         'licenses/fraunces-OFL-1.1.txt'):
                 self.assertIn(name, report.getvalue())
 
     def test_rules_reject_guest_runtime_dependency_and_real_host_predicate(self):

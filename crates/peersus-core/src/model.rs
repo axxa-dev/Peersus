@@ -941,6 +941,11 @@ pub enum Command {
     /// The text of the language file the windows are shown in (`languages.shown_file`), as held: what a window reads its words
     /// from. Refused while they are shown in English. A window asks once for each `languages.revision`, as for a picture.
     LanguageText {},
+    /// Fetch the themes that are offered. Only a person asks for it: nothing fetches them on its own.
+    ThemesRefresh {},
+    /// The file with the themes that were fetched last, as held (read it with [`crate::themes::read_offer`]). Refused while
+    /// there is none. A window asks once for each `themes.revision`.
+    ThemesText {},
     /// Development builds only: save a private catalog source and apply it immediately.
     #[cfg(feature = "private-store")]
     ConfigurePrivateStore {
@@ -1104,6 +1109,9 @@ pub struct Snapshot {
     /// are here. Nothing from an older owner.
     #[serde(default)]
     pub kept_layers: Vec<KeptLayers>,
+    /// The views of other applications that extensions name for their pages (`peersus.views`). Nothing from an older owner.
+    #[serde(default)]
+    pub shown_views: Vec<ShownView>,
     /// The paired devices that were brought near, where that is looked for (see `nearby`). Nothing from an older owner,
     /// and nothing while the switch is off.
     #[serde(default)]
@@ -1112,6 +1120,9 @@ pub struct Snapshot {
     /// owner, read as English with nothing held.
     #[serde(default)]
     pub languages: LanguageState,
+    /// The themes that are offered. Absent from an older owner's state.
+    #[serde(default)]
+    pub themes: ThemesState,
     /// Crash capture of the owner and the crash reports this device holds. Nothing from an older owner.
     #[serde(default)]
     pub diagnostics: DiagnosticsState,
@@ -1213,6 +1224,20 @@ pub enum LanguageStatus {
     Failed,
 }
 
+/// Where fetching the themes that are offered has got to. The themes themselves are asked for with [`Command::ThemesText`]:
+/// there may be hundreds, and this state is sent whenever anything changes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThemesState {
+    #[serde(default)]
+    pub fetching: bool,
+    /// Why the last fetch brought nothing, a sentence this application chose.
+    #[serde(default)]
+    pub error: Option<String>,
+    /// Changes whenever other themes are held, so that a window reads them again. 0 while there are none.
+    #[serde(default)]
+    pub revision: u64,
+}
+
 /// Languages as a window draws and uses them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LanguageState {
@@ -1256,6 +1281,14 @@ pub struct KeptLayers {
     /// Changes whenever any layer of the extension does, and is never the same twice from one owner (nor, but for chance, from two).
     /// Opaque: only whether it is the same as the one a window holds means anything. Never zero.
     pub stamp: u64,
+}
+
+/// A view of another application that an extension names for its pages (`peersus.views`), for the window that borrows it. Only
+/// what an extension is allowed to show is in a snapshot, so a window gives back what is no longer in one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShownView {
+    pub plugin: PluginId,
+    pub show: peersus_api::views::Show,
 }
 
 /// What an extension keeps for its drawings, as [`Command::LayerIndex`] answers: every layer's id with the stamp of the content kept
@@ -2119,8 +2152,10 @@ mod tests {
             relay_probes: Default::default(),
             page_views: Vec::new(),
             kept_layers: Vec::new(),
+            shown_views: Vec::new(),
             nearby: Default::default(),
             languages: Default::default(),
+            themes: Default::default(),
             diagnostics: Default::default(),
         }
     }

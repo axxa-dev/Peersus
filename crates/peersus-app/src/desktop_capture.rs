@@ -22,8 +22,18 @@ use reis::{
     ei,
     event::{DeviceCapability, EiEvent},
 };
-use std::{collections::HashMap, num::NonZeroU32, os::unix::net::UnixStream, path::PathBuf};
+use std::{
+    collections::HashMap,
+    num::NonZeroU32,
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
 use tokio::sync::mpsc;
+
+mod connection;
+use connection::Connection;
 
 /// What the capture saw.
 #[derive(Clone, Debug, PartialEq)]
@@ -172,6 +182,27 @@ impl Wheel {
 /// The capture, while it runs. Dropping it ends the session.
 pub struct Capture {
     orders: mpsc::UnboundedSender<Order>,
+    thread: Option<JoinHandle<()>>,
+}
+
+/// How long the application, when it ends, waits for the desktop to let go of the last session. The person may be reading the
+/// question whether this application may take the input, and that is not waited for.
+const LEAVING: Duration = Duration::from_secs(1);
+
+impl Drop for Capture {
+    /// The process may end right after this, and its connection with it: see [`Connection`].
+    fn drop(&mut self) {
+        self.orders = mpsc::unbounded_channel().0;
+        let until = Instant::now() + LEAVING;
+        while self
+            .thread
+            .as_ref()
+            .is_some_and(|thread| !thread.is_finished())
+            && Instant::now() < until
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 }
 
 impl Capture {
@@ -179,7 +210,7 @@ impl Capture {
     /// runs, so they are asked once.
     pub fn start(events: mpsc::UnboundedSender<Sample>, token: PathBuf) -> Self {
         let (orders, receive) = mpsc::unbounded_channel();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("peersus-capture".into())
             .spawn(move || {
                 let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
@@ -191,7 +222,7 @@ impl Capture {
                 runtime.block_on(run(receive, events, token));
             })
             .ok();
-        Self { orders }
+        Self { orders, thread }
     }
 
     /// The barriers to set; none takes nothing.
@@ -217,7 +248,7 @@ enum Ended {
 }
 
 /// How long after a session was lost another is made, unless the barriers change first.
-const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
+const AGAIN_AFTER: Duration = Duration::from_secs(5);
 
 async fn run(
     mut orders: mpsc::UnboundedReceiver<Order>,
@@ -325,7 +356,20 @@ async fn session(
         "Desktop input capture session opened"
     );
     let mut enabled = false;
-    let ended = serve(&portal, &session, barriers, orders, events, &mut enabled).await;
+    let mut connection = None;
+    let ended = serve(
+        &portal,
+        &session,
+        barriers,
+        orders,
+        events,
+        &mut enabled,
+        &mut connection,
+    )
+    .await;
+    if let Some(connection) = connection {
+        connection.done().await;
+    }
     let _ = session.close().await;
     match ended {
         Err(_) if enabled => Ok(Ended::Lost),
@@ -333,7 +377,8 @@ async fn session(
     }
 }
 
-/// Set the barriers of an open session, enable it and follow it until it ends. `enabled` is set once the desktop may take the pointer.
+/// Set the barriers of an open session, enable it and follow it until it ends. `enabled` is set once the desktop may take the
+/// pointer, and `connection` as soon as there is one: whoever called lets go of it.
 async fn serve(
     portal: &InputCapture,
     session: &Session<InputCapture>,
@@ -341,6 +386,7 @@ async fn serve(
     orders: &mut mpsc::UnboundedReceiver<Order>,
     events: &mpsc::UnboundedSender<Sample>,
     enabled: &mut bool,
+    connection: &mut Option<Connection>,
 ) -> Result<Ended, Box<dyn std::error::Error>> {
     let zones = portal
         .zones(session, Default::default())
@@ -360,10 +406,7 @@ async fn serve(
         .await?
         .response()?;
     let fd = portal.connect_to_eis(session, Default::default()).await?;
-    let context = ei::Context::new(UnixStream::from(fd))?;
-    let (_connection, mut input) = context
-        .handshake_tokio("io.peersus.Peersus", ei::handshake::ContextType::Receiver)
-        .await?;
+    let input = connection.insert(Connection::open(UnixStream::from(fd)).await?);
     // Listened to before enabling: the desktop may hand the pointer over at once.
     let mut activated = portal.receive_activated().await?;
     let mut deactivated = portal.receive_deactivated().await?;
@@ -421,7 +464,7 @@ async fn serve(
                     added.seat.bind_capabilities(
                         DeviceCapability::Pointer | DeviceCapability::Keyboard | DeviceCapability::Scroll | DeviceCapability::Button,
                     );
-                    context.flush()?;
+                    input.flush()?;
                     continue;
                 }
                 if active.is_none() {

@@ -1819,6 +1819,57 @@ fn observed_and_unobserved_boxes_do_not_leak_wheels_or_contacts_to_each_other() 
 }
 
 #[test]
+fn a_box_placed_with_at_keeps_its_turn_and_only_an_overlay_is_raised() {
+    let full = json!({"unit":"percent","value":10000});
+    // A probe of the whole page, placed before what the page shows: it measures and must take nothing.
+    let page = |over: Json| {
+        node(
+            json!({"k":"box","style":{"width":full,"height":full},"children":[
+                {"k":"box","id":"probe","observe":["size"],"style":{"at":[0,0],"width":full,"height":full}},
+                {"k":"box","style":{"width":full,"height":full,"clip":true,"background":"surface"},"children":[
+                    {"k":"button","id":"new","label":"New"},
+                    {"k":"box","id":"row","observe":["press"],"style":{"width":full,"height":{"unit":"px","value":60}}}
+                ]},
+                over
+            ]}),
+        )
+    };
+    let covers = |raise: bool| json!({"k":"box","id":"cover","observe":["press"],"style":{"at":[0,0],"overlay":raise,"width":full,"height":full}});
+    let pressed = |tree: Node, role: Role, id: &str| {
+        let mut h = host(tree, DESKTOP);
+        let (x, y) = centre(region(&h, role, id));
+        h.click(x, y);
+        h.app()
+            .pages
+            .said()
+            .iter()
+            .filter(|event| !matches!(event, Event::Size { .. }))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let nothing = || json!({"k":"divider"});
+    let press = |id: &str| vec![Event::Press { id: id.into() }];
+    assert_eq!(pressed(page(nothing()), Role::Button, "New"), press("new"));
+    assert_eq!(pressed(page(nothing()), Role::Button, "row"), press("row"));
+    assert_eq!(
+        pressed(page(covers(false)), Role::Button, "row"),
+        press("cover")
+    );
+
+    // Named first, only the one that asks to be raised lies over what follows it.
+    let before = |raise: bool| {
+        node(
+            json!({"k":"box","style":{"width":full,"height":full},"children":[
+                covers(raise),
+                {"k":"box","id":"row","observe":["press"],"style":{"width":full,"height":{"unit":"px","value":60}}}
+            ]}),
+        )
+    };
+    assert_eq!(pressed(before(false), Role::Button, "row"), press("row"));
+    assert_eq!(pressed(before(true), Role::Button, "row"), press("cover"));
+}
+
+#[test]
 fn a_sample_flood_is_bounded_and_does_not_consume_the_release_or_an_ordinary_action() {
     let mut h = host(
         node(

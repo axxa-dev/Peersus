@@ -853,8 +853,10 @@ mod tests {
             );
             assert!(
                 batch
-                    .chunks_exact(2)
-                    .all(|pair| pair[0].event == outward && pair[1].event == inward)
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .all(|[out, back]| out.event == outward && back.event == inward)
             );
             batch.clear();
         }

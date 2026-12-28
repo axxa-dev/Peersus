@@ -8,6 +8,8 @@ use rustix::{
     io::Errno,
 };
 use std::{
+    cell::Cell,
+    cmp::Reverse,
     collections::{BTreeMap, HashMap},
     ffi::OsStr,
     io::Read,
@@ -21,7 +23,9 @@ use std::{
 
 pub(crate) const MAX_ROOTS: usize = 32;
 pub(crate) const ROOTS_PER_EXTENSION: usize = 8;
-const MAX_NODES: usize = 4096;
+/// The most files and folders of a share that one device knows by number at a time. As many as fill a table of 16,384 places,
+/// which is seven of every eight: one more would double it. Under 5 MB when full.
+const MAX_NODES: usize = 14 * 1024;
 const MAX_COOKIES: usize = 512;
 const MAX_RELATIVE_BYTES: usize = 2048;
 const MAX_SCANNED_PER_PAGE: usize = 512;
@@ -259,10 +263,12 @@ fn fault(error: Errno) -> Fault {
 
 #[derive(Clone)]
 struct Node {
-    path: PathBuf,
+    path: Box<Path>,
     kind: Kind,
     identity: Identity,
     parent: u64,
+    /// The operation that used it last, as [`Reader::clock`] counts them.
+    used: Cell<u64>,
 }
 
 #[derive(Clone, Copy)]
@@ -289,6 +295,8 @@ pub(crate) struct Reader {
     next_node: u64,
     next_file: u64,
     next_cookie: u64,
+    /// How many operations there were.
+    clock: u64,
 }
 
 impl Reader {
@@ -306,10 +314,11 @@ impl Reader {
 
     pub(crate) fn with_binding(root: Arc<Directory>, access: DirectoryAccess) -> Self {
         let node = Node {
-            path: PathBuf::new(),
+            path: Path::new("").into(),
             kind: Kind::Directory,
             identity: root.identity,
             parent: ROOT,
+            used: Cell::new(0),
         };
         Self {
             root,
@@ -320,6 +329,7 @@ impl Reader {
             next_node: ROOT,
             next_file: 0,
             next_cookie: 0,
+            clock: 0,
         }
     }
 
@@ -333,6 +343,7 @@ impl Reader {
         bytes: &[u8],
         live: &impl Fn() -> bool,
     ) -> (Answer, Vec<u8>) {
+        self.clock += 1;
         let intent = Intent::from(&op);
         match self.operation(op, intent, bytes, live) {
             Ok(value) => {
@@ -512,6 +523,7 @@ impl Reader {
 
     fn resolve(&self, inode: u64) -> Result<(OwnedFd, Stat, Kind), Fault> {
         let node = self.nodes.get(&inode).ok_or(Fault::Stale)?;
+        self.mark(inode);
         let (fd, stat, kind) = self.root.resolve(&node.path)?;
         if kind != node.kind || Identity::from(&stat) != node.identity {
             return Err(Fault::Stale);
@@ -532,23 +544,74 @@ impl Reader {
         }) {
             *id
         } else {
-            if self.nodes.len() >= MAX_NODES {
-                return Err(Fault::Busy);
-            }
+            self.make_room()?;
             let id = increment(&mut self.next_node)?;
             self.nodes.insert(
                 id,
                 Node {
-                    path,
+                    path: path.into_boxed_path(),
                     kind,
                     identity,
                     parent,
+                    used: Cell::new(self.clock),
                 },
             );
             self.children.insert(key, id);
             id
         };
+        self.mark(inode);
         attributes(inode, &stat, kind)
+    }
+
+    /// This one is in use, and so is every folder above it.
+    fn mark(&self, mut inode: u64) {
+        while let Some(node) = self.nodes.get(&inode)
+            && node.used.replace(self.clock) != self.clock
+        {
+            inode = node.parent;
+        }
+    }
+
+    /// A place for one more. When there is none, the quarter used longest ago is let go of: a folder of projects holds more files
+    /// than are known at a time, and a share that refused every new one stayed useless until it was mounted again. The other
+    /// device is told that a number let go of is stale, and its system finds the file again by its path. Never let go of are the
+    /// root, a file that is open and what this very operation names.
+    fn make_room(&mut self) -> Result<(), Fault> {
+        if self.nodes.len() < MAX_NODES {
+            return Ok(());
+        }
+        let open = self.access.open_nodes();
+        let mut old: Vec<_> = self
+            .nodes
+            .iter()
+            .filter(|(id, node)| **id != ROOT && node.used.get() < self.clock && !open.contains(id))
+            // A folder was used whenever something in it was; between the two, what is inside goes first.
+            .map(|(id, node)| {
+                let depth = node.path.components().count();
+                (node.used.get(), Reverse(depth), *id)
+            })
+            .collect();
+        old.sort_unstable();
+        old.truncate(MAX_NODES / 4);
+        if old.is_empty() {
+            return Err(Fault::Busy);
+        }
+        for (_, _, id) in old {
+            self.nodes.remove(&id);
+        }
+        self.forget_missing();
+        // A table that things were taken out of doubles before it is full again; one made anew does not.
+        self.nodes = std::mem::take(&mut self.nodes).into_iter().collect();
+        self.children = std::mem::take(&mut self.children).into_iter().collect();
+        Ok(())
+    }
+
+    /// Nothing is kept about a node that is no longer known.
+    fn forget_missing(&mut self) {
+        self.children.retain(|_, id| self.nodes.contains_key(id));
+        self.access.retain(|inode| self.nodes.contains_key(&inode));
+        self.cookies
+            .retain(|_, cursor| self.nodes.contains_key(&cursor.directory));
     }
 
     fn page(&mut self, inode: u64, after: u64) -> Result<Answer, Fault> {

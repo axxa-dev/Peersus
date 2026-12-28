@@ -50,7 +50,7 @@ enum Request {
 
 async fn pick(request: Request) -> Result<(File, String), &'static str> {
     let id = NEXT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| "Selection identifiers exhausted")?;
     let (send, receive) = oneshot::channel();
     {

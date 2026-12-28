@@ -243,6 +243,7 @@ impl<'a> Frame<'a> {
             let sheet = rooms.chrome.sheet();
             let room = slot.body.band(start, slot.body.h - height);
             rooms.peers.prompt = self.question_stack(view, room);
+            guests.lent.corner = Self::bell(view, &slot, rooms.chrome);
             let entrance = self.page_entrance(rooms.chrome);
             let rise = if self.form == Form::Wide {
                 8. * (1. - entrance)
@@ -272,6 +273,7 @@ impl<'a> Frame<'a> {
                             scroll,
                             Guests {
                                 pages: guests.pages,
+                                lent: &mut *guests.lent,
                                 ..guests
                             },
                             shared.chosen,

@@ -150,6 +150,7 @@ fn page_named(name: &str) -> Option<(Page, SettingsTab)> {
         "history" => (Page::Transfers, SettingsTab::default()),
         "device" => (Page::Settings, SettingsTab::Device),
         "appearance" => (Page::Settings, SettingsTab::Appearance),
+        "themes" => (Page::Settings, SettingsTab::Themes),
         _ => return None,
     })
 }

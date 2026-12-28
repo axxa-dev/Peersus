@@ -12,7 +12,7 @@ use nix::{
 use std::{
     collections::HashSet,
     fs,
-    io::{BufRead, Write},
+    io::{BufRead, Cursor, Write},
     path::{Path, PathBuf},
     process::ExitCode,
     time::{Duration, Instant},
@@ -269,6 +269,7 @@ impl Watch {
     }
 }
 
+/// Writes the minidump of the stopped `process`, without what it worked with (see [`report`]).
 fn write_dump(
     path: &Path,
     process: Pid,
@@ -276,20 +277,27 @@ fn write_dump(
     signal: Signal,
     code: i32,
 ) -> Result<(), String> {
-    let mut file = report::private_file(path).map_err(|error| error.to_string())?;
     let mut writer = minidump_writer::minidump_writer::MinidumpWriterConfig::new(
         process.as_raw(),
         blamed.as_raw(),
     );
     writer
         .set_minidump_size_limit(report::SIZE_LIMIT)
-        .stop_timeout(STOP_WAIT);
-    let result = writer
-        .write(&mut file)
-        .map(|_| ())
+        .stop_timeout(STOP_WAIT)
+        // Every word on a stack that is neither an address in the program nor a small number is written over.
+        .sanitize_stack();
+    // In memory until it is fit to be kept: a helper that is stopped half way leaves nothing of it on the disk.
+    let mut dump = Cursor::new(Vec::new());
+    let written = writer
+        .write(&mut dump)
+        .map(drop)
         .map_err(|error| error.to_string());
-    if file.metadata().is_ok_and(|meta| meta.len() > 0) {
-        let _ = report::mark_signal(&mut file, signal as u32, code);
+    let mut dump = dump.into_inner();
+    if report::finish(&mut dump, signal as u32, code).is_none() {
+        return written.and(Err("it could not be cleaned of the program's data".into()));
     }
-    result
+    report::private_file(path)
+        .and_then(|mut file| file.write_all(&dump))
+        .map_err(|error| error.to_string())?;
+    written
 }

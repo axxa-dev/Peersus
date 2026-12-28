@@ -233,7 +233,8 @@ fn start_owner(
                             .with_languages(peersus_app::languages::Languages::new(
                                 directory,
                                 peersus_app::languages::RELEASE,
-                            )),
+                            ))
+                            .with_themes(peersus_app::themes::Themes::new(directory)),
                         client,
                     )
                 })
@@ -260,6 +261,7 @@ fn start_owner(
             own,
             nearby::PhoneRadio::default(),
             bridge::window_in_front,
+            bridge::in_front,
         ));
         let client_for_serve = client.clone();
         tokio::spawn(async move {
@@ -279,6 +281,8 @@ async fn tell_screen(client: peersus_app::runtime::Client) {
     // `None` until something was told: the first answer is always said, even "no screen".
     let mut told: Option<Option<(u32, u32)>> = None;
     loop {
+        // A phone whose screen is off is not turned, and nobody changes its settings.
+        bridge::awake().await;
         let size = tokio::task::spawn_blocking(bridge::screen_size)
             .await
             .ok()
@@ -313,6 +317,7 @@ async fn tell_screen(client: peersus_app::runtime::Client) {
 async fn tell_language(client: peersus_app::runtime::Client) {
     let mut told = None;
     loop {
+        bridge::awake().await;
         let language = tokio::task::spawn_blocking(bridge::device_language)
             .await
             .ok()
@@ -768,6 +773,7 @@ pub fn android_main(app: AndroidApp) {
             UiModeNight::No => Some(false),
             _ => None,
         };
+        let executor = owner._executor.handle().clone();
         let last = std::sync::Arc::new(std::sync::Mutex::new(first));
         let started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         std::sync::Arc::new(move || {
@@ -776,6 +782,8 @@ pub fn android_main(app: AndroidApp) {
             if !started.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 return *last.lock().ok()?;
             }
+            // Behind another application, or with the screen off, no frame is drawn: this thread waits here until one can be.
+            executor.block_on(bridge::in_front());
             let mut remembered = last.lock().ok()?;
             if let Some(now) = bridge::dark_mode_now() {
                 *remembered = Some(now);

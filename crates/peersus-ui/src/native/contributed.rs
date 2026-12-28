@@ -27,6 +27,7 @@ use super::{
     canvas::{Canvases, Metrics},
     flow::{BUTTON, Flow, PageArea, WHEEL_STEP},
     icons,
+    lent::Lent,
     shell::{Frame, NAME_WIDTH, Rgb, Tab, ink, mixed},
 };
 use crate::native::scrollbar::Viewport;
@@ -84,6 +85,7 @@ struct Document {
 /// What the pages need of the window besides the scene.
 pub(super) struct Guests<'a> {
     pub(super) pages: &'a mut Pages,
+    pub(super) lent: &'a mut Lent,
     pub(super) link: Option<&'a Link>,
     pub(super) metrics: Metrics,
 }
@@ -211,7 +213,9 @@ fn unwrapped(node: &Node) -> &Node {
 
 fn style_of(node: &Node) -> Option<&Style> {
     match unwrapped(node) {
-        Node::Box { style, .. } | Node::Canvas { style, .. } => Some(style),
+        Node::Box { style, .. } | Node::Canvas { style, .. } | Node::View { style, .. } => {
+            Some(style)
+        }
         _ => None,
     }
 }
@@ -219,6 +223,12 @@ fn style_of(node: &Node) -> Option<&Style> {
 /// Placed over its parent rather than after its siblings.
 fn floats(node: &Node) -> bool {
     style_of(node).is_some_and(|style| style.overlay || style.at.is_some())
+}
+
+/// Drawn over its siblings and pressed before them, wherever it stands among them. One that only has a place of its own
+/// (`at`) keeps its turn: what comes after it lies over it.
+fn raised(node: &Node) -> bool {
+    style_of(node).is_some_and(|style| style.overlay)
 }
 
 /// The share of the room left along its parent's direction that this child asks for.
@@ -390,7 +400,7 @@ impl Frame<'_> {
             plan.height()
         });
         let rect = flow.take(height);
-        let mut painter = Painter::new(self, pages, &plan, view, link, metrics, rect);
+        let mut painter = Painter::new(self, pages, None, &plan, view, link, metrics, rect);
         painter.document(node.as_deref(), rect, rect);
         painter.finish(node.as_deref());
         pages.page.plan = plan;
@@ -408,6 +418,7 @@ impl Frame<'_> {
     ) -> super::flow::PageRange {
         let Guests {
             pages,
+            lent,
             link,
             metrics,
         } = guests;
@@ -448,12 +459,15 @@ impl Frame<'_> {
             if pages.page.scroll_by != 0. {
                 scroll.scroll(Scroll::Pixels(std::mem::take(&mut pages.page.scroll_by)));
             }
+            let height = area.top + plan.height() + 2. * margin.1 + area.bottom;
+            scroll.fit(area.viewport.h, height, self.wheel_step());
+            scroll.follow(rect);
             // Register the document's own scroller first. Nested registrations take precedence.
             self.watch_scroll(area.viewport, Action::PageScroll);
             scroll.content(
                 self.scene,
                 area.viewport,
-                area.top + plan.height() + 2. * margin.1 + area.bottom,
+                height,
                 self.wheel_step(),
                 Action::PageScroll,
                 |scene, moved| {
@@ -465,10 +479,13 @@ impl Frame<'_> {
         } else if fills {
             clip = clip.intersect(body);
         }
-        let mut painter = Painter::new(self, pages, &plan, view, link, metrics, rect);
+        let lent = Some(lent);
+        let before = self.faces.written.take();
+        let mut painter = Painter::new(self, pages, lent, &plan, view, link, metrics, rect);
         painter.document(node.as_deref(), origin, clip);
         painter.finish(node.as_deref());
         if !fills && node.is_some() {
+            self.keep_written(scroll, rect, before);
             self.scrollbar(area.viewport, scroll, Action::PageScroll);
         }
         pages.page.plan = plan;

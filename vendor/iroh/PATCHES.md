@@ -76,3 +76,26 @@ Removal: drop this copy when a released iroh fills the `observer` at once, stops
 report while idle. Until then, at every iroh update: copy the new source, make the same changes, and run
 `cargo test --locked -p peersus-net --test idle_reports -- --ignored --nocapture` (it fails when a report that is not
 full opens new connections to the relays). Upstream `main` (395220b, 2026-12-10) still had the empty `observer`.
+
+# A device that sleeps reports every five minutes
+
+`src/endpoint.rs` `Endpoint::set_resting`, `src/socket.rs` `resting`, `last_report`, `RESTING_REPORT_INTERVAL`: while the
+application says that its device rests (a phone whose screen is off), the periodic report runs every five minutes, not
+every 20 to 26 seconds. On a phone the kept connection does not survive between two reports, so every second one probed
+all relays again: with four relays of which three did not answer, about 43 KB of handshakes a time, and a radio that
+never slept. A change of the network still makes a report at once, and so does the application when the device wakes.
+The five minutes are counted from when a periodic report begins: a report that finds what the last one found, or nothing
+at all, is not told to the actor, so a device that reaches no relay would otherwise go on reporting at the usual pace.
+`cargo test --locked -p peersus-net --test resting_reports` counts them with a relay that never answers.
+
+The accepted cost: a public address that changes without the device noticing, while it sleeps, is told to others up to
+five minutes late; they reach it through the relay meanwhile.
+
+# The pulse of a path can be set
+
+`src/socket/remote_map/remote_state/path_watcher.rs` `Path::set_pulse`: the keep-alive and the idle time of one open path,
+which upstream fixes at 5 s and 15 s. The application slows both ends down while one of them sleeps, and gives a path
+through a relay 30 s in either case: a relay that restarts, or a phone that changes networks, is back within that time, and
+the path it carried is then still there.
+
+Removal: when a released iroh offers the two settings.

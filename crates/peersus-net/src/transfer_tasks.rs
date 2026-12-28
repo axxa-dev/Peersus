@@ -537,6 +537,22 @@ impl TransferTasks {
         Ok(stopped)
     }
 
+    /// Whether any transfer is in a state `wanted` names, by the same rule as [`Self::snapshot`] and with nothing copied: this is
+    /// asked every second for as long as the application runs, and the history may be long.
+    pub fn any(&self, history: &History, wanted: impl Fn(&TransferState) -> bool) -> bool {
+        history.entries().iter().any(|record| {
+            let moving = self
+                .pending
+                .get(&record.id)
+                .is_some_and(|pending| pending.progress.load(Ordering::Relaxed) > 0);
+            wanted(if moving {
+                &TransferState::Running
+            } else {
+                &record.state
+            })
+        })
+    }
+
     /// Merge volatile counters without writing history for every data chunk.
     pub fn snapshot(&self, history: &History) -> Vec<Transfer> {
         history

@@ -33,6 +33,7 @@ pub mod crash_watch;
 ))]
 pub mod incident;
 mod place;
+pub mod system_copy;
 /// A bounded, private record of the session's own events, for the Diagnostics page.
 pub mod trail;
 

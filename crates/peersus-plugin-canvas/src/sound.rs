@@ -258,7 +258,7 @@ mod tests {
             if written == 0 {
                 return frames;
             }
-            for frame in buffer[..written as usize].chunks_exact(4) {
+            for frame in buffer[..written as usize].as_chunks::<4>().0 {
                 frames.push([
                     i16::from_le_bytes([frame[0], frame[1]]),
                     i16::from_le_bytes([frame[2], frame[3]]),

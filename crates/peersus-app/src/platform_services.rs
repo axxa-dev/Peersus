@@ -14,7 +14,7 @@ pub mod selected_media;
 /// Staged inputs from different facilities must never redeem each other's IDs.
 pub fn next_context() -> Result<u64, &'static str> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    NEXT.fetch_update(
+    NEXT.try_update(
         std::sync::atomic::Ordering::Relaxed,
         std::sync::atomic::Ordering::Relaxed,
         |value| value.checked_add(1),

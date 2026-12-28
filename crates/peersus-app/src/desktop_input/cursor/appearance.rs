@@ -54,7 +54,7 @@ impl Appearance {
             });
         let mut appearance = image.unwrap_or_else(|| Self::fallback(size));
         if connection.setup().image_byte_order == ImageOrder::MSB_FIRST {
-            for pixel in appearance.pixels.chunks_exact_mut(4) {
+            for pixel in appearance.pixels.as_chunks_mut::<4>().0 {
                 pixel.reverse();
             }
         }
@@ -199,12 +199,8 @@ mod tests {
     fn fallback_matches_size_and_keeps_transparent_background() {
         let arrow = Appearance::fallback(48);
         assert_eq!((arrow.width, arrow.height), (48, 48));
-        assert!(arrow.pixels.chunks_exact(4).any(|pixel| pixel[3] == 0));
-        assert!(
-            arrow
-                .pixels
-                .chunks_exact(4)
-                .any(|pixel| pixel == [255, 255, 255, 255])
-        );
+        let pixels = arrow.pixels.as_chunks::<4>().0;
+        assert!(pixels.iter().any(|[.., alpha]| *alpha == 0));
+        assert!(pixels.contains(&[255_u8; 4]));
     }
 }

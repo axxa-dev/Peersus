@@ -38,7 +38,7 @@ in rustPlatform.buildRustPackage {
     done
     install -Dm644 packaging/linux/dev.axxa.Peersus.desktop "$out/share/applications/dev.axxa.Peersus.desktop"
     install -Dm644 packaging/linux/dev.axxa.Peersus.metainfo.xml "$out/share/metainfo/dev.axxa.Peersus.metainfo.xml"
-    install -Dm644 assets/icon/peersus-cu-fundal-dark-preview.svg "$out/share/icons/hicolor/scalable/apps/dev.axxa.Peersus.svg"
+    install -Dm644 assets/icon/peersus-mark.svg "$out/share/icons/hicolor/scalable/apps/dev.axxa.Peersus.svg"
   '';
   meta = { license = pkgs.lib.licenses.asl20; platforms = pkgs.lib.platforms.linux; mainProgram = "peersus"; };
 }

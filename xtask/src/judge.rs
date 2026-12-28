@@ -193,7 +193,7 @@ fn numbers(value: &Value, path: &str, into: &mut impl FnMut(&str, Option<f64>)) 
 fn side(values: &[f64], higher_is_better: bool) -> (f64, Option<f64>) {
     let least = values.iter().copied().fold(f64::INFINITY, f64::min);
     let most = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let spread = (values.len() > 1 && least > 0.0).then(|| (most - least) / least * 100.0);
+    let spread = (values.len() > 1 && least > 0.0).then_some((most - least) / least * 100.0);
     (if higher_is_better { most } else { least }, spread)
 }
 

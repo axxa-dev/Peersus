@@ -1,6 +1,6 @@
 //! The labels and hints indexed by Settings search.
 const TITLE: &str = "Capture crashes";
-const NOTE: &str = "On Linux, capture saves a local minidump if Peersus or this window crashes. Minidumps contain process memory; share them only with someone you trust. Development text reports are separate from this switch.";
+pub(crate) const NOTE: &str = "On Linux, capture saves a local minidump if Peersus or this window crashes. It tells where the program was. The data it worked with is left out; the values it was started with and the names of your files are replaced with [redacted]. Share it only with someone you trust. Development text reports are separate from this switch.";
 const OPEN_FOLDER: &str = "Open folder";
 const REFRESH: &str = "Refresh reports";
 const DELETE: &str = "Delete reports";

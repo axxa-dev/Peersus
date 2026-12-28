@@ -393,7 +393,8 @@ impl Frame<'_> {
         let end = top.h * 0.375;
         let controls_w = padding + group + status_width + end;
         let caption = self.width(word, 26., true);
-        let word_start = view::MARK - 8.;
+        // The mark is the name's first letter: the rest begins where its bowl ends.
+        let word_start = view::MARK - 6.5;
         let max_mark = (top.w - controls_w - if wide { 144. } else { 12. }).max(view::MARK + 6.);
         let mark_w = (padding + word_start + caption + end).min(max_mark);
         let right = top.x + top.w;
@@ -445,8 +446,7 @@ impl Frame<'_> {
                         .name("Peersus")
                         .target(action),
                     |s| {
-                        if let Some(picture) = crate::native::mark(crate::icon::for_light(p.header))
-                        {
+                        if let Some(picture) = crate::native::mark() {
                             (&picture).paint(s, logo);
                         } else {
                             s.quad(logo, 12., ink(p.send));

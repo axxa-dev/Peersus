@@ -10,6 +10,8 @@ pub enum SettingsTab {
     Overview,
     Device,
     Appearance,
+    /// The colours: light, dark or a theme of one's own, the themes others made, and the editor of one.
+    Themes,
     /// The languages: the one shown, how far each is translated, downloading, importing and sharing one.
     Languages,
     Network,
@@ -24,10 +26,11 @@ pub enum SettingsTab {
 
 impl SettingsTab {
     /// Every tab, in the order of the list.
-    pub const ALL: [SettingsTab; 10] = [
+    pub const ALL: [SettingsTab; 11] = [
         SettingsTab::Overview,
         SettingsTab::Device,
         SettingsTab::Appearance,
+        SettingsTab::Themes,
         SettingsTab::Languages,
         SettingsTab::Network,
         SettingsTab::Extensions,
@@ -43,10 +46,11 @@ impl SettingsTab {
     }
 
     pub(super) fn listed(phone: bool) -> &'static [SettingsTab] {
-        const PHONE: [SettingsTab; 8] = [
+        const PHONE: [SettingsTab; 9] = [
             SettingsTab::Overview,
             SettingsTab::Device,
             SettingsTab::Appearance,
+            SettingsTab::Themes,
             SettingsTab::Languages,
             SettingsTab::Network,
             SettingsTab::Extensions,
@@ -62,6 +66,7 @@ impl SettingsTab {
             SettingsTab::Overview => "Overview",
             SettingsTab::Device => "Device",
             SettingsTab::Appearance => "Appearance",
+            SettingsTab::Themes => "Themes",
             SettingsTab::Languages => "Languages",
             SettingsTab::Network => "Network",
             SettingsTab::Extensions => "Extensions",

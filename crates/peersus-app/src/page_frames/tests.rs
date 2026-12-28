@@ -124,10 +124,12 @@ async fn finished_frames_over_the_dimension_or_byte_limit_are_refused_at_the_hea
         let start = FRAME_PREFIX_BYTES + key.canvas.len();
         for (field, value) in
             wire[start..start + 12]
-                .chunks_exact_mut(4)
+                .as_chunks_mut()
+                .0
+                .iter_mut()
                 .zip([width, height, width * 4])
         {
-            field.copy_from_slice(&value.to_le_bytes());
+            *field = value.to_le_bytes();
         }
         // No payload: accepting the layout would read past the header instead of rejecting it.
         let error = relay

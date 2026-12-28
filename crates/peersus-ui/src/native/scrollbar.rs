@@ -91,6 +91,16 @@ pub(super) struct Viewport<T = ListState> {
     // Freya also revealed the indicator on a mouse move over the document, not only the lane.
     reveal: bool,
     moved: Option<Instant>,
+    kept: Option<Kept>,
+}
+
+/// The field that is written in, as it was last painted: which it is, where in the content it stands, and how high the room
+/// was that it had.
+struct Kept {
+    field: Action,
+    top: f32,
+    height: f32,
+    room: f32,
 }
 
 pub(super) type StripViewport = Viewport<StripState>;
@@ -107,7 +117,49 @@ impl<T> DerefMut for Viewport<T> {
     }
 }
 
+/// What is seen above and under a field that a page was moved to.
+const AROUND: f32 = 12.;
+
 impl Viewport {
+    /// Once it is known how high the content is, and before it is painted: where the room is another than the one the field
+    /// was last written in, as when a phone's keyboard takes the lower half of the window, the field stands in it from the
+    /// first frame on. After painting is too late. What is out of sight is not painted, and a field that is not painted
+    /// loses the keyboard, which gives the room back, and so on without end.
+    pub(super) fn follow(&mut self, room: Rect) {
+        if let Some(kept) = self.kept.as_mut().filter(|kept| kept.room != room.h) {
+            kept.room = room.h;
+            let (top, height) = (kept.top, kept.height);
+            self.show(top, height, room.h);
+        }
+    }
+
+    /// Whether it had to move for the field that is `written` in to stand in `room`. Only a field or a room it does not know
+    /// moves it: in between the person scrolls as they like.
+    fn keep(&mut self, written: Option<(Action, Rect)>, room: Rect) -> bool {
+        let now = written.map(|(field, place)| Kept {
+            field,
+            top: place.y - room.y + self.list.offset(),
+            height: place.h,
+            room: room.h,
+        });
+        let before = std::mem::replace(&mut self.kept, now);
+        match &self.kept {
+            Some(now) if before.is_none_or(|b| b.field != now.field || b.room != now.room) => {
+                let (top, height) = (now.top, now.height);
+                self.show(top, height, room.h)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether it had to move for this part of the content to stand in a room of that height, with something around it.
+    fn show(&mut self, top: f32, height: f32, room: f32) -> bool {
+        let (offset, height) = (self.list.offset(), height + 2. * AROUND);
+        let at = top - AROUND - offset;
+        let by = at - at.clamp(0., (room - height).max(0.));
+        by != 0. && self.list.scroll_to(offset + by)
+    }
+
     pub(super) fn input(&mut self, event: Event) -> bool {
         if let Event::Scroll(by) = event {
             let changed = self.list.scroll(by);
@@ -170,6 +222,24 @@ impl<T> Viewport<T> {
 }
 
 impl Frame<'_> {
+    /// Ends a place that scrolls, whose content was painted: the field in it that is written in stands in `room`, the part of
+    /// that place nothing covers, also once a phone's keyboard takes the lower half of the window. `before` is what was taken
+    /// from `Faces::written` before that content.
+    pub(super) fn keep_written(
+        &mut self,
+        scroll: &mut Viewport,
+        room: Rect,
+        before: Option<(Action, Rect)>,
+    ) {
+        let written = self.faces.written.take();
+        if scroll.keep(written, room) {
+            self.scene.request_frame_in(Duration::ZERO);
+        } else {
+            // A place around this one may have to move as well.
+            self.faces.written.set(written.or(before));
+        }
+    }
+
     /// Register before painting children: their own hover handlers have precedence.
     pub(super) fn watch_scroll(&mut self, view: Rect, action: Action) {
         if self.form == crate::view::Form::Wide
@@ -266,7 +336,7 @@ impl Frame<'_> {
         let thickness = 5. + 3. * t;
         let coverage = t * 220. / 255.;
         // Inverse-surface roles are independent of the custom accent.
-        let (idle, hover, pressed) = if crate::icon::for_light(p.background) {
+        let (idle, hover, pressed) = if is_light(p.background) {
             (125, 110, 90)
         } else {
             (135, 150, 170)
@@ -324,6 +394,11 @@ impl Frame<'_> {
             .paint(self.scene, lane);
         track
     }
+}
+
+/// Whether what is drawn on this ground must be darker than it to be seen.
+fn is_light(ground: (u8, u8, u8)) -> bool {
+    0.299 * f32::from(ground.0) + 0.587 * f32::from(ground.1) + 0.114 * f32::from(ground.2) > 140.
 }
 
 fn recently_moved(scene: &mut Scene<Action>, at: Instant) -> bool {

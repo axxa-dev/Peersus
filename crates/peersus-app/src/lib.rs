@@ -85,6 +85,7 @@ mod selected_directory;
 #[cfg_attr(target_os = "macos", path = "service/macos.rs")]
 #[cfg_attr(windows, path = "service/windows.rs")]
 pub mod service;
+mod shown_views;
 #[cfg(target_os = "linux")]
 pub mod sleep;
 mod sound_output;
@@ -97,6 +98,7 @@ pub mod store_service;
 pub mod store_trust;
 pub mod surfaces;
 pub mod system_readings;
+pub mod themes;
 pub mod transfer_events;
 #[cfg(not(target_os = "android"))]
 pub mod update_install;

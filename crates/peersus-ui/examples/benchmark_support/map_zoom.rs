@@ -431,7 +431,7 @@ impl Phase {
                 (
                     name.to_owned(),
                     json!({"cpu_us_total":total,"cpu_us_per_slot":total / bins.len() as f64,
-                    "cpu_us_per_settled_publish":(answers != 0).then(|| total / answers as f64),
+                    "cpu_us_per_settled_publish":(answers != 0).then_some(total / answers as f64),
                     "cpu_percent_of_one_core":100. * total / elapsed_us,"slots":stats(&mut bins),
                     "cpu_us_by_slot":by_slot}),
                 )

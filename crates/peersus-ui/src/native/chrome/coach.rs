@@ -356,7 +356,7 @@ impl Practice {
                 let box_ = flow.take(110.);
                 if flow.draw
                     && frame.scene.visible(box_).h > 0.
-                    && let Some(mark) = crate::native::mark(crate::icon::for_light(p.raised))
+                    && let Some(mark) = crate::native::mark()
                 {
                     let duration = Duration::from_millis(view::Popup::DURATION_MS);
                     let rise = if self.reduced {
@@ -365,14 +365,9 @@ impl Practice {
                         frame.scene.entrance(self.entered, duration)
                     };
                     let center = (box_.x + box_.w / 2., box_.y + box_.h / 2.);
-                    let tile = Rect::new(center.0 - 52., center.1 - 52., 104., 104.);
+                    let sign = Rect::new(center.0 - 48., center.1 - 48., 96., 96.);
                     frame.scene.scale_about(center, 0.55 + 0.45 * rise, |s| {
-                        s.opacity(0.12 + 0.88 * rise, |s| {
-                            s.shadow(tile, 30., outer_shadow(0., 14., 0., ink(p.send), 130));
-                            s.shadow(tile, 30., outer_shadow(0., 32., 5., ink(p.receive), 115));
-                            s.quad(tile, 30., ink(p.raised));
-                            (&mark).paint(s, tile.inset(13., 13.));
-                        });
+                        s.opacity(0.12 + 0.88 * rise, |s| (&mark).paint(s, sign));
                     });
                 }
             }

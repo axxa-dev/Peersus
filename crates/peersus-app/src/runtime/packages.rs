@@ -342,12 +342,7 @@ impl Runtime {
 
     /// Whether nothing a restart would cut short is under way.
     pub(super) fn idle(&self) -> bool {
-        self.network.pairing().is_empty()
-            && !self
-                .network
-                .transfers()
-                .iter()
-                .any(|transfer| transfer.state == TransferState::Running)
+        self.network.pairing().is_empty() && !self.network.transferring()
     }
 
     /// Begin looking for a release. Returns at once; [`Self::finish_update`] verifies what was found.
@@ -537,6 +532,20 @@ impl Runtime {
     /// Fetch what languages need, if anything: the offer of this release when it is not held, the file of the language
     /// wanted when it is offered and not held, or the one `asked` for. One fetch at a time, in a task; [`crate::languages`]
     /// checks and keeps what it brings on the loop.
+    /// A person asked for the themes that are offered. One fetch at a time: another press while it runs asks for nothing more.
+    pub(super) fn refresh_themes(&mut self) -> Result<(), &'static str> {
+        let store = self.store.as_ref().ok_or(NO_THEMES)?;
+        let themes = self.themes.as_mut().ok_or(NO_THEMES)?;
+        if self.theme_tasks.is_empty() {
+            let fetcher = store.fetcher.clone();
+            themes.began();
+            self.theme_tasks
+                .spawn(async move { crate::themes::fetch(fetcher.as_ref()).await });
+            self.publish();
+        }
+        Ok(())
+    }
+
     pub(super) fn automatic_languages(&mut self, asked: Option<Language>) {
         if !self.language_tasks.is_empty() {
             return;

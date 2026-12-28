@@ -214,6 +214,10 @@ final class StoreDownload {
         if (name.equals("languages-tree")) {
             return URI.create(root + "git/trees/languages?recursive=1");
         }
+        // The themes that are offered: one file, on a branch that may not be there yet.
+        if (name.equals("themes")) {
+            return URI.create(root + "contents/themes/themes.json?ref=themes");
+        }
         if (name.startsWith("store-blob-")) {
             String sha = name.substring("store-blob-".length());
             if (!sha.matches("[0-9a-f]{40}")) throw new IOException("The source blob is not valid");
@@ -256,10 +260,12 @@ final class StoreDownload {
         }
         URI api = apiAddress(name);
         HttpURLConnection connection = open(api == null ? address(name) : api, true,
-                api == null || name.startsWith("store-blob-") ? "application/vnd.github.raw+json" : "application/vnd.github+json");
+                api == null || name.startsWith("store-blob-") || name.equals("themes")
+                        ? "application/vnd.github.raw+json" : "application/vnd.github+json");
         try {
-            boolean release = name != null && (name.startsWith("store-release-") || name.startsWith("app-release-"));
-            if (api != null && release && connection.getResponseCode() == 404) {
+            boolean optional = name != null
+                    && (name.startsWith("store-release-") || name.startsWith("app-release-") || name.equals("themes"));
+            if (api != null && optional && connection.getResponseCode() == 404) {
                 if (limit < 4) throw new IOException("What the store sent is larger than allowed");
                 output.write("null".getBytes(StandardCharsets.US_ASCII));
                 return;

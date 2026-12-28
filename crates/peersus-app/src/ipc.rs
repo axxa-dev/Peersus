@@ -754,7 +754,16 @@ impl Front {
 pub async fn attach(
     path: std::path::PathBuf,
 ) -> io::Result<(Client, tokio::task::JoinHandle<bool>)> {
-    let (client, task, _front) = attach_as(path, true).await?;
+    attach_shown(path, tokio::sync::watch::channel(true).1).await
+}
+
+/// [`attach`], for a window whose platform says when nothing of it is on the screen: while `shown` is false the owner is not
+/// asked for its state, and the newest one is there at once when the window is seen again.
+async fn attach_shown(
+    path: std::path::PathBuf,
+    shown: tokio::sync::watch::Receiver<bool>,
+) -> io::Result<(Client, tokio::task::JoinHandle<bool>)> {
+    let (client, task, _front) = attach_as(path, true, shown).await?;
     Ok((client, task))
 }
 
@@ -763,12 +772,13 @@ pub async fn attach(
 pub async fn attach_with_local_frames(
     path: std::path::PathBuf,
     owner: &Client,
+    shown: tokio::sync::watch::Receiver<bool>,
 ) -> io::Result<(Client, tokio::task::JoinHandle<bool>)> {
     let frames = owner
         .page_frames
         .clone()
         .ok_or(io::ErrorKind::InvalidInput)?;
-    let (mut client, task) = attach(path).await?;
+    let (mut client, task) = attach_shown(path, shown).await?;
     client.page_frames = Some(frames);
     Ok((client, task))
 }
@@ -777,7 +787,7 @@ pub async fn attach_with_local_frames(
 pub async fn attach_window(
     path: std::path::PathBuf,
 ) -> io::Result<(Client, tokio::task::JoinHandle<bool>, Front)> {
-    attach_as(path, true).await
+    attach_as(path, true, tokio::sync::watch::channel(true).1).await
 }
 
 /// Connect a surface that is not a window of the application (the panel of an offer): the same state and the same
@@ -785,13 +795,15 @@ pub async fn attach_window(
 pub async fn attach_beside(
     path: std::path::PathBuf,
 ) -> io::Result<(Client, tokio::task::JoinHandle<bool>)> {
-    let (client, task, _front) = attach_as(path, false).await?;
+    let (client, task, _front) =
+        attach_as(path, false, tokio::sync::watch::channel(true).1).await?;
     Ok((client, task))
 }
 
 async fn attach_as(
     path: std::path::PathBuf,
     counted: bool,
+    shown: tokio::sync::watch::Receiver<bool>,
 ) -> io::Result<(Client, tokio::task::JoinHandle<bool>, Front)> {
     use std::sync::Arc;
     use tokio::sync::{mpsc, watch};
@@ -820,7 +832,7 @@ async fn attach_as(
             let mut says = true;
             // Changes come by the watcher below; a command's answer carries none, so that a sample of a
             // finger is not answered with the whole state each time.
-            let mut watcher = tokio::spawn(follow(path.clone(), snapshots.clone()));
+            let mut watcher = tokio::spawn(follow(path.clone(), snapshots.clone(), shown));
             // An older owner does not know a kept or a quiet command and closes without an answer, or answers
             // with something this does not read: the command never ran, so it is asked once more the older way.
             let (mut way, mut line) = (Way::Kept, Line::default());
@@ -942,12 +954,15 @@ async fn told(lease: &mut (impl AsyncRead + Unpin)) -> bool {
 async fn follow(
     path: std::path::PathBuf,
     snapshots: std::sync::Arc<tokio::sync::watch::Sender<std::sync::Arc<Snapshot>>>,
+    mut shown: tokio::sync::watch::Receiver<bool>,
 ) {
     const PACE: Duration = Duration::from_millis(16);
     let mut seen = 0_u64;
     let mut failures = 0_u32;
     let mut polling = false;
     loop {
+        // One that can no longer say is taken as shown.
+        let _ = shown.wait_for(|shown| *shown).await;
         let started = tokio::time::Instant::now();
         let answer = if polling {
             tokio::time::sleep(Duration::from_secs(1)).await;

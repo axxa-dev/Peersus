@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = "dev.axxa.Peersus"
-ICON = "assets/icon/peersus-cu-fundal-dark-preview.svg"
+ICON = "assets/icon/peersus-mark.svg"
 
 def run(*args, **kwargs):
     subprocess.run(args, check=True, cwd=ROOT, **kwargs)
@@ -93,19 +93,9 @@ def included_outside_crates():
 SOURCE_PARTS = list(dict.fromkeys([
     "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE", "build-support", "crates", "vendor", "xtask", ".cargo",
     "packaging/linux", ICON, *included_outside_crates()]))
-# Checkout-only aliases. The bundle itself consumes the literal files and carries no symlinks.
-ALIAS_DIR = "crates/peersus-ui/assets"
-ALIASES = {
-    "peersus-icon.svg": "assets/icon/peersus-transparent-dark-preview.svg",
-    "peersus-logo.svg": "assets/icon/peersus-transparent-dark-preview.svg",
-    "peersus-icon.png": "assets/icon/peersus-transparent-dark-preview.png",
-    "peersus-icon-light.png": "assets/icon/peersus-transparent-light-preview.png",
-}
-
 def stage(destination):
     # Fresh output only: never traverse build output, backups, home or user state.
     destination.mkdir(parents=True, exist_ok=False)
-    aliases = ROOT / ALIAS_DIR
 
     def validate_path(path):
         if path.is_symlink():
@@ -113,18 +103,10 @@ def stage(destination):
         if path.name.startswith(".env") or path.suffix in (".pem", ".key"):
             raise SystemExit("source snapshot contains credential-like file")
 
-    def omitted(folder, entries):
-        skip = []
+    def checked(folder, entries):
         for entry in entries:
-            path = Path(folder) / entry
-            if path.parent == aliases and entry in ALIASES:
-                if path.is_dir() or (path.is_symlink() and (path.readlink().is_absolute()
-                                                           or path.resolve() != ROOT / ALIASES[entry])):
-                    raise SystemExit(f"invalid artwork alias: {path.relative_to(ROOT)}")
-                skip.append(entry)
-            else:
-                validate_path(path)
-        return skip
+            validate_path(Path(folder) / entry)
+        return []
 
     for name in SOURCE_PARTS:
         source = ROOT / name
@@ -132,7 +114,7 @@ def stage(destination):
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_dir():
-            shutil.copytree(source, target, ignore=omitted)
+            shutil.copytree(source, target, ignore=checked)
         else:
             shutil.copy2(source, target)
     # A file the code compiles in but the copy lacks fails only deep in the Flatpak build: refused here.

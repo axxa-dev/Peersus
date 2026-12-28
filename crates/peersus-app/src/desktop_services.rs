@@ -356,13 +356,15 @@ impl Interaction for DesktopInteraction {
 async fn hand_to_desktop_opener(path: PathBuf, refusal: &'static str) -> Result<(), &'static str> {
     let opened = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        tokio::process::Command::new("xdg-open")
-            .arg(&path)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .status(),
+        peersus_diagnostics::system_copy::as_before(|| {
+            tokio::process::Command::new("xdg-open")
+                .arg(&path)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .kill_on_drop(true)
+                .status()
+        }),
     )
     .await;
     match opened {

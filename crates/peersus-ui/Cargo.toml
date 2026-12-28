@@ -44,6 +44,8 @@ required-features = ["demo"]
 
 [dependencies]
 peersus-app = { workspace = true }
+# Borrows the views other applications lend to extensions' pages. On other systems than Linux it says that it cannot.
+xen-lend = { workspace = true }
 peersus-core = { workspace = true }
 peersus-net = { workspace = true }
 peersus-api = { workspace = true }

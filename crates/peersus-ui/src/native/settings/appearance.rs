@@ -17,18 +17,14 @@ use peersus_core::config::{
     CustomTheme, DesktopBarPosition, NamedTheme, Renderer, SettingsPatch, Theme, ThemeBase,
     ThemeColor, WindowButtons, WindowButtonsSide, valid_theme_name,
 };
-use serde::{Deserialize, Serialize};
+use peersus_core::{
+    model::Command,
+    themes::{self, READ_ON, READABLE, Refused},
+};
 use xen::{Align, Description, Element, Event, Rect, Role, Value};
 use xen_kit::motion::Marker;
 
-const MAX_THEME_BYTES: usize = 65_536;
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Document {
-    version: u8,
-    name: String,
-    palette: CustomTheme,
-}
+mod shelf;
 
 /// What the editor has to say after an action. A value and not a text, so that it is said in the language in use at the moment it is
 /// shown, and so that what reads a file on another thread needs no language.
@@ -91,30 +87,21 @@ impl Note {
 }
 
 fn encode(name: &str, palette: &CustomTheme) -> Result<String, Note> {
-    if !valid_theme_name(name) {
-        return Err(Note::Name);
-    }
-    serde_json::to_string_pretty(&Document {
-        version: 1,
+    let theme = NamedTheme {
         name: name.to_owned(),
         palette: palette.clone(),
+    };
+    themes::write(theme).map_err(|why| match why {
+        Refused::Name => Note::Name,
+        _ => Note::NotExported,
     })
-    .map_err(|_| Note::NotExported)
 }
 fn decode(bytes: &[u8]) -> Result<NamedTheme, Note> {
-    if bytes.len() > MAX_THEME_BYTES {
-        return Err(Note::TooLarge);
-    }
-    let document: Document = serde_json::from_slice(bytes).map_err(|_| Note::NotATheme)?;
-    if document.version != 1 {
-        return Err(Note::Version);
-    }
-    if !valid_theme_name(&document.name) {
-        return Err(Note::BadName);
-    }
-    Ok(NamedTheme {
-        name: document.name,
-        palette: document.palette,
+    themes::read(bytes).map_err(|why| match why {
+        Refused::TooLarge => Note::TooLarge,
+        Refused::NotATheme => Note::NotATheme,
+        Refused::Version => Note::Version,
+        Refused::Name => Note::BadName,
     })
 }
 fn hex(rgb: [u8; 3]) -> String {
@@ -142,26 +129,11 @@ fn title(role: ThemeColor) -> &'static str {
         .map_or("", |(_, name)| *name)
 }
 
-/// Text and what it is read on. Only pairs that are always drawn together: a palette may be as odd as its maker likes anywhere else.
-const READ_ON: &[(ThemeColor, ThemeColor)] = &[
-    (ThemeColor::Text, ThemeColor::Background),
-    (ThemeColor::Text, ThemeColor::Surface),
-    (ThemeColor::PortalText, ThemeColor::Portal),
-    (ThemeColor::ButtonText, ThemeColor::Button),
-    (ThemeColor::Warning, ThemeColor::WarningBackground),
-];
-/// The least contrast at which ordinary text is still read, as the accessibility guidelines put it.
-const READABLE: f32 = 4.5;
 /// The first text of a palette that could not be read on what it is drawn on, with that surface.
 fn unreadable(palette: Palette) -> Option<(ThemeColor, ThemeColor)> {
-    let of = |role| {
-        let [r, g, b] = palette.color(role);
-        (r, g, b)
-    };
-    READ_ON
-        .iter()
-        .copied()
-        .find(|&(text, surface)| crate::theme::contrast_ratio(of(text), of(surface)) < READABLE)
+    READ_ON.into_iter().find(|&(text, surface)| {
+        themes::contrast(palette.color(text), palette.color(surface)) < READABLE
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +162,12 @@ pub(crate) enum Act {
     ImportFile,
     #[cfg(not(target_os = "android"))]
     ExportFile,
+    Look,
+    Try(usize),
+    /// Save and discard, where they stand beside the theme that is tried.
+    Keep,
+    Back,
+    Share,
 }
 
 fn id(act: Act) -> super::Action {
@@ -206,6 +184,7 @@ pub(super) struct Appearance {
     removing: Option<String>,
     note: Option<Note>,
     save: Job<Note>,
+    shelf: shelf::Shelf,
     #[cfg(not(target_os = "android"))]
     file: Job<Option<Result<NamedTheme, Note>>>,
     #[cfg(not(target_os = "android"))]
@@ -355,7 +334,7 @@ async fn import_file(link: Link, language: i18n::Language) -> Option<Result<Name
             use std::io::Read;
             let file = std::fs::File::open(path).map_err(|_| Note::NotOpened)?;
             let mut bytes = Vec::new();
-            file.take(MAX_THEME_BYTES as u64 + 1)
+            file.take(themes::MAX_THEME_BYTES as u64 + 1)
                 .read_to_end(&mut bytes)
                 .map_err(|_| Note::NotRead)?;
             decode(&bytes)
@@ -366,8 +345,16 @@ async fn import_file(link: Link, language: i18n::Language) -> Option<Result<Name
 }
 
 impl State {
-    pub(super) fn prepare_appearance(&mut self, _view: &View) {
+    /// Whether what is chosen on these pages can be saved now.
+    fn writable(&self) -> bool {
+        let error = self.link.as_ref().and_then(Link::external_input_error);
+        error.is_none()
+    }
+
+    pub(super) fn prepare_appearance(&mut self, view: &View) {
         let app = &mut self.appearance;
+        app.shelf
+            .prepare(view, self.link.as_ref(), self.redraw.as_ref());
         if let Some(note) = app.save.take() {
             if note == Note::Saved {
                 self.preview_theme = None;
@@ -411,7 +398,30 @@ impl State {
         let settings = &view.settings;
         let fields = &mut self.fields;
         let owner = cx.link.filter(|link| link.external_input_error().is_none());
+        // Whatever else is done is the editor's own again, and so is what is said of it.
+        if !matches!(act, Act::Try(_) | Act::Keep | Act::Back) {
+            app.shelf.trying = None;
+        }
         match act {
+            Act::Look => {
+                app.shelf.share.set(None);
+                cx.ask(Command::ThemesRefresh {});
+            }
+            Act::Try(index) => {
+                let Some(theme) = app.shelf.themes.get(index).cloned() else {
+                    return false;
+                };
+                app.shelf.trying = Some(theme.name.clone());
+                app.adopt(theme, fields);
+                app.note = None;
+                self.preview_theme = Some(app.draft.clone());
+            }
+            Act::Share => app.shelf.share.open(
+                cx,
+                self.platform.open_url.as_ref(),
+                peersus_app::themes::SHARE_URL,
+                super::about::NO_BROWSER,
+            ),
             Act::Theme(theme) => {
                 self.preview_theme = None;
                 patch(
@@ -490,14 +500,14 @@ impl State {
                 app.fill(fields);
                 self.preview_theme = Some(app.draft.clone());
             }
-            Act::Discard => {
+            Act::Discard | Act::Back => {
                 app.draft = settings.custom_theme.clone();
                 app.fill(fields);
                 self.preview_theme = None;
                 app.overwrite = None;
                 app.note = Some(Note::Discarded);
             }
-            Act::Save => app.save(view, fields, cx),
+            Act::Save | Act::Keep => app.save(view, fields, cx),
             Act::Load(index) => {
                 if let Some((name, palette)) = settings.saved_themes.iter().nth(index) {
                     app.adopt(
@@ -583,15 +593,11 @@ impl State {
 }
 
 impl Frame<'_> {
-    pub(super) fn settings_appearance(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
+    /// The colours of the application: which it takes, the themes others made, and the editor of one's own.
+    pub(super) fn settings_themes(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
         let settings = &view.settings;
-        let writable = state
-            .link
-            .as_ref()
-            .and_then(Link::external_input_error)
-            .is_none();
+        let writable = state.writable();
         let app = &mut state.appearance;
-        let reduced = settings.reduced_motion;
         self.section(flow, "THEME");
         let wide = self.form == crate::view::Form::Wide;
         flow.gap(if wide { 14. } else { 12. });
@@ -612,13 +618,26 @@ impl Frame<'_> {
                 modes.map(|(name, mode)| (name, PageAct::Appearance(Act::Theme(mode)))),
                 current,
                 &mut app.theme,
-                reduced,
+                settings.reduced_motion,
                 writable,
             );
         }
         flow.gap(14.);
         self.accent_swatches(flow, settings.accent);
         flow.gap(if wide { 14. } else { 16. });
+        let flags = (state.preview_theme.is_some(), writable);
+        self.card(flow, |frame, flow| {
+            frame.theme_shelf(flow, view, app, &state.fields, flags);
+        });
+        flow.gap(14.);
+        self.theme_editor(flow, view, app, &mut state.fields, writable);
+    }
+
+    pub(super) fn settings_appearance(&mut self, view: &View, flow: &mut Flow, state: &mut State) {
+        let settings = &view.settings;
+        let writable = state.writable();
+        let app = &mut state.appearance;
+        let reduced = settings.reduced_motion;
         if self.form.header_has_window_buttons() {
             self.card(flow, |frame, flow| {
                 frame.words(flow, frame.tr("Window"), 16., frame.palette.text, true);
@@ -680,8 +699,6 @@ impl Frame<'_> {
             let choices = [Auto, first, second, third];
             self.settings_renderer(flow, view, status, app, writable, choices);
         }
-        flow.gap(18.);
-        self.theme_editor(flow, view, app, &mut state.fields, writable);
         flow.gap(16.);
         if !cfg!(target_os = "android") {
             self.setting_toggle(
@@ -954,7 +971,8 @@ impl Frame<'_> {
         let palette = Palette::custom(&app.draft);
         self.setting_title(flow, "CUSTOM THEME");
         self.setting_note(flow,"Choose an element and type its colour. The preview and the whole interface follow as you type; nothing is saved until you save the theme.");
-        if let Some(note) = app.note {
+        // What is said of a theme that is tried stands beside it.
+        if let Some(note) = app.note.filter(|_| app.shelf.trying.is_none()) {
             flow.gap(10.);
             self.words(flow, self.tr(note.text()), 13., p.text, false);
         }
@@ -1889,47 +1907,16 @@ mod bench {
 mod tests {
     use super::*;
     #[test]
-    fn portable_theme_round_trip_keeps_name_base_and_exact_role_without_app_data() {
-        let mut palette = CustomTheme {
-            base: ThemeBase::Light,
-            ..Default::default()
-        };
-        palette.colors.insert(ThemeColor::Header, [12, 34, 56]);
-        let encoded = encode("My theme", &palette).unwrap();
-        let imported = decode(encoded.as_bytes()).unwrap();
-        assert_eq!(
-            imported,
-            NamedTheme {
-                name: "My theme".into(),
-                palette
-            }
-        );
-    }
-    #[test]
-    fn import_rejects_unknown_roles_versions_channels_and_extra_settings() {
+    fn a_theme_that_is_not_exported_or_read_says_why() {
+        assert_eq!(encode("   ", &CustomTheme::default()), Err(Note::Name));
         for (text, why) in [
             (r#"{"version":2,"name":"X","palette":{}}"#, Note::Version),
-            (
-                r#"{"version":1,"name":"X","palette":{"colors":{"unknown":[0,0,0]}}}"#,
-                Note::NotATheme,
-            ),
-            (
-                r#"{"version":1,"name":"X","palette":{"colors":{"header":[999,0,0]}}}"#,
-                Note::NotATheme,
-            ),
-            (
-                r#"{"version":1,"name":"X","palette":{},"settings":{}}"#,
-                Note::NotATheme,
-            ),
             (r#"{"version":1,"name":" X","palette":{}}"#, Note::BadName),
+            ("{}", Note::NotATheme),
+            (&" ".repeat(themes::MAX_THEME_BYTES + 1), Note::TooLarge),
         ] {
-            assert_eq!(decode(text.as_bytes()), Err(why), "{text}");
+            assert_eq!(decode(text.as_bytes()), Err(why));
         }
-        assert_eq!(
-            decode(&vec![b' '; MAX_THEME_BYTES + 1]),
-            Err(Note::TooLarge)
-        );
-        assert_eq!(encode("   ", &CustomTheme::default()), Err(Note::Name));
     }
     #[test]
     fn a_colour_is_six_hexadecimal_digits_with_or_without_the_hash_and_nothing_else() {

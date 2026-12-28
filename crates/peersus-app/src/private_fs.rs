@@ -81,14 +81,11 @@ pub(crate) fn read_no_follow(path: &Path) -> io::Result<fs::File> {
 
 /// Whether `metadata` (from `symlink_metadata`) is a link of any kind.
 pub(crate) fn is_link(metadata: &fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     if metadata.file_attributes() & REPARSE_POINT != 0 {
         return true;
     }
-    false
+    metadata.file_type().is_symlink()
 }
 
 /// Whether the file may be run as a program. Windows decides that by what the file is, so a

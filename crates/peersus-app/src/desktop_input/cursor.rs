@@ -400,7 +400,7 @@ fn enlarge(pixels: &[u8], (width, height): (u16, u16), scale: u16) -> Option<Vec
     let mut out = Vec::with_capacity(w * h * 4 * s * s);
     for row in pixels.chunks_exact(w * 4) {
         let mut line = Vec::with_capacity(w * 4 * s);
-        for pixel in row.chunks_exact(4) {
+        for pixel in row.as_chunks::<4>().0 {
             for _ in 0..s {
                 line.extend_from_slice(pixel);
             }
@@ -544,7 +544,7 @@ mod tests {
         );
         // The tag is there: its box and its white letters.
         let tagged = image_of(first.window, geometry.width, geometry.height);
-        let pixel = |bytes: [u8; 4]| tagged.chunks_exact(4).any(|pixel| pixel == bytes);
+        let pixel = |bytes: [u8; 4]| tagged.as_chunks().0.contains(&bytes);
         assert!(pixel(TAG_BOX.to_le_bytes()), "the tag's box is drawn");
         assert!(pixel(TAG_TEXT.to_le_bytes()), "the tag's letters are drawn");
         let after = conn.query_pointer(root).unwrap().reply().unwrap();

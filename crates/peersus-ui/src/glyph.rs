@@ -28,6 +28,7 @@ pub const ALL: &[(&str, &[u8])] = &[
         "appearance",
         include_bytes!("../assets/icons/appearance.svg"),
     ),
+    ("themes", include_bytes!("../assets/icons/themes.svg")),
     ("network", include_bytes!("../assets/icons/network.svg")),
     (
         "permissions",
@@ -53,6 +54,8 @@ pub const ALL: &[(&str, &[u8])] = &[
     ("location", include_bytes!("../assets/icons/location.svg")),
     ("chat", include_bytes!("../assets/icons/chat.svg")),
     ("volume", include_bytes!("../assets/icons/volume.svg")),
+    ("terminal", include_bytes!("../assets/icons/terminal.svg")),
+    ("split", include_bytes!("../assets/icons/split.svg")),
     // Generic controls an extension's page may show with the application's own pictures: playing a sound, recording,
     // discarding and sending a message.
     ("play", include_bytes!("../assets/icons/play.svg")),
@@ -136,6 +139,11 @@ pub fn layers_of(name: &str) -> Layers {
             Some(include_bytes!("../assets/icons/appearance-soft.svg")),
             Some(include_bytes!("../assets/icons/appearance-cut.svg")),
         ),
+        "themes" => (
+            Some(include_bytes!("../assets/icons/themes-tint.svg")),
+            None,
+            None,
+        ),
         "network" => (
             Some(include_bytes!("../assets/icons/network-tint.svg")),
             None,
@@ -207,7 +215,7 @@ pub fn layers_of(name: &str) -> Layers {
 }
 
 /// The names of the pictures that have layers.
-pub const LAYERED: [&str; 19] = [
+pub const LAYERED: [&str; 20] = [
     "send",
     "receive",
     "peers",
@@ -215,6 +223,7 @@ pub const LAYERED: [&str; 19] = [
     "overview",
     "device",
     "appearance",
+    "themes",
     "network",
     "plugins",
     "permissions",
@@ -242,6 +251,7 @@ pub fn name_of_tab(tab: SettingsTab) -> &'static str {
         SettingsTab::Overview => "overview",
         SettingsTab::Device => "device",
         SettingsTab::Appearance => "appearance",
+        SettingsTab::Themes => "themes",
         SettingsTab::Languages => "languages",
         SettingsTab::Network => "network",
         SettingsTab::Extensions => "plugins",

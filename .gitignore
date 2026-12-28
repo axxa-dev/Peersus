@@ -1,33 +1,45 @@
-/target/
-/templates/*/target/
-/vendor/sctk-adwaita/target/
-# Independent extension sources are developed locally and published only on submission
-# branches that target `extension`; the application branch never tracks them.
-/plugins/
-# A local copy of the `languages` branch (one directory of language files per release); the application branch never
-# tracks it, only the English template under crates/peersus-ui/languages/.
-/languages/
-/.flatpak-builder/
-/.backup/
-/.shots/
-# Raw screenshots taken of devices while testing (they show people's pictures, paired devices and data): local evidence,
-# never tracked. A picture the website shows is chosen, cut and described on its own (docs/website.md).
-/shots/
+# Shared by Peersus, Heresia, Athena, Minerva and Attyx: the same text in each, down to the last section.
+# A rule belongs here only if it can hide no source in any of them; what one project needs goes at its end.
+
+# Build output. `target` has no slash after it because it may be a link to a shared build volume.
+target
 /dist/
-/benchmark-results/
-/.direnv/
 /result
 /result-*
-/android/.gradle/
-/android/local.properties
+/benchmark-results/
+/.flatpak-builder/
+node_modules/
+.wrangler/
+.direnv/
+__pycache__/
+*.py[cod]
+*.profraw
+*.profdata
+*.rs.bk
+
+# Packages made for a release
+/*.tar.gz
+/*.tar.gz.sha256
+*.apk
+*.aab
+*.idsig
+
+# Android. Native libraries are staged under target/android/, never in the sources.
+.gradle/
+.kotlin/
+local.properties
 /android/build/
-/.wrangler/
-/packaging/cloudflare/.wrangler/
-# Legacy native staging is not an input; canonical artifacts live under target/android/.
+/android/*/build/
 /android/app/src/*/jniLibs/
-**/.DS_Store
+
+# The website's local previews
+/site/dist/
+/site/.review/
+
+# Secrets and signing
 .env
 .env.*
+!.env.example
 *.jks
 *.keystore
 *.pem
@@ -37,11 +49,33 @@
 keystore.properties
 google-services.json
 service-account*.json
-__pycache__/
-*.pyc
-.cargo-ok
+
+# Local to one machine or one person. Raw captures can show people's names, pictures and devices.
+/.backup/
+/.shots/
+/shots/
 /vms/
-# Owner-only notes (repository secrets, variables, setup steps); never published.
+/WATCHDOG.yml
+*.serial
+.cargo-ok
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Published from their own branches (`extension`, `languages`, `themes`); the application branch never tracks them. Only the
+# English template and the list the application is compiled with stay.
+/plugins/
+/languages/*
+!/languages/messages.pot
+!/languages/messages.rs
+/themes/
+
+# Private notes and copies of other projects kept for comparison; never published.
 /docs/user/
-# Working notes between the maintainer and the agents, not documentation.
+/reference/
+
+# This project only
+# Working notes between the maintainer and the agents.
 docs/todo/

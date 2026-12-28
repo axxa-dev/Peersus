@@ -462,6 +462,14 @@ what does not fit its English text (placeholders, plural forms, length, control 
 leaving English. A shared translation is uploaded into the release's directory as a pull request; a maintainer reviews it
 and runs `cargo xtask check-languages`, and `cargo xtask languages-offer` writes the offer. See [development](development.md#languages).
 
+## Themes: the same fetcher, NOT signed
+
+The themes that are offered travel the same road: `themes/themes.json` on the `themes` branch, one file and one request, at
+most 512 KiB. It is fetched only when a person asks for it, never on a schedule. Nothing is signed: a theme changes colours
+and nothing else, an unknown field or colour makes it no theme, and one in which the words or the buttons could not be read
+is never listed. A shared theme is uploaded into `themes/` as a pull request; a maintainer looks at it, and
+`cargo xtask themes-offer` writes the list. See [development](development.md#themes).
+
 ## Limits, stated plainly
 
 * **Android** attaches the same store verifier and installer as desktop. Downloads run in a private, non-exported `:store` service using platform HTTPS and a bounded file descriptor, with a 75-second caller deadline. The service is a separate same-UID process, not an adversarial security sandbox. If a build has no verification key it reports "not set up"; the default build has the development key. Local transport and Binder tests do not establish hosted Store deployment or complete phone UX verification.

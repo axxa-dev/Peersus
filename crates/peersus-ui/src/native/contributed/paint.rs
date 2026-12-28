@@ -36,6 +36,13 @@ fn background(frame: &mut Frame<'_>, style: &Style, r: Rect, masked: bool) {
         let corners = if masked { [0.; 4] } else { radii };
         frame.scene.veil(r, corners, ink(fill), alpha);
     }
+    edge(frame, style, r);
+}
+
+/// Its border, which goes over what stands in the box where that has no corners of its own.
+fn edge(frame: &mut Frame<'_>, style: &Style, r: Rect) {
+    let p = frame.palette;
+    let radii = style.radius.map(f32::from);
     if style.border {
         if radii.iter().all(|x| *x == radii[0]) {
             icons::ring(frame.scene, r, radii[0], p.border);
@@ -60,6 +67,8 @@ fn visible(rect: Rect) -> bool {
 pub(super) struct Painter<'a, 'b> {
     frame: &'a mut Frame<'b>,
     pages: &'a mut Pages,
+    /// The views other applications lend: only for the extension's own page.
+    lent: Option<&'a mut Lent>,
     plan: &'a Plan,
     view: &'a View,
     link: Option<&'a Link>,
@@ -68,9 +77,14 @@ pub(super) struct Painter<'a, 'b> {
 }
 
 impl<'a, 'b> Painter<'a, 'b> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "all a page is painted with, each borrowed on its own"
+    )]
     pub fn new(
         frame: &'a mut Frame<'b>,
         pages: &'a mut Pages,
+        lent: Option<&'a mut Lent>,
         plan: &'a Plan,
         view: &'a View,
         link: Option<&'a Link>,
@@ -80,6 +94,7 @@ impl<'a, 'b> Painter<'a, 'b> {
         Self {
             frame,
             pages,
+            lent,
             plan,
             view,
             link,
@@ -113,7 +128,9 @@ impl<'a, 'b> Painter<'a, 'b> {
         let cell = self.plan.cell(at.slot);
         let mut alpha = 1.;
         let mut rounded = None;
-        if let Node::Box { style, .. } | Node::Canvas { style, .. } = node {
+        if let Node::Box { style, .. } | Node::Canvas { style, .. } | Node::View { style, .. } =
+            node
+        {
             alpha = style.opacity.map_or(1., |a| f32::from(a) / 10000.) * cell.reveal;
             if cell.reveal < 1. {
                 clip = clip.intersect(at.rect);
@@ -139,7 +156,9 @@ impl<'a, 'b> Painter<'a, 'b> {
             }
             // An unbounded box permits overflow. Do not mask it or skip the visit of
             // an off-screen subtree: its intervals and visibility observers stay mounted.
-            if (style.clip || cell.scroll || matches!(node, Node::Canvas { .. }))
+            if (style.clip
+                || cell.scroll
+                || matches!(node, Node::Canvas { .. } | Node::View { .. }))
                 && style.radius != [0; 4]
                 && visible(self.frame.scene.visible_bounds(at.rect.intersect(clip)))
             {
@@ -150,6 +169,7 @@ impl<'a, 'b> Painter<'a, 'b> {
             let Self {
                 frame,
                 pages,
+                lent,
                 plan,
                 view,
                 link,
@@ -164,7 +184,9 @@ impl<'a, 'b> Painter<'a, 'b> {
                     });
                 },
                 |frame| {
-                    let mut nested = Painter::new(frame, pages, plan, view, *link, *metrics, *room);
+                    let lent = lent.as_deref_mut();
+                    let mut nested =
+                        Painter::new(frame, pages, lent, plan, view, *link, *metrics, *room);
                     nested.node(node, at, clip, parent);
                 },
             );
@@ -187,6 +209,7 @@ impl<'a, 'b> Painter<'a, 'b> {
                     | Node::PullSwitch { .. }
                     | Node::Devices { .. }
                     | Node::Choice { .. }
+                    | Node::View { .. }
             )
         {
             self.pages
@@ -302,6 +325,14 @@ impl<'a, 'b> Painter<'a, 'b> {
                 let clip = clip.intersect(rect);
                 let index = self.container(at, clip, id, observe, style, true);
                 self.canvas(index, at, clip, style, observe, a11y);
+            }
+            Node::View { id, style } => {
+                if shown {
+                    self.frame
+                        .clipped(clip, |frame| background(frame, style, rect, true));
+                    self.lent(id, style, at, clip.intersect(rect));
+                    self.frame.clipped(clip, |frame| edge(frame, style, rect));
+                }
             }
             Node::Column { children } | Node::Row { children } => {
                 self.children(children, at, rect, clip)
@@ -498,7 +529,7 @@ impl<'a, 'b> Painter<'a, 'b> {
                 let level = if carried {
                     2
                 } else {
-                    usize::from(floats(child))
+                    usize::from(raised(child))
                 };
                 if level != layer {
                     continue;
@@ -597,6 +628,30 @@ impl<'a, 'b> Painter<'a, 'b> {
         }
         index
     }
+    /// A view another application lends, or on a settings card where it is to be found.
+    fn lent(&mut self, id: &str, style: &Style, at: Area, clip: Rect) {
+        let edge = f32::from(style.padding) + if style.border { 1. } else { 0. };
+        let area = at.rect.inset(edge, edge);
+        let Some((plugin, _, _)) = &self.pages.shown else {
+            return;
+        };
+        let Some(lent) = self.lent.as_deref_mut() else {
+            let (p, says) = (
+                self.frame.palette,
+                "This is shown on the extension's own page.",
+            );
+            let says = self.frame.tr(says);
+            self.frame.clipped(clip, |frame| {
+                frame.cut_line(area.band(0., 32.).inset(8., 0.), says, 14., p.muted)
+            });
+            return;
+        };
+        let key = (plugin.clone(), id.to_owned());
+        let writes = self.pages.page.controls.active.is_some();
+        self.frame
+            .clipped(clip, |frame| lent.paint(frame, &key, area, writes));
+    }
+
     fn canvas(
         &mut self,
         index: u16,

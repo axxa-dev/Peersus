@@ -101,6 +101,11 @@ impl Coordinator {
         }
     }
 
+    /// Whether a relay of the tier in use was connected at the last [`Self::tick`].
+    pub(crate) fn was_connected(&self) -> bool {
+        self.last_diagnostics.health == RelayHealth::Connected
+    }
+
     pub(crate) fn diagnostics(&self, endpoint: &Endpoint) -> RelayDiagnostics {
         let statuses = endpoint.home_relay_status().get();
         let matching = || {
@@ -140,6 +145,13 @@ impl Coordinator {
         access: Option<&RelayAccess>,
         may_retry_primary: bool,
     ) -> Result<bool, transport::Error> {
+        if self.policy.order == RelayOrder::Automatic || self.policy.enabled_targets().count() < 2 {
+            // The transport chooses among them, or there is nothing to choose: only what is said of them can change.
+            let diagnostics = self.diagnostics(endpoint);
+            let changed = diagnostics != self.last_diagnostics;
+            self.last_diagnostics = diagnostics;
+            return Ok(changed);
+        }
         let current = self.current_map(access)?;
         let statuses = endpoint.home_relay_status().get();
         let healthy = statuses

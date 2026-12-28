@@ -113,12 +113,12 @@ impl io::Write for CanvasStream {
             let mut blank = 0;
             for y in (0..h - 16).step_by(2) {
                 let row = &bytes[y * w * 4..(y * w + right) * 4];
-                for (x, rgba) in row.chunks_exact(4).enumerate().step_by(2) {
-                    let [r, g, b, _] = <[u8; 4]>::try_from(rgba).unwrap();
-                    blank += usize::from(rgba == SURFACE);
+                for (x, rgba) in row.as_chunks().0.iter().enumerate().step_by(2) {
+                    let [r, g, b, _] = *rgba;
+                    blank += usize::from(*rgba == SURFACE);
                     hash = hash
                         .rotate_left(3)
-                        .wrapping_add(u64::from(u32::from_le_bytes(rgba.try_into().unwrap())));
+                        .wrapping_add(u64::from(u32::from_le_bytes(*rgba)));
                     land += usize::from(b > 105 && g > 65 && r < 70);
                     text += usize::from(r > 180 && g > 170 && b > 160);
                     if r > 150 && g < 95 && b < 125 {

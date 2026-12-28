@@ -43,6 +43,7 @@ pub fn run_main(
     program: &'static str,
     run: impl FnOnce(Vec<u8>, &mut SocketTransport) -> Result<(), RunError>,
 ) {
+    peersus_diagnostics::system_copy::leave_no_core();
     // The same reviewed, bounded categories as the owner's process. A failure
     // to start diagnostics must never keep a plugin module from running.
     let _diagnostics = peersus_diagnostics::init("plugin-worker").ok();

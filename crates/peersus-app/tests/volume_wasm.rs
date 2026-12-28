@@ -127,11 +127,6 @@ impl PlatformServices for FixtureDialogs {
             (None, "Mount a read-write filesystem" | "Mount a read-only filesystem")
                 if self.may_choose_mount() =>
             {
-                let expected_choice = if self.unremembered_mount {
-                    "Do not save this approval for a restart."
-                } else {
-                    "Remember this approval and restore it automatically while it remains valid."
-                };
                 let access = if title == "Mount a read-write filesystem" {
                     "Read and write"
                 } else {
@@ -139,10 +134,21 @@ impl PlatformServices for FixtureDialogs {
                 };
                 [(VOLUME_LABEL, CHOSEN_MOUNT), (SECOND_LABEL, SECOND_MOUNT)].into_iter()
                     .any(|(label, location)| scope == format!(
-                        "Allow extension volume to mount {} here?\n\n{:?}\n\n{access}. Programs may run; device files and set-ID bits are refused. {expected_choice}",
+                        "Allow extension volume to mount {} here?\n\n{:?}\n\n{access}. Programs may run; device files and set-ID bits are refused. Do not save this approval for a restart.",
                         offered_by_publisher(label),
                         self.profile.join(location),
                     ))
+            }
+            (Some(_), "Remember a shared folder") if !self.restart => {
+                [VOLUME_LABEL, SECOND_LABEL].iter().any(|label| {
+                    scope.starts_with(&format!(
+                        "Let extension volume share the folder {label:?} again automatically after a restart"
+                    ))
+                })
+            }
+            (None, "Remember a mount") if !self.restart && !self.unremembered_mount => {
+                scope.starts_with("Let extension volume mount ")
+                    && scope.contains(&format!("{:?}", self.profile.join(CHOSEN_MOUNT)))
             }
             _ => false,
         };
@@ -453,25 +459,29 @@ impl Owner {
         .await;
     }
 
-    async fn toggle(&self, plugin: &PluginId, name: &str) {
-        self.page_until(plugin, |view| {
-            node_find(view, |node| match node {
-                Node::Toggle { id, on: false, .. } if id == name => Some(()),
-                _ => None,
+    /// Switch on the first switch that is off and whose name starts with `prefix`: each share and mount has its own.
+    async fn toggle(&self, plugin: &PluginId, prefix: &str) {
+        let name = self
+            .page_until(plugin, |view| {
+                node_find(view, |node| match node {
+                    Node::Toggle { id, on: false, .. } if id.starts_with(prefix) => {
+                        Some(id.clone())
+                    }
+                    _ => None,
+                })
             })
-        })
-        .await;
+            .await;
         self.page(
             plugin,
             Event::Toggle {
-                id: name.into(),
+                id: name.clone(),
                 on: true,
             },
         )
         .await;
         self.page_until(plugin, |view| {
             node_find(view, |node| match node {
-                Node::Toggle { id, on: true, .. } if id == name => Some(()),
+                Node::Toggle { id, on: true, .. } if *id == name => Some(()),
                 _ => None,
             })
         })
@@ -574,28 +584,39 @@ fn node_find<T>(node: &Node, pick: impl Fn(&Node) -> Option<T> + Copy) -> Option
     })
 }
 
-fn folder_selector(view: &Node, label: &str) -> Option<(String, String)> {
-    let prefix = format!("{label} ·");
-    node_find(view, |node| match node {
-        Node::Column { children } if matches!(children.first(), Some(Node::Text { text, .. }) if text.starts_with(&prefix)) => {
-            children.iter().find_map(|node| match node {
-                Node::Segments { id, chosen, .. } => Some((id.clone(), chosen.clone())),
-                _ => None,
-            })
+/// What `pick` finds in the row of the folder `label`: beside the text that names it, or after that text and before the next
+/// folder's.
+fn beside<T>(node: &Node, label: &str, pick: impl Fn(&Node) -> Option<T> + Copy) -> Option<T> {
+    let children = match node {
+        Node::Column { children } | Node::Row { children } | Node::Box { children, .. } => children,
+        Node::Interval { child, .. } | Node::Tip { child, .. } => {
+            return beside(child, label, pick);
         }
+        _ => return None,
+    };
+    let named = |node: &Node| match node {
+        Node::Text { text, .. } => text.split_once(" ·").map(|(name, _)| name == label),
+        _ => None,
+    };
+    children
+        .iter()
+        .skip_while(|child| named(child) != Some(true))
+        .skip(1)
+        .take_while(|child| named(child).is_none())
+        .find_map(|child| node_find(child, pick))
+        .or_else(|| children.iter().find_map(|child| beside(child, label, pick)))
+}
+
+fn folder_selector(view: &Node, label: &str) -> Option<(String, String)> {
+    beside(view, label, |node| match node {
+        Node::Segments { id, chosen, .. } => Some((id.clone(), chosen.clone())),
         _ => None,
     })
 }
 
 fn folder_button(view: &Node, label: &str, action: &str) -> Option<String> {
-    let prefix = format!("{label} ·");
-    node_find(view, |node| match node {
-        Node::Box { children, .. } if matches!(children.first(), Some(Node::Text { text, .. }) if text.starts_with(&prefix)) => {
-            children.iter().find_map(|node| match node {
-                Node::Button { id, .. } if id.starts_with(action) => Some(id.clone()),
-                _ => None,
-            })
-        }
+    beside(view, label, |node| match node {
+        Node::Button { id, .. } if id.starts_with(action) => Some(id.clone()),
         _ => None,
     })
 }
@@ -989,10 +1010,10 @@ impl VolumeFixture {
 
     async fn share(&self, plugin: &PluginId) -> (Owner, Owner, PeerId) {
         let (publisher, mounter, consumer) = self.ready_owners(plugin).await;
-        publisher.toggle(plugin, "remember-share").await;
         publisher.press(plugin, "add-share").await;
         let (access, state) = publisher.selector(plugin, VOLUME_LABEL).await;
         assert_eq!(state, "off");
+        publisher.toggle(plugin, "remember-share-").await;
         publisher.select(plugin, &access, "read-write").await;
         (publisher, mounter, consumer)
     }
@@ -1046,8 +1067,8 @@ async fn volume_end_to_end() {
     }
     let plugin = PluginId::new("volume").unwrap();
     let (mut publisher, mut mounter, consumer) = rig.share(&plugin).await;
-    mounter.toggle(&plugin, "remember-mount").await;
     let (selected, backing) = rig.first_mount(&mounter, &plugin).await;
+    mounter.toggle(&plugin, "remember-mount-").await;
     let original_volume = selected.splitn(3, '-').last().unwrap();
     let mount = mounter.location();
     let on = |name: &str| mount.join(name).into_os_string().into_string().unwrap();
@@ -1189,10 +1210,10 @@ async fn volume_end_to_end_folder_levels_and_drain_bound() {
     fs::create_dir(&source_b).unwrap();
     let plugin = PluginId::new("volume").unwrap();
     let (mut publisher, mut mounter, consumer) = rig.ready_owners(&plugin).await;
-    publisher.toggle(&plugin, "remember-share").await;
     publisher.press(&plugin, "add-share").await;
     let (access_a, chosen) = publisher.selector(&plugin, VOLUME_LABEL).await;
     assert_eq!(chosen, "off");
+    publisher.toggle(&plugin, "remember-share-").await;
     mounter
         .showing(&plugin, "Shares nothing with this device.")
         .await;
@@ -1230,6 +1251,7 @@ async fn volume_end_to_end_folder_levels_and_drain_bound() {
     publisher.press(&plugin, "add-share").await;
     let (access_b, chosen) = publisher.selector(&plugin, SECOND_LABEL).await;
     assert_eq!(chosen, "off");
+    publisher.toggle(&plugin, "remember-share-").await;
     publisher.select(&plugin, &access_b, "read-only").await;
     let second_mount = mounter
         .page_until(&plugin, |view| folder_button(view, SECOND_LABEL, "mount-"))

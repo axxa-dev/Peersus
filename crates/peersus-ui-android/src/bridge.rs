@@ -686,6 +686,22 @@ fn publish_activity() {
     });
 }
 
+/// Returns once the screen is on: at once when it is.
+pub async fn awake() {
+    let _ = ACTIVITY_STATE
+        .subscribe()
+        .wait_for(|state| state.screen_on)
+        .await;
+}
+
+/// Returns once the window is in front: at once when it is.
+pub async fn in_front() {
+    let _ = ACTIVITY_STATE
+        .subscribe()
+        .wait_for(|state| state.resumed)
+        .await;
+}
+
 pub fn activity_is_foreground() -> bool {
     let state = activity_state();
     state.resumed && state.screen_on

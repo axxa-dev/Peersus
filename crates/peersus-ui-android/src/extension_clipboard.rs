@@ -94,7 +94,7 @@ async fn submit(
     send_to_activity: impl FnOnce(i64, i64) -> Result<(), &'static str>,
 ) -> Result<Answer, &'static str> {
     let id = NEXT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| "Clipboard identifiers exhausted")?;
     let (send, receive) = oneshot::channel();
     {

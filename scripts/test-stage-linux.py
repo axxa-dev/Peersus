@@ -13,7 +13,7 @@ BINARIES = ("peersus", "peersus-ui", "peersus-wasm-host", "peersus-wasm-canvas-h
 METADATA = (
     "packaging/linux/dev.axxa.Peersus.desktop",
     "packaging/linux/dev.axxa.Peersus.metainfo.xml",
-    "assets/icon/peersus-cu-fundal-dark-preview.svg",
+    "assets/icon/peersus-mark.svg",
     "LICENSE",
     "NOTICE",
 )
@@ -55,7 +55,7 @@ class Staging(unittest.TestCase):
             self.assertFalse((output / "share/peersus/plugins").exists(), "the application ships no extension")
             self.assertEqual((output / "share/licenses/peersus/LICENSE").read_text(), "metadata:LICENSE")
             icon = output / "share/icons/hicolor/scalable/apps/dev.axxa.Peersus.svg"
-            self.assertEqual(icon.read_text(), "metadata:assets/icon/peersus-cu-fundal-dark-preview.svg")
+            self.assertEqual(icon.read_text(), "metadata:assets/icon/peersus-mark.svg")
             # Repeating staging must refuse to overwrite an existing distribution.
             repeated = subprocess.run([sys.executable, str(root / "scripts/stage-linux.py")], env=environment, cwd=temporary, capture_output=True, text=True)
             self.assertNotEqual(repeated.returncode, 0)

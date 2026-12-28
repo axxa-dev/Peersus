@@ -114,7 +114,7 @@ fn start(program: &Path, authority: Option<&Path>) -> std::io::Result<tokio::pro
     if let Some(authority) = authority {
         command.env("XAUTHORITY", authority);
     }
-    command.spawn()
+    peersus_diagnostics::system_copy::as_before(|| command.spawn())
 }
 
 /// Show the panel while [`wanted`] holds, for as long as the owner runs. `owner` is the owner's own program.

@@ -333,6 +333,17 @@ impl Runtime {
         })
     }
 
+    /// The views of other applications that windows may borrow now: only for extensions that are still allowed to show them.
+    fn views_shown(&self) -> Vec<peersus_core::model::ShownView> {
+        let allows = Permission::new(HOST, peersus_api::views::CAPABILITY);
+        self.shown_views.snapshot(|plugin| {
+            let held = self.standalone.get(plugin);
+            allows
+                .as_ref()
+                .is_some_and(|show| held.is_some_and(|held| held.allows(show)))
+        })
+    }
+
     /// What extensions keep for their pages' pictures. A read that panicked while holding it left nothing half-written (every
     /// change is one insert or removal), so a poisoned lock is still used.
     pub(super) fn kept_pictures(
@@ -460,11 +471,17 @@ impl Runtime {
             relay_probes: self.network.relay_probes(),
             page_views: self.page_views.snapshot(),
             kept_layers: self.layers.stamps(),
+            shown_views: self.views_shown(),
             nearby,
             languages: self
                 .languages
                 .as_ref()
                 .map(|languages| languages.state(self.settings.current().language))
+                .unwrap_or_default(),
+            themes: self
+                .themes
+                .as_ref()
+                .map(crate::themes::Themes::state)
                 .unwrap_or_default(),
             diagnostics: {
                 let mut diagnostics = self
@@ -630,6 +647,7 @@ impl Runtime {
         let mut next = (**self.snapshots.borrow()).clone();
         next.page_views = self.page_views.snapshot();
         next.kept_layers = self.layers.stamps();
+        next.shown_views = self.views_shown();
         next.errors = self.errors.clone();
         self.send_if_changed(next);
     }
