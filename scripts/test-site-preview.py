@@ -6,6 +6,7 @@ import json
 import os
 import posixpath
 import re
+import runpy
 import shutil
 import socket
 import subprocess
@@ -363,6 +364,32 @@ class SitePreview(unittest.TestCase):
         self.assertNotEqual(self.build("--test-catalog").returncode, 0)
         self.assertEqual(sentinel.read_bytes(), b"existing work")
         self.assertEqual(list(self.output.iterdir()), [sentinel])
+
+    def test_the_phone_shows_the_applications_signs_and_moves_them_the_same_way(self):
+        build = runpy.run_path(str(ROOT / "site/build.py"))
+        table = ('const LID: &str = "M2 13Z";\nconst WIDE: f32 = 1.8;\n'
+                 '    sign("one", &[cut(Line, LID), ring(Mark, 8.4, 12., 6.2).wide(2.3), dot(Seal, 5., 6., 2.)'
+                 '.goes(3., -1.).turns(90., 12., 12.).from((0.5, 1.), (5., 6.)).seen(0.2, 1.)]),\n')
+        layers = build["signs"](table)["one"]
+        self.assertEqual(
+            build["sign_picture"]("one", layers),
+            '<svg class="sign" data-sign="one" viewBox="0 0 24 24" aria-hidden="true">'
+            '<path d="M2 13Z" fill="var(--sign-line)" fill-rule="evenodd"/>'
+            '<circle cx="8.4" cy="12" r="6.2" fill="none" stroke="var(--sign-mark)" stroke-width="2.3" stroke-miterlimit="8"/>'
+            '<circle cx="5" cy="6" r="2" fill="var(--sign-seal)" fill-rule="evenodd"/></svg>')
+        # The order `Layer::svg` has: it goes, turns, then grows from where it stays.
+        self.assertEqual(
+            build["sign_motion"]("one", layers),
+            "[data-sign=one]>:nth-child(3){transform:translate(calc(3px*var(--open)),calc(-1px*var(--open))) "
+            "translate(12px,12px) rotate(calc(90deg*var(--open))) translate(-12px,-12px) "
+            "translate(5px,6px) scale(calc(0.5 + 0.5*var(--open)),calc(1 + 0*var(--open))) translate(-5px,-6px);"
+            "opacity:calc(0.2 + 0.8*var(--open))}\n")
+        with self.assertRaisesRegex(ValueError, "cannot read: one"):
+            build["signs"](table.replace(".goes(", ".jumps("))
+        page, style = (body.decode() for body in build["phone_model"]().values())
+        self.assertNotRegex(page, r"<svg[^>]*></svg>")
+        shown = set(re.findall(r'data-sign="([a-z-]+)"', page))
+        self.assertLessEqual(set(re.findall(r"\[data-sign=([a-z-]+)\]", style)), shown)
 
     def test_cloudflare_worker_sends_the_relays_policy(self):
         # The Worker answers for the server when it is down; a policy that drifted from the relay's would weaken that copy.
