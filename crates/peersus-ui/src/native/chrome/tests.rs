@@ -2372,7 +2372,14 @@ fn native_frame_follows_both_caption_edges_and_the_actual_maximise_state() {
         host.frame();
         assert_eq!(host.scene().window_outline_radii(), None);
         assert_eq!(host.scene().window_border(), 0.);
+        // Half of the screen: square corners, and the edge that is free can still be drawn wider.
         window.fullscreen = false;
+        window.tiled.left = true;
+        host.window(window);
+        host.frame();
+        assert_eq!(host.scene().window_outline_radii(), None);
+        assert_eq!(host.scene().window_border(), 6.);
+        window.tiled.left = false;
         window.minimized = true;
         window.focused = false;
         host.window(window);

@@ -492,7 +492,9 @@ def head_metadata(name, html):
     described = re.search(r'<meta name="description" content="([^"]*)"', html)
     description = markup.unescape(described.group(1)) if described else about
     tags = [] if described else [f'<meta name="description" content="{markup.escape(description)}">']
-    image = f"{SITE_URL}/brand/peersus-social.png"
+    # A chat keeps the picture of a link under its address: another picture needs another address.
+    picture = hashlib.sha256((SOURCE / "brand/peersus-social.png").read_bytes()).hexdigest()[:8]
+    image = f"{SITE_URL}/brand/peersus-social.png?v={picture}"
     tags += [
         f'<link rel="canonical" href="{SITE_URL}{path}">',
         '<meta name="theme-color" content="#000000">',

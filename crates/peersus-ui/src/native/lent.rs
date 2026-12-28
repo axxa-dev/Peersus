@@ -19,6 +19,7 @@ use super::{
 };
 use peersus_api::views::Show;
 use peersus_core::{model::ShownView, plugins::PluginId};
+use peersus_diagnostics::system_copy::as_before;
 use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 use words::Offer;
 use xen::{
@@ -193,8 +194,10 @@ impl Lent {
         let redraw = &self.redraw;
         let made = self.borrower.get_or_insert_with(|| {
             let friends = Friends::open(own(), InFile::new(directory()?.join("lent-views")))?;
-            // One that was paired and is not running is started, by the program the system named then.
-            let mut borrower = Borrower::new(friends).starts();
+            // One that was paired and is not running is started, by the program the system named then. It may leave a copy of
+            // its memory after a crash as the system lets any program: only this one holds that back for itself.
+            let mut borrower =
+                Borrower::new(friends).starts_by(|command| as_before(|| command.spawn()));
             if let Some(redraw) = redraw {
                 borrower.mounted(redraw.clone());
             }

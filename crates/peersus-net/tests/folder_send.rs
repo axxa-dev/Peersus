@@ -485,11 +485,6 @@ async fn a_file_paused_while_it_moves_waits_for_its_person_and_then_arrives_whol
     let received = pair.directory.path().join("received");
     std::fs::create_dir(&received).unwrap();
     let peer = pair.receiver_id.clone();
-    let source = peersus_net::transfer::Source::open(&path).await.unwrap();
-    let id = pair.sender.send(&peer, source, 101).unwrap();
-
-    // Not moving yet: nothing arrived that could be kept, so there is nothing to pause.
-    assert!(pair.sender.pause(&id).is_err());
     let state = |host: &NetworkHost, id: &str| {
         host.transfers()
             .into_iter()
@@ -498,18 +493,33 @@ async fn a_file_paused_while_it_moves_waits_for_its_person_and_then_arrives_whol
             .unwrap()
     };
     let into = received.clone();
-    run(&mut pair, &into, |sender, _| {
-        let (now, done) = state(sender, &id);
-        now == TransferState::Running && done > 0
-    })
-    .await;
-    pair.sender.pause(&id).unwrap();
-    run(&mut pair, &into, |sender, receiver| {
-        state(sender, &id).0 == TransferState::Paused
-            && receiver.transfers().iter().all(|t| !t.state.is_active())
-    })
-    .await;
-    let (_, done) = state(&pair.sender, &id);
+    let mut tries = 0;
+    let (id, done) = loop {
+        tries += 1;
+        assert!(tries <= 10, "every file was over before it was paused");
+        let source = peersus_net::transfer::Source::open(&path).await.unwrap();
+        let id = pair.sender.send(&peer, source, 101).unwrap();
+        // Not moving yet: nothing arrived that could be kept, so there is nothing to pause.
+        assert!(pair.sender.pause(&id).is_err());
+        run(&mut pair, &into, |sender, _| {
+            let (now, done) = state(sender, &id);
+            now == TransferState::Complete || (now == TransferState::Running && done > 0)
+        })
+        .await;
+        // The whole file can be there before this looked again: then it is simply complete, and another one is sent.
+        if pair.sender.pause(&id).is_ok() {
+            run(&mut pair, &into, |sender, receiver| {
+                !state(sender, &id).0.is_active()
+                    && receiver.transfers().iter().all(|t| !t.state.is_active())
+            })
+            .await;
+        }
+        match state(&pair.sender, &id) {
+            (TransferState::Paused, done) => break (id, done),
+            (other, _) => assert_eq!(other, TransferState::Complete),
+        }
+        std::fs::remove_file(received.join("film.bin")).unwrap();
+    };
     assert!(done > 0 && done < BYTES as u64, "paused at {done}");
     assert!(!received.join("film.bin").exists());
 
