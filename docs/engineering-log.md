@@ -2,7 +2,7 @@
 
 **Stage: public source, active development, no supported public release.** The application and non-Test extensions remain at 0.1.0. A version number alone does not identify a development build: use the source revision and artifact digest.
 
-**Historical record: E-151–E-165, 2026-11-19 to 2026-12-28.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
+**Historical record: E-151–E-167, 2026-11-19 to 2026-12-28.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
 
 ## E-151 — 2026-11-19 · Application UI and PR evidence
 
@@ -216,3 +216,21 @@ The whole window (desktop and Android) moved from Freya 0.6 to the Xen engine; F
 - **Seen on NX with dev.9,** in the work profile kept for tests: the Themes tab, the ten themes fetched from the published branch (20,926 bytes, the file that was published), and the page in Romanian with the published file. **Found and repaired there:** a button whose words are wider than the phone cut them at both ends ("Share a theme" in Romanian); every small button makes them smaller now, and a test fails without that.
 - **A test that failed by itself, repaired:** the one that pauses a file while it moves failed in 5 of 190 runs. Both devices then had the whole file: it was over before the pause, and the test waited for one that could not come. It sends another file now when that happens; 150 runs passed. Nothing of the application changed.
 - **Open, by chance:** the window's painted code could not be read back in 1 of 320 runs of its test (the invitation in it is another one each time), and once in CI. A camera sees many frames, so no person met it; the cause is not known.
+
+## E-166 — 2026-12-28 · Signs of our own instead of IconPark's
+
+- **Asked for by the owner:** no borrowed pictures; own ones that move, as in his other projects. Minerva's signs are the model for how they are made (layers that go, turn, grow or appear while a sign opens) and when they move (once, when somebody comes to them). Nothing is drawn after theirs.
+- **Where they come from:** the mark is a P cut in one stroke whose bowl is the two lids of an eye with a seal in it. So a tray is a lower lid, a frame has two corners cut, and the seal is the part in the accent that does something. Fifty signs, the names kept; `signs.rs` has the drawings, `native/icons.rs` draws them.
+- **The first gestures were too small:** 1.8 units of 24, two pixels at the size of the bar, and in a film of the real window nothing seemed to happen. They are about twice as large now. No sign leaves its field, at rest, half open, open or a little beyond: looked at pixel by pixel in a browser. One corner of the bell does, by 0.2 of a unit, for some milliseconds.
+- **Seen in the real window** on a private X display with a real pointer, filmed without loss at 60 frames a second: a sign changes in each of the first ten frames, twice more as it comes back from its swing, and in no frame after that. A test holds the same: open, it asks for no frame.
+- **Seen on NX,** in a package of its own in the work profile kept for tests, on a virtual display: Send, Receive and Settings. There is no pointer there, so a sign opens under the finger, and the one of the page one is on stands open: on Receive the arrow lies in the lid, on Send it has left it. No panic, and 142 MB of memory in one reading, compared with nothing.
+- **What they cost,** six runs of each side taking turns, medians, before -> after: a whole frame of the quiet window 0.99 -> 1.05 ms, its processor time 240 -> 260 ms in six seconds, a window that stands still 30 -> 30 ms, the heap at rest 2,699 -> 2,696 kB, the program 14 kB smaller.
+- **Not tried:** Windows and macOS.
+- **An hour lost in CI:** of the checks before this one, the job that builds the window to compare hung while it installed the Rust toolchain, and nothing ended it; the others were over after half an hour. Started again it went on. The two steps that install the toolchain end after ten minutes now.
+
+## E-167 — 2026-12-28 · Xen 0.1.0-dev.10, and the engine's own line after all
+
+- **Built without a change of ours.** The twelve packages of the engine in the lock file went from dev.9 to dev.10 together, and nothing else in it moved.
+- **The engine's own line along an edge is taken again** (`Scene::ring`; E-165 tells why it was given back): a round one costs what the line is long now. The shape that was built and kept here for each size is gone, and the tests that count what stands off the page leave inset shadows out.
+- **Marks over capital letters** (Î, Ș with an accent) are no longer cut in a face that leaves no room for them in its line. Ours leaves room; a theme or a system face may not.
+- **Open, known to the engine, for dev.11:** text in a script our own face does not have is measured and broken into lines with that face alone. In Chinese nine screens of the wide window were looked at and nothing was cut; a narrow phone was not seen.

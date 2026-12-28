@@ -48,6 +48,7 @@ pub mod settings_index;
 mod settings_page;
 pub mod settings_search;
 pub mod shelf;
+pub mod signs;
 pub mod support;
 mod system_theme;
 pub mod theme;

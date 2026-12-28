@@ -117,7 +117,10 @@ pub(super) fn casters(host: &Headless<App>, blur: f32) -> Vec<xen::Rect> {
         .primitives
         .iter()
         .filter_map(|p| match p {
-            xen::Primitive::Shadow { rect, shadow, .. } if shadow.blur == blur => Some(*rect),
+            // A line along an inside edge is a shadow too, to the engine: it stands on nothing.
+            xen::Primitive::Shadow { rect, shadow, .. } if shadow.blur == blur && !shadow.inset => {
+                Some(*rect)
+            }
             _ => None,
         })
         .collect()
@@ -828,19 +831,22 @@ fn a_toggle_says_the_opposite_of_what_it_shows_and_an_icon_is_drawn_at_its_size(
     host.frame();
     assert!(host.click_on(Role::Tab, "Map"));
     host.frame();
-    let shapes = |host: &Headless<App>| {
-        let drawn = host
+    let pictures = |host: &Headless<App>| {
+        let mut drawn: Vec<_> = host
             .scene()
             .primitives
             .iter()
             .filter_map(|primitive| match primitive {
                 xen::Primitive::Shape { rect, .. } if rect.w == 48. && rect.h == 48. => Some(*rect),
                 _ => None,
-            });
-        drawn.count()
+            })
+            .collect();
+        // One for each layer of it, all in its place.
+        drawn.dedup();
+        drawn.len()
     };
     assert_eq!(
-        shapes(&host),
+        pictures(&host),
         1,
         "the generic picture stands for a name that is not known"
     );

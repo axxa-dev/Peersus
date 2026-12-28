@@ -1,249 +1,8 @@
-//! Which picture stands for which place, and how large pictures are drawn. One definition for the
-//! whole application, so the sidebar, the tabs and the header never choose different pictures for
-//! the same thing, and a size is never a number typed into a screen.
-//!
-//! The pictures are small SVG files in `assets/icons`, with no colour of their own (`currentColor`), so that the theme
-//! colours them. Most are drawn from IconPark (Apache-2.0, Copyright 2019-present Bytedance Inc.), changed by
-//! `assets/import_icons.py`: split by layer, colours replaced. The licence is in `assets/IconPark-LICENSE` and is shown in About.
-//!
-//! A picture may have more layers than its line, each in a file of its own so that they can be coloured apart without any
-//! colour ever being written in a file: `<name>-tint.svg` is the main shape and takes the person's accent, `<name>-soft.svg`
-//! a second shape, and `<name>-cut.svg` the strokes drawn inside the shapes (white in the source), in the colour of the line.
+//! Which picture stands for which place, how large pictures are drawn and in what colours. One definition for the whole application,
+//! so the sidebar, the tabs and the header never choose different pictures for the same thing, and a size is never a number typed
+//! into a screen. The pictures are `crate::signs`.
 
-use crate::view::SettingsTab;
-
-/// Every picture the application has, by name, as the bytes of its SVG file.
-pub const ALL: &[(&str, &[u8])] = &[
-    ("send", include_bytes!("../assets/icons/send.svg")),
-    ("receive", include_bytes!("../assets/icons/receive.svg")),
-    ("peers", include_bytes!("../assets/icons/peers.svg")),
-    ("plugins", include_bytes!("../assets/icons/plugins.svg")),
-    ("settings", include_bytes!("../assets/icons/settings.svg")),
-    ("about", include_bytes!("../assets/icons/about.svg")),
-    ("collapse", include_bytes!("../assets/icons/collapse.svg")),
-    ("expand", include_bytes!("../assets/icons/expand.svg")),
-    ("overview", include_bytes!("../assets/icons/overview.svg")),
-    ("device", include_bytes!("../assets/icons/device.svg")),
-    (
-        "appearance",
-        include_bytes!("../assets/icons/appearance.svg"),
-    ),
-    ("themes", include_bytes!("../assets/icons/themes.svg")),
-    ("network", include_bytes!("../assets/icons/network.svg")),
-    (
-        "permissions",
-        include_bytes!("../assets/icons/permissions.svg"),
-    ),
-    ("minimise", include_bytes!("../assets/icons/minimise.svg")),
-    ("maximise", include_bytes!("../assets/icons/maximise.svg")),
-    ("restore", include_bytes!("../assets/icons/restore.svg")),
-    ("close", include_bytes!("../assets/icons/close.svg")),
-    // The button that brings the three above out of the bar (`WindowButtons::OnApproach`).
-    ("window", include_bytes!("../assets/icons/window.svg")),
-    ("history", include_bytes!("../assets/icons/history.svg")),
-    ("transfers", include_bytes!("../assets/icons/transfers.svg")),
-    ("pointer", include_bytes!("../assets/icons/pointer.svg")),
-    ("layout", include_bytes!("../assets/icons/layout.svg")),
-    ("backspace", include_bytes!("../assets/icons/backspace.svg")),
-    ("keyboard", include_bytes!("../assets/icons/keyboard.svg")),
-    (
-        "diagnostics",
-        include_bytes!("../assets/icons/diagnostics.svg"),
-    ),
-    ("languages", include_bytes!("../assets/icons/languages.svg")),
-    ("location", include_bytes!("../assets/icons/location.svg")),
-    ("chat", include_bytes!("../assets/icons/chat.svg")),
-    ("volume", include_bytes!("../assets/icons/volume.svg")),
-    ("terminal", include_bytes!("../assets/icons/terminal.svg")),
-    ("split", include_bytes!("../assets/icons/split.svg")),
-    // Generic controls an extension's page may show with the application's own pictures: playing a sound, recording,
-    // discarding and sending a message.
-    ("play", include_bytes!("../assets/icons/play.svg")),
-    ("pause", include_bytes!("../assets/icons/pause.svg")),
-    ("stop", include_bytes!("../assets/icons/stop.svg")),
-    (
-        "microphone",
-        include_bytes!("../assets/icons/microphone.svg"),
-    ),
-    ("delete", include_bytes!("../assets/icons/delete.svg")),
-    (
-        "message-send",
-        include_bytes!("../assets/icons/message-send.svg"),
-    ),
-    // Going back, adding, folding, attaching, and how far a message got.
-    ("back", include_bytes!("../assets/icons/back.svg")),
-    ("add", include_bytes!("../assets/icons/add.svg")),
-    (
-        "chevron-up",
-        include_bytes!("../assets/icons/chevron-up.svg"),
-    ),
-    (
-        "chevron-down",
-        include_bytes!("../assets/icons/chevron-down.svg"),
-    ),
-    // Finding a setting.
-    ("search", include_bytes!("../assets/icons/search.svg")),
-    (
-        "attachment",
-        include_bytes!("../assets/icons/attachment.svg"),
-    ),
-    ("waiting", include_bytes!("../assets/icons/waiting.svg")),
-    ("sent", include_bytes!("../assets/icons/sent.svg")),
-    ("seen", include_bytes!("../assets/icons/seen.svg")),
-    ("failed", include_bytes!("../assets/icons/failed.svg")),
-    // What the application kept to be read later.
-    ("bell", include_bytes!("../assets/icons/bell.svg")),
-    // What is kept in view before the rest: a pinned conversation or message.
-    ("pin", include_bytes!("../assets/icons/pin.svg")),
-];
-
-/// The layers of a picture other than its line, by picture name.
-pub struct Layers {
-    pub tint: Option<&'static [u8]>,
-    pub soft: Option<&'static [u8]>,
-    pub cut: Option<&'static [u8]>,
-}
-
-type LayerBytes = Option<&'static [u8]>;
-
-/// The layers a picture has, or none for a picture that is its line alone.
-pub fn layers_of(name: &str) -> Layers {
-    let (tint, soft, cut): (LayerBytes, LayerBytes, LayerBytes) = match name {
-        "send" => (
-            Some(include_bytes!("../assets/icons/send-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/send-cut.svg")),
-        ),
-        "receive" => (
-            Some(include_bytes!("../assets/icons/receive-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/receive-cut.svg")),
-        ),
-        "peers" => (
-            Some(include_bytes!("../assets/icons/peers-tint.svg")),
-            None,
-            None,
-        ),
-        "overview" => (
-            Some(include_bytes!("../assets/icons/overview-tint.svg")),
-            None,
-            None,
-        ),
-        "device" => (
-            Some(include_bytes!("../assets/icons/device-tint.svg")),
-            None,
-            None,
-        ),
-        "appearance" => (
-            Some(include_bytes!("../assets/icons/appearance-tint.svg")),
-            Some(include_bytes!("../assets/icons/appearance-soft.svg")),
-            Some(include_bytes!("../assets/icons/appearance-cut.svg")),
-        ),
-        "themes" => (
-            Some(include_bytes!("../assets/icons/themes-tint.svg")),
-            None,
-            None,
-        ),
-        "network" => (
-            Some(include_bytes!("../assets/icons/network-tint.svg")),
-            None,
-            None,
-        ),
-        "plugins" => (
-            Some(include_bytes!("../assets/icons/plugins-tint.svg")),
-            None,
-            None,
-        ),
-        "permissions" => (
-            Some(include_bytes!("../assets/icons/permissions-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/permissions-cut.svg")),
-        ),
-        "history" => (
-            Some(include_bytes!("../assets/icons/history-tint.svg")),
-            None,
-            None,
-        ),
-        "transfers" => (
-            Some(include_bytes!("../assets/icons/transfers-tint.svg")),
-            None,
-            None,
-        ),
-        "pointer" => (
-            Some(include_bytes!("../assets/icons/pointer-tint.svg")),
-            None,
-            None,
-        ),
-        "layout" => (
-            Some(include_bytes!("../assets/icons/layout-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/layout-cut.svg")),
-        ),
-        "about" => (
-            Some(include_bytes!("../assets/icons/about-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/about-cut.svg")),
-        ),
-        "keyboard" => (
-            Some(include_bytes!("../assets/icons/keyboard-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/keyboard-cut.svg")),
-        ),
-        "settings" => (
-            Some(include_bytes!("../assets/icons/settings-tint.svg")),
-            Some(include_bytes!("../assets/icons/settings-soft.svg")),
-            Some(include_bytes!("../assets/icons/settings-cut.svg")),
-        ),
-        "location" => (
-            Some(include_bytes!("../assets/icons/location-tint.svg")),
-            Some(include_bytes!("../assets/icons/location-soft.svg")),
-            Some(include_bytes!("../assets/icons/location-cut.svg")),
-        ),
-        "chat" => (
-            Some(include_bytes!("../assets/icons/chat-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/chat-cut.svg")),
-        ),
-        "volume" => (
-            Some(include_bytes!("../assets/icons/volume-tint.svg")),
-            None,
-            Some(include_bytes!("../assets/icons/volume-cut.svg")),
-        ),
-        _ => (None, None, None),
-    };
-    Layers { tint, soft, cut }
-}
-
-/// The names of the pictures that have layers.
-pub const LAYERED: [&str; 20] = [
-    "send",
-    "receive",
-    "peers",
-    "transfers",
-    "overview",
-    "device",
-    "appearance",
-    "themes",
-    "network",
-    "plugins",
-    "permissions",
-    "history",
-    "about",
-    "settings",
-    "pointer",
-    "layout",
-    "keyboard",
-    "location",
-    "chat",
-    "volume",
-];
-
-fn named(name: &str) -> &'static [u8] {
-    ALL.iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, bytes)| *bytes)
-        .expect("a picture of that name")
-}
+use crate::{signs, view::SettingsTab};
 
 /// The name of the picture of a tab of Settings.
 pub fn name_of_tab(tab: SettingsTab) -> &'static str {
@@ -262,21 +21,11 @@ pub fn name_of_tab(tab: SettingsTab) -> &'static str {
     }
 }
 
-/// The picture of a tab of Settings.
-pub fn of_tab(tab: SettingsTab) -> &'static [u8] {
-    named(name_of_tab(tab))
-}
-
-/// The picture with the given name, for the controls that are not a place.
-pub fn by_name(name: &str) -> &'static [u8] {
-    named(name)
-}
-
 /// The picture an extension named, when the application has one by that name, or the generic picture of an extension: a name it
 /// does not know is never a failure.
 pub fn known_or_generic(name: Option<&str>) -> &'static str {
-    name.and_then(|name| ALL.iter().find(|(known, _)| *known == name))
-        .map_or("plugins", |(known, _)| known)
+    name.and_then(signs::named)
+        .map_or("plugins", |sign| signs::ALL[sign].name)
 }
 
 /// The second shape's colour: the accent lightened toward white, so the second shape is lighter than the main one on a dark page and
@@ -341,8 +90,7 @@ pub fn detail_on(ink: (u8, u8, u8), fill: (u8, u8, u8)) -> (u8, u8, u8) {
 pub const LIST: f32 = 22.;
 /// The size of a picture alone in a narrow bar.
 pub const BAR: f32 = 24.;
-/// The size of the mark on a window button. The marks are drawn on a 26-unit grid laid over the whole disc; their files show only
-/// the 14-unit square at its centre, so drawn at this size each mark sits on the disc exactly where the grid puts it.
+/// The size of the mark on a window button, whose disc is 32 units wide.
 pub const WINDOW: f32 = 14. * 32. / 26.;
 /// The size of the magnifier on the round search button of Settings: large enough to be found at a glance and hit with a thumb.
 pub const SEARCH: f32 = 22.;
@@ -353,121 +101,6 @@ pub const LANGUAGE_MARK: f32 = 16.;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn text(bytes: &[u8]) -> &str {
-        std::str::from_utf8(bytes).expect("an SVG file is text")
-    }
-
-    /// The grid a picture is drawn on, read from its `viewBox`.
-    fn grid(svg: &str) -> &str {
-        let start = svg.find("viewBox=\"").expect("an SVG with a viewBox") + "viewBox=\"".len();
-        &svg[start..start + svg[start..].find('"').expect("a closed viewBox")]
-    }
-
-    /// Every file the application draws, with its name, the line first and then each layer.
-    fn files() -> Vec<(String, &'static [u8])> {
-        let mut all: Vec<(String, &'static [u8])> = ALL
-            .iter()
-            .map(|(name, bytes)| (name.to_string(), *bytes))
-            .collect();
-        for name in LAYERED {
-            let layers = layers_of(name);
-            for (suffix, bytes) in [
-                ("tint", layers.tint),
-                ("soft", layers.soft),
-                ("cut", layers.cut),
-            ] {
-                if let Some(bytes) = bytes {
-                    all.push((format!("{name}-{suffix}"), bytes));
-                }
-            }
-        }
-        all
-    }
-
-    #[test]
-    fn every_file_takes_its_colour_from_the_theme_and_has_none_of_its_own() {
-        for (name, bytes) in files() {
-            let svg = text(bytes);
-            assert!(
-                svg.contains("currentColor"),
-                "{name}: has no way to take the theme's colour"
-            );
-            // A colour written into a file would ignore the theme, in every one of them.
-            assert!(
-                !svg.contains("fill=\"#") && !svg.contains("stroke=\"#"),
-                "{name}: has a colour of its own"
-            );
-            assert!(
-                !svg.to_lowercase().contains("rgb("),
-                "{name}: has a colour of its own"
-            );
-            for word in ["black", "white"] {
-                assert!(
-                    !svg.contains(&format!("=\"{word}\"")),
-                    "{name}: has the colour {word}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_layers_of_a_picture_lie_on_the_same_grid_as_its_line() {
-        for name in LAYERED {
-            let line = grid(text(named(name)));
-            let layers = layers_of(name);
-            for (which, bytes) in [
-                ("tint", layers.tint),
-                ("soft", layers.soft),
-                ("cut", layers.cut),
-            ] {
-                if let Some(bytes) = bytes {
-                    assert_eq!(
-                        grid(text(bytes)),
-                        line,
-                        "{name}-{which}: not on the grid of its line"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn no_picture_is_empty_and_no_two_are_the_same_drawing() {
-        let all = files();
-        for (name, bytes) in &all {
-            assert!(bytes.len() > 120, "{name}: draws almost nothing");
-        }
-        // Two pictures may share an outline (a tray for Send and for Receive) but not what is drawn in it: compare the whole
-        // of each picture, its line and every layer, and not one file at a time.
-        let whole = |name: &str| -> Vec<&'static [u8]> {
-            let layers = layers_of(name);
-            let mut parts = vec![named(name)];
-            parts.extend([layers.tint, layers.soft, layers.cut].into_iter().flatten());
-            parts
-        };
-        for (i, a) in ALL.iter().enumerate() {
-            for b in ALL.iter().skip(i + 1) {
-                assert_ne!(
-                    whole(a.0),
-                    whole(b.0),
-                    "{} and {} are the same drawing",
-                    a.0,
-                    b.0
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn every_picture_of_a_place_has_a_main_shape_to_take_the_accent() {
-        for name in LAYERED {
-            assert!(
-                layers_of(name).tint.is_some(),
-                "{name}: nothing to colour with the accent"
-            );
-        }
-    }
 
     #[test]
     fn the_second_shape_is_lighter_than_the_accent_on_a_dark_page_and_on_a_light_one() {
@@ -518,16 +151,15 @@ mod tests {
     }
 
     #[test]
-    fn every_tab_has_its_own_picture() {
-        for (i, a) in SettingsTab::ALL.iter().enumerate() {
-            for b in SettingsTab::ALL.iter().skip(i + 1) {
-                assert_ne!(
-                    of_tab(*a),
-                    of_tab(*b),
-                    "{a:?} and {b:?} look alike among the tabs"
-                );
-            }
+    fn every_tab_has_its_own_picture_and_a_name_nobody_knows_has_the_one_of_an_extension() {
+        let mut seen = std::collections::HashSet::new();
+        for tab in SettingsTab::ALL {
+            let sign = signs::named(name_of_tab(tab)).expect("a picture of that name");
+            assert!(seen.insert(sign), "{tab:?} looks like another tab");
         }
+        assert_eq!(known_or_generic(Some("chat")), "chat");
+        assert_eq!(known_or_generic(Some("no such picture")), "plugins");
+        assert_eq!(known_or_generic(None), "plugins");
     }
 
     #[test]

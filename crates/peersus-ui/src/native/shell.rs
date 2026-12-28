@@ -120,7 +120,7 @@ impl<'a> Frame<'a> {
             s.shadow(disc, r, outer_shadow(0., 28., 6., ink(p.receive), 150));
             s.quad(disc, r, ink(p.send));
             s.quad(disc.inset(3., 3.), r - 3., ink(p.raised));
-            icons::plain(s, disc.inset(12., 12.), "back", p.text);
+            icons::plain(s, disc.inset(12., 12.), "back", p.text, 0.);
         });
         true
     }
@@ -418,7 +418,7 @@ impl<'a> Frame<'a> {
                     side,
                     side,
                 );
-                icons::plain(scene, place, mark, glyph::ink_on(colour));
+                icons::plain(scene, place, mark, glyph::ink_on(colour), amount);
                 scene.cursor(dot, xen::Cursor::Pointer);
                 scene.control(dot, action);
             },

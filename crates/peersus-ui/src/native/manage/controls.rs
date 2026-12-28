@@ -1124,6 +1124,7 @@ impl Frame<'_> {
             let area = flow.take(42.);
             if flow.draw {
                 let button = area.at(area.w - 42., 0., 42., 42.);
+                let open = self.near(target(Act::Submit(at)));
                 let icon = xen::element(move |scene: &mut xen::Scene<Action>, area: Rect| {
                     crate::native::icons::plain(
                         scene,
@@ -1134,6 +1135,7 @@ impl Frame<'_> {
                         } else {
                             p.muted
                         },
+                        open,
                     );
                 });
                 let kit = self.kit();

@@ -162,13 +162,13 @@ pub(super) fn pages(frame: &mut Frame<'_>, anchor: Rect, switcher: &Switcher<'_>
                 glyph::BAR,
                 glyph::BAR,
             );
+            let open = frame.near(Action::Choose(index));
             icons::on(
                 frame.scene,
                 icon,
                 glyph::known_or_generic(page.icon.as_deref()),
-                p.send,
-                p.text,
-                p.raised,
+                (p.send, p.text, p.raised),
+                open,
             );
             let start = MENU_SIDE + glyph::BAR + 8.;
             frame.cut_line(
@@ -481,11 +481,13 @@ pub(super) fn closed(
                 .clamp(caption, 15. * frame.scene.text_scale, words.w.max(1.), 1);
         frame.cut_line(words, &short, 15., p.text);
     }
+    let near = frame.near(action);
     icons::plain(
         frame.scene,
         rect.at(rect.w - 24., (rect.h - 14.) / 2., 14., 14.),
         if open { "chevron-up" } else { "chevron-down" },
         p.muted,
+        near,
     );
 }
 

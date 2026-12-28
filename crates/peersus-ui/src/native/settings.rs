@@ -904,6 +904,7 @@ impl Frame<'_> {
                         .name(caption)
                         .target(id)
                         .value(Value::Selected(current));
+                    let open = if current { 1. } else { frame.near(id) };
                     frame.scene.describe(description, |scene| {
                         scene.quad(rect, 12., ink(fill));
                         if current {
@@ -911,17 +912,17 @@ impl Frame<'_> {
                         }
                         let icon =
                             rect.at(if names { 29. } else { 11. }, 11., glyph::LIST, glyph::LIST);
+                        let line = if current {
+                            palette.text
+                        } else {
+                            glyph::resting_ink(palette)
+                        };
                         icons::on(
                             scene,
                             icon,
                             glyph::name_of_tab(which),
-                            palette.send,
-                            if current {
-                                palette.text
-                            } else {
-                                glyph::resting_ink(palette)
-                            },
-                            fill,
+                            (palette.send, line, fill),
+                            open,
                         );
                         scene.control(rect, id);
                     });

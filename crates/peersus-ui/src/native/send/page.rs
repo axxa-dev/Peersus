@@ -353,8 +353,10 @@ impl Frame<'_> {
                 );
                 let action = Action::Send(remove);
                 let theme = frame.kit();
+                let open = frame.near(action);
                 let icon = xen::element(|scene, rect: Rect| {
-                    super::super::icons::plain(scene, rect.inset(10., 10.), "close", palette.text);
+                    let place = rect.inset(10., 10.);
+                    super::super::icons::plain(scene, place, "close", palette.text, open);
                 });
                 xen_kit::Button::new(action, icon, &theme)
                     .named(frame.tr("Remove"))

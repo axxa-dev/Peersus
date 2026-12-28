@@ -201,7 +201,7 @@ fn the_active_desktop_mark_glows_but_neither_the_whole_tab_nor_its_neighbours_do
 }
 
 #[test]
-fn phone_navigation_uses_only_the_inner_edge_and_the_gear_has_its_detail() {
+fn phone_navigation_uses_only_the_inner_edge_and_the_button_of_settings_shows_its_sign() {
     use crate::{glyph, native::shell::ink};
     for (width, height) in [(390, 844), (844, 390)] {
         let mut host = surface(width, height, |_| {});
@@ -244,17 +244,15 @@ fn phone_navigation_uses_only_the_inner_edge_and_the_gear_has_its_detail() {
         assert!((caption - picture.y - picture.h - 4.).abs() < 0.1);
         let pixel = |x: f32, y: f32| y as usize * width as usize + x as usize;
         let pixels = host.pixels();
-        let soft = glyph::soft_of(p.send);
-        let tint = ink(glyph::dim(soft, p.send, 0.9));
-        // Check the actual composite, not just the presence of four paths.
+        let mark = ink(glyph::ink_on(p.send));
+        // What the person sees, not only that something was drawn.
         let visible = (gear.y as usize..(gear.y + gear.h) as usize).any(|row| {
             let start = row * width as usize + gear.x as usize;
-            pixels[start..start + gear.w as usize].iter().any(|pixel| {
-                let colour = pixel & 0xffffff;
-                colour == tint || colour == ink(soft)
-            })
+            pixels[start..start + gear.w as usize]
+                .iter()
+                .any(|pixel| pixel & 0xffffff == mark)
         });
-        assert!(visible, "the lighter gear detail was covered");
+        assert!(visible, "the button shows no sign");
         let edge = if width > height {
             pixel(send.x + send.w - 2., send.y + 2.)
         } else {
@@ -272,6 +270,53 @@ fn phone_navigation_uses_only_the_inner_edge_and_the_gear_has_its_detail() {
         assert_ne!(
             host.scene().target(centre.0, centre.1),
             Some(Action::Chrome(Act::Gear))
+        );
+    }
+}
+
+/// The pointer comes to a place and its sign opens, and closes once it has gone. A window somebody only looks at draws nothing for it,
+/// and with reduced motion the sign is open or it is not.
+#[test]
+fn a_sign_opens_once_and_then_asks_for_no_frame() {
+    const WIDTH: usize = 1200;
+    for reduced in [false, true] {
+        let mut host = surface(WIDTH as u32, 780, |v| v.settings.reduced_motion = reduced);
+        // The light around the portal has gone out.
+        after(&mut host, 7000);
+        after(&mut host, 7000);
+        assert!(!host.needs_frame());
+        let place = host.find(Role::Tab, "PEERS").unwrap().bounds;
+        let seen = |host: &mut Headless<App>, ms| {
+            host.advance(Duration::from_millis(ms));
+            let next = host.frame();
+            let (x, y) = (place.x as usize, place.y as usize);
+            let rows = y..y + place.h as usize;
+            let pixels = host.pixels();
+            let sign: Vec<u32> = rows
+                .flat_map(|row| pixels[row * WIDTH + x..row * WIDTH + x + 60].to_vec())
+                .collect();
+            (sign, next)
+        };
+        let (rest, _) = seen(&mut host, 0);
+        host.move_to(Pointer::Mouse, place.x + 30., place.y + place.h / 2.);
+        let (first, asks) = seen(&mut host, 0);
+        let (later, _) = seen(&mut host, 120);
+        let (open, _) = seen(&mut host, 400);
+        let (still, idle) = seen(&mut host, 1000);
+        assert_eq!(first == later, reduced, "it moves unless motion is reduced");
+        assert_eq!(asks.is_some(), !reduced);
+        assert!(
+            open == still && idle.is_none(),
+            "open, it asks for {idle:?}"
+        );
+        assert!(open != rest);
+        host.move_to(Pointer::Mouse, 600., 700.);
+        seen(&mut host, 0);
+        let (closed, _) = seen(&mut host, 300);
+        let (_, idle) = seen(&mut host, 1000);
+        assert!(
+            closed == rest && idle.is_none(),
+            "closed, it asks for {idle:?}"
         );
     }
 }

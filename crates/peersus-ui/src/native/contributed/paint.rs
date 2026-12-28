@@ -486,6 +486,7 @@ impl<'a, 'b> Painter<'a, 'b> {
                     rect,
                     glyph::known_or_generic(Some(name)),
                     self.frame.palette.text,
+                    0.,
                 )
             }),
             Node::Avatar { device, name, .. } => {

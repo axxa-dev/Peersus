@@ -702,20 +702,17 @@ impl Frame<'_> {
         } else {
             fill
         };
+        let open = self.near(action);
         self.scene.describe(
             Description::new(Role::Button, r).name(text).target(action),
             |s| {
                 s.quad(circle, side / 2., ink(ground));
-                if act == Act::Gear {
-                    icons::gear(s, circle, ground);
+                let inset = if act == Act::Approach {
+                    (side - glyph::WINDOW) / 2.
                 } else {
-                    let inset = if act == Act::Approach {
-                        (side - glyph::WINDOW) / 2.
-                    } else {
-                        6.
-                    };
-                    icons::plain(s, circle.inset(inset, inset), icon, colour);
-                }
+                    6.
+                };
+                icons::plain(s, circle.inset(inset, inset), icon, colour, open);
                 let area = if act == Act::Approach {
                     let near = WindowBatch::APPROACH;
                     r.at(-near, -near, r.w + 2. * near, r.h + 2. * near)
@@ -940,6 +937,9 @@ impl Frame<'_> {
         } else {
             0.
         };
+        // Where one is the sign stands open.
+        let near = self.near(action);
+        let open = near.max(amount);
         self.scene.describe(
             Description::new(Role::Tab, pill)
                 .target(action)
@@ -966,26 +966,21 @@ impl Frame<'_> {
                         s.quad(mark, 1.5, ink(accent));
                     });
                 }
-                icons::on(
-                    s,
-                    picture,
-                    icon,
-                    accent,
-                    line,
-                    if phone {
-                        p.background
-                    } else if active {
-                        lit
-                    } else {
-                        p.header
-                    },
-                );
+                let page = if phone {
+                    p.background
+                } else if active {
+                    lit
+                } else {
+                    p.header
+                };
+                icons::on(s, picture, icon, (accent, line, page), open);
                 if more {
                     icons::plain(
                         s,
                         Rect::new(more_x, picture.y + (picture.h - 12.) / 2., 12., 12.),
                         "chevron-down",
                         p.muted,
+                        near,
                     );
                 }
                 s.cursor(cell, xen::Cursor::Pointer);

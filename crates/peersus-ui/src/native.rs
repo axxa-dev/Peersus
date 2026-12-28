@@ -192,6 +192,8 @@ pub(crate) struct Faces {
     /// Whether the system's fonts were asked for: once, by the first frame.
     system: bool,
     selection: std::cell::Cell<(Option<Action>, f32)>,
+    /// The control somebody is at, whose sign opens.
+    near: icons::Near,
     tips: std::cell::RefCell<xen_kit::TooltipState<Action>>,
     /// The field that is written in, where it was painted, for the place that scrolls around it.
     written: std::cell::Cell<Option<(Action, Rect)>>,
@@ -237,6 +239,7 @@ impl Faces {
             tips: Default::default(),
             written: Default::default(),
             selection: std::cell::Cell::new((None, 1.)),
+            near: Default::default(),
             mono: face.clone().weight(600),
             system: false,
             regular: face.weight(Self::DESKTOP_WEIGHT),
