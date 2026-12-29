@@ -274,29 +274,61 @@ fn phone_navigation_uses_only_the_inner_edge_and_the_button_of_settings_shows_it
     }
 }
 
+/// The sign of the place at `place` of a wide window as it is drawn `ms` later, and when the window wants its next frame.
+fn sign_seen(host: &mut Headless<App>, place: xen::Rect, ms: u64) -> (Vec<u32>, Option<Duration>) {
+    host.advance(Duration::from_millis(ms));
+    let next = host.frame();
+    let (x, y) = (place.x as usize, place.y as usize);
+    let rows = y..y + place.h as usize;
+    let pixels = host.pixels();
+    let sign = rows
+        .flat_map(|row| pixels[row * 1200 + x..row * 1200 + x + 60].to_vec())
+        .collect();
+    (sign, next)
+}
+
+/// Turned off and on again, motion shows nothing of what became of a sign meanwhile.
+#[test]
+fn a_sign_left_while_motion_was_reduced_does_not_close_once_more_afterwards() {
+    let mut host = surface(1200, 780, |v| v.settings.reduced_motion = false);
+    after(&mut host, 7000);
+    let reduce = |host: &mut Headless<App>, on| {
+        let view = host.app_mut().view.as_mut().unwrap();
+        view.settings.reduced_motion = on;
+    };
+    let place = host.find(Role::Tab, "PEERS").unwrap().bounds;
+    let (rest, _) = sign_seen(&mut host, place, 0);
+    host.move_to(Pointer::Mouse, place.x + 30., place.y + place.h / 2.);
+    sign_seen(&mut host, place, 0);
+    let (open, _) = sign_seen(&mut host, place, 1000);
+    assert!(open != rest);
+    reduce(&mut host, true);
+    assert!(sign_seen(&mut host, place, 16).0 == open);
+    reduce(&mut host, false);
+    assert!(
+        sign_seen(&mut host, place, 16).0 == open,
+        "open all the while"
+    );
+    reduce(&mut host, true);
+    sign_seen(&mut host, place, 16);
+    host.move_to(Pointer::Mouse, 600., 700.);
+    assert!(sign_seen(&mut host, place, 16).0 == rest);
+    reduce(&mut host, false);
+    assert!(sign_seen(&mut host, place, 16).0 == rest);
+}
+
 /// The pointer comes to a place and its sign opens, and closes once it has gone. A window somebody only looks at draws nothing for it,
 /// and with reduced motion the sign is open or it is not.
 #[test]
 fn a_sign_opens_once_and_then_asks_for_no_frame() {
-    const WIDTH: usize = 1200;
     for reduced in [false, true] {
-        let mut host = surface(WIDTH as u32, 780, |v| v.settings.reduced_motion = reduced);
+        let mut host = surface(1200, 780, |v| v.settings.reduced_motion = reduced);
         // The light around the portal has gone out.
         after(&mut host, 7000);
         after(&mut host, 7000);
         assert!(!host.needs_frame());
         let place = host.find(Role::Tab, "PEERS").unwrap().bounds;
-        let seen = |host: &mut Headless<App>, ms| {
-            host.advance(Duration::from_millis(ms));
-            let next = host.frame();
-            let (x, y) = (place.x as usize, place.y as usize);
-            let rows = y..y + place.h as usize;
-            let pixels = host.pixels();
-            let sign: Vec<u32> = rows
-                .flat_map(|row| pixels[row * WIDTH + x..row * WIDTH + x + 60].to_vec())
-                .collect();
-            (sign, next)
-        };
+        let seen = |host: &mut Headless<App>, ms| sign_seen(host, place, ms);
         let (rest, _) = seen(&mut host, 0);
         host.move_to(Pointer::Mouse, place.x + 30., place.y + place.h / 2.);
         let (first, asks) = seen(&mut host, 0);

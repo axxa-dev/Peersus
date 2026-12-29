@@ -904,7 +904,7 @@ impl Frame<'_> {
                         .name(caption)
                         .target(id)
                         .value(Value::Selected(current));
-                    let open = if current { 1. } else { frame.near(id) };
+                    let open = frame.near_or(id, current);
                     frame.scene.describe(description, |scene| {
                         scene.quad(rect, 12., ink(fill));
                         if current {

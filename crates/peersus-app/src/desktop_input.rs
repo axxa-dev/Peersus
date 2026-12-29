@@ -35,9 +35,15 @@ mod code {
     pub const REL_WHEEL: u16 = 8;
     pub const REL_WHEEL_HI_RES: u16 = 11;
     pub const REL_HWHEEL_HI_RES: u16 = 12;
+    // The buttons of a mouse are numbered one after another, sixteen at most. The thumb's are called side and extra by
+    // most mice; what the kernel calls forward and back are the sixth and the seventh.
     pub const BTN_LEFT: u16 = 0x110;
     pub const BTN_RIGHT: u16 = 0x111;
     pub const BTN_MIDDLE: u16 = 0x112;
+    pub const BTN_SIDE: u16 = 0x113;
+    pub const BTN_EXTRA: u16 = 0x114;
+    pub const BTN_FORWARD: u16 = 0x115;
+    pub const BTN_LAST: u16 = 0x11f;
     pub const KEY_ESC: u16 = 1;
     pub const KEY_BACKSPACE: u16 = 14;
     pub const KEY_TAB: u16 = 15;
@@ -178,7 +184,8 @@ impl Pen {
     ///
     /// A desktop gives a pen no wheel: a notch turns what is under the desktop's own pointer, and a pen does not
     /// move that one. Left where this computer's mouse last was, the wheel would scroll whatever lies there, or
-    /// nothing, while the pointer the person sees stands over the page they mean.
+    /// nothing, while the pointer the person sees stands over the page they mean. It is the same for a mouse's
+    /// fourth button and the ones after it.
     fn under(&self, raw: &mut Vec<Raw>) {
         // The middle of the pixel the pen is on, in the shared pointer's steps across the desktop.
         let at = |position: f64, extent: i32| {
@@ -202,7 +209,8 @@ impl Pen {
     }
 
     /// The frames `event` makes on the pen, or `None` for input that is not the pointer's (keys,
-    /// text, the wheel), which goes to the shared keyboard and mouse.
+    /// text) or that a pen does not have (the wheel, a mouse's fourth button and the ones after it),
+    /// which goes to the shared keyboard and mouse.
     fn translate(&mut self, event: &PointerInput) -> Option<Vec<Vec<Raw>>> {
         let now = std::time::Instant::now();
         let ready = now >= self.ready_at;
@@ -218,12 +226,14 @@ impl Pen {
                 f64::from(*y) * f64::from(self.area.1 - 1),
             ),
             PointerInput::Button { button, down } => {
-                // The tip is the left button; on GNOME the first barrel button arrives as the right
-                // click and the second as the middle one.
+                // The tip is the left button. The buttons on the barrel are said to a program after GNOME has
+                // turned them into what its settings say (`org.gnome.desktop.peripherals.tablet.stylus`): the first
+                // a right click, the second a middle one.
                 let tool = match button {
                     Button::Left => code::BTN_TOUCH,
                     Button::Right => code::BTN_STYLUS,
                     Button::Middle => code::BTN_STYLUS2,
+                    Button::Back | Button::Forward | Button::Further(_) => return None,
                 };
                 self.pending.push((tool, *down));
             }
@@ -333,6 +343,14 @@ struct Caller {
     remainder: (f32, f32),
     /// Buttons this extension pressed and has not released.
     held: BTreeSet<u16>,
+}
+
+impl Caller {
+    /// Whether it holds a button of the shared mouse, not only keys.
+    fn presses(&self) -> bool {
+        let mut buttons = self.held.range(code::BTN_LEFT..=code::BTN_LAST);
+        buttons.next().is_some()
+    }
 }
 
 struct State {
@@ -602,13 +620,26 @@ impl DesktopInput {
                 }
                 None => {
                     if own
-                        && matches!(event, PointerInput::Scroll { .. })
+                        && matches!(
+                            event,
+                            PointerInput::Scroll { .. } | PointerInput::Button { .. }
+                        )
                         && let Some(pen) = state.pens.get(&owner)
                     {
                         pen.under(&mut shared);
                     }
                     let caller = state.callers.entry(owner.clone()).or_default();
+                    let before = shared.len();
                     skipped += translate(event, caller, &mut shared);
+                    // What another device still holds stays down on the shared keyboard and mouse, as in `let_go`.
+                    if let [(code::EV_KEY, key, 0)] = shared[before..]
+                        && state
+                            .callers
+                            .values()
+                            .any(|other| other.held.contains(&key))
+                    {
+                        shared.truncate(before);
+                    }
                 }
             }
         }
@@ -742,7 +773,8 @@ impl DesktopInput {
                 state.device = None;
             }
         }
-        state.pens.retain(|_, pen| {
+        let State { pens, callers, .. } = &mut *state;
+        pens.retain(|owner, pen| {
             if let Some(frames) = pen.settled(now)
                 && frames.iter().any(|frame| pen.device.emit(frame).is_err())
             {
@@ -750,6 +782,7 @@ impl DesktopInput {
             }
             if pen.near
                 && pen.held.is_empty()
+                && !callers.get(owner).is_some_and(Caller::presses)
                 && now.saturating_duration_since(pen.last) >= IDLE_HIDE
             {
                 let up = pen.leave();
@@ -854,11 +887,7 @@ fn translate(event: &PointerInput, caller: &mut Caller, raw: &mut Vec<Raw>) -> u
             0
         }
         PointerInput::Button { button, down } => {
-            let button = match button {
-                Button::Left => code::BTN_LEFT,
-                Button::Right => code::BTN_RIGHT,
-                Button::Middle => code::BTN_MIDDLE,
-            };
+            let button = button_code(*button);
             // A release of a button not held, or a press of one held, changes nothing: no stray click.
             let changed = if *down {
                 caller.held.insert(button)
@@ -915,6 +944,34 @@ fn translate(event: &PointerInput, caller: &mut Caller, raw: &mut Vec<Raw>) -> u
             skipped
         }
     }
+}
+
+/// The Linux code of a mouse's button.
+fn button_code(button: Button) -> u16 {
+    match button {
+        Button::Left => code::BTN_LEFT,
+        Button::Right => code::BTN_RIGHT,
+        Button::Middle => code::BTN_MIDDLE,
+        Button::Back => code::BTN_SIDE,
+        Button::Forward => code::BTN_EXTRA,
+        Button::Further(number) => code::BTN_LEFT + u16::from(number) - 1,
+    }
+}
+
+/// The button of a mouse that has this Linux code: [`button_code`] the other way.
+#[cfg(target_os = "linux")]
+pub(crate) fn button_of(number: u32) -> Option<Button> {
+    Some(match u16::try_from(number).ok()? {
+        code::BTN_LEFT => Button::Left,
+        code::BTN_RIGHT => Button::Right,
+        code::BTN_MIDDLE => Button::Middle,
+        code::BTN_SIDE => Button::Back,
+        code::BTN_EXTRA => Button::Forward,
+        further @ code::BTN_FORWARD..=code::BTN_LAST => {
+            Button::Further((further - code::BTN_LEFT + 1) as u8)
+        }
+        _ => return None,
+    })
 }
 
 fn key_code(key: Key) -> u16 {
@@ -1170,6 +1227,66 @@ mod tests {
     }
 
     #[test]
+    fn a_button_a_pen_does_not_have_is_pressed_under_the_devices_own_pointer_and_let_go_with_it() {
+        let (input, shared, pens) = with_pens();
+        let button = |button: serde_json::Value, down: bool| json!([{"t":"button","button":button,"down":down}]);
+        own(&input, "desk", json!([{"t":"position","x":0.25,"y":0.75}]));
+        own(&input, "desk", button(json!("back"), true));
+        own(&input, "desk", button(json!("back"), false));
+        own(&input, "desk", button(json!({"further":6}), true));
+        // Where the pen stands, as for a notch of the wheel, and then the button.
+        let there = |button: u16, value: i32| {
+            vec![
+                (code::EV_ABS, code::ABS_X, 16_367 ^ 1),
+                (code::EV_ABS, code::ABS_Y, 49_122 ^ 1),
+                (code::EV_ABS, code::ABS_X, 16_367),
+                (code::EV_ABS, code::ABS_Y, 49_122),
+                (code::EV_KEY, button, value),
+            ]
+        };
+        assert_eq!(
+            *shared.0.lock().unwrap(),
+            [
+                there(code::BTN_SIDE, 1),
+                there(code::BTN_SIDE, 0),
+                there(code::BTN_FORWARD, 1),
+            ]
+        );
+        let pen = pens.lock().unwrap()[0].1.clone();
+        assert!(
+            pen.0
+                .lock()
+                .unwrap()
+                .iter()
+                .flatten()
+                .all(|event| event.0 != code::EV_KEY || event.1 == code::BTN_TOOL_PEN),
+            "the pen itself presses nothing"
+        );
+        input
+            .release(&(plugin("control"), Some("desk".to_owned())))
+            .unwrap();
+        assert_eq!(
+            shared.0.lock().unwrap().last().unwrap(),
+            &vec![(code::EV_KEY, code::BTN_FORWARD, 0)]
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn every_button_of_a_mouse_is_replayed_with_the_code_it_was_pressed_with() {
+        for number in 0x110..=0x11f {
+            let button = button_of(number).unwrap();
+            assert_eq!(u32::from(button_code(button)), number);
+            PointerInput::Button { button, down: true }
+                .validate()
+                .unwrap();
+        }
+        for other in [0, 0x10f, 0x120, 0x14b, 70_000] {
+            assert_eq!(button_of(other), None, "{other:#x}");
+        }
+    }
+
+    #[test]
     fn a_failed_independent_renderer_is_recreated_on_the_next_input() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct Failed;
@@ -1387,6 +1504,17 @@ mod tests {
         let hidden = frames(0).len();
         DesktopInput::hide_idle(&input.state, later);
         assert_eq!(frames(0).len(), hidden, "hidden once");
+        // So does a button of the shared mouse, until it is let go; a key held is none.
+        let held = |event| own(&input, "phone", json!([{"t":"move","dx":1,"dy":1}, event]));
+        let hides = || {
+            DesktopInput::hide_idle(&input.state, std::time::Instant::now() + IDLE_HIDE);
+            frames(0).last().unwrap() == &out
+        };
+        held(json!({"t":"button","button":"back","down":true}));
+        assert!(!hides());
+        held(json!({"t":"button","button":"back","down":false}));
+        held(json!({"t":"key_code","code":30,"down":true}));
+        assert!(hides());
     }
 
     #[test]
@@ -1689,6 +1817,35 @@ mod tests {
             recorder.0.lock().unwrap().last().unwrap(),
             &[(code::EV_KEY, 30, 0)]
         );
+    }
+
+    #[test]
+    fn what_two_devices_hold_is_let_go_by_the_last_of_them() {
+        let held = [
+            (json!({"t":"button","button":"back"}), code::BTN_SIDE),
+            (json!({"t":"key_code","code":30}), 30),
+        ];
+        for (what, key) in held {
+            let (input, shared, _pens) = with_pens();
+            let say = |device: &str, down: bool| {
+                let mut event = what.clone();
+                event["down"] = json!(down);
+                own(&input, device, json!([event]));
+            };
+            let let_go = || {
+                let said = shared.0.lock().unwrap();
+                said.iter()
+                    .flatten()
+                    .filter(|event| **event == (code::EV_KEY, key, 0))
+                    .count()
+            };
+            say("rog", true);
+            say("hp", true);
+            say("rog", false);
+            assert_eq!(let_go(), 0, "{what}: the other device still holds it");
+            say("hp", false);
+            assert_eq!(let_go(), 1, "{what}");
+        }
     }
 
     #[test]

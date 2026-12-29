@@ -880,13 +880,13 @@ pub fn asleep_now() -> bool {
     ASLEEP.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// The system's word on whether the phone sleeps. Called by the service from the broadcasts of the screen and of the idle mode, on any
-/// thread, with the window open or closed. Only a CHANGE wakes the owner: the same word twice changes nothing.
+/// The system's word on whether the phone sleeps. Called from the broadcasts of the screen, and by the window when it has the person's
+/// focus on a lit screen; on any thread, with the window open or closed. Only a CHANGE wakes the owner: the same word twice changes nothing.
 // SAFETY: unique export for TransferService.asleepChanged(boolean); no Java object is kept.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_peersus_app_TransferService_asleepChanged(
     _env: NativeEnv<'_>,
-    _service: JObject<'_>,
+    _class: JClass<'_>,
     asleep: jboolean,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {

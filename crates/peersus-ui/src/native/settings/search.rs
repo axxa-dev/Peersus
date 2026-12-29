@@ -329,7 +329,7 @@ impl Frame<'_> {
             } else {
                 (p.raised, glyph::resting_ink(&p))
             };
-            let open = if selected { 1. } else { self.near(id) };
+            let open = self.near_or(id, selected);
             self.scene.describe(
                 Description::new(Role::Tab, disc)
                     .target(id)

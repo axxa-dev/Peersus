@@ -24,6 +24,10 @@ on:
         description: Google Play, internal and alpha tracks (a track that already holds this build is left alone)
         type: boolean
         default: true
+      google_play_open:
+        description: Google Play, open testing (beta) as well, which anybody may join; needs the box above
+        type: boolean
+        default: false
       microsoft_store:
         description: Microsoft Store
         type: boolean
@@ -228,7 +232,7 @@ jobs:
   # Google Play testing tracks only, never production: that stays a manual promotion by the owner.
   google_play:
     if: ${{ !cancelled() && inputs.google_play && needs.build.outputs.play != '' }}
-    name: Google Play (internal and alpha)
+    name: Google Play
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -258,6 +262,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/play-upload.py "play/peersus-${TAG#v}-play.aab" "${TAG#v}" internal alpha | tee -a "$GITHUB_STEP_SUMMARY"
+      # Apart from the tracks above: Google may refuse open testing (an account without production access), and they stay.
+      - name: Open testing
+        if: inputs.google_play_open
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 scripts/play-upload.py "play/peersus-${TAG#v}-play.aab" "${TAG#v}" beta | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Needs Partner Center API access (the four secrets below, from a Microsoft Entra application with the Manager role) and
   # the Store product ID (repository variable MSSTORE_PRODUCT_ID). The Store certifies a submission before it goes live.

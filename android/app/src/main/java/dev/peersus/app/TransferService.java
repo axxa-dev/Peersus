@@ -24,7 +24,7 @@ public final class TransferService extends Service {
     static { System.loadLibrary("peersus_android"); }
     private native void startOwner(String directory);
     private native void releaseService();
-    private native void asleepChanged(boolean asleep);
+    private static native void asleepChanged(boolean asleep);
 
     /**
      * The phone sleeps while its screen is off. Doze is not read on purpose: it comes only after the screen has been off for a while,
@@ -32,13 +32,24 @@ public final class TransferService extends Service {
      * the connection still works, and the other devices keep it for as long as the connection stays open.
      */
     private final android.content.BroadcastReceiver sleepWatch = new android.content.BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { reportSleep(); }
+        // What was announced is what counts. Asking the system again here can still give the answer from before the change, and nothing
+        // comes afterwards to put it right: the application then takes a phone in its person's hand for one that sleeps.
+        @Override public void onReceive(Context context, Intent intent) {
+            asleepChanged(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()));
+        }
     };
 
+    /** The state a service starts in, before any announcement. A person who has the window open is not asleep. */
     private void reportSleep() {
         android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
         if (power == null) return;
-        asleepChanged(!power.isInteractive());
+        synchronized (TransferService.class) { asleepChanged(!visible && !power.isInteractive()); }
+    }
+
+    /** The window is the one the person is in, on a lit screen: the phone is awake, whatever was heard or missed before. */
+    static void windowFocused(android.app.Activity activity) {
+        android.view.Display display = activity.getDisplay();
+        if (display != null && display.getState() == android.view.Display.STATE_ON) asleepChanged(false);
     }
 
     static synchronized void resumed(Context context) {

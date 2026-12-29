@@ -140,12 +140,16 @@ impl SendInput {
                 (code::EV_REL, code::REL_HWHEEL) => self.0.scroll(value, Axis::Horizontal)?,
                 (code::EV_ABS, code::ABS_X) => absolute.0 = Some(value),
                 (code::EV_ABS, code::ABS_Y) => absolute.1 = Some(value),
-                (code::EV_KEY, button @ (code::BTN_LEFT | code::BTN_RIGHT | code::BTN_MIDDLE)) => {
+                (code::EV_KEY, button @ code::BTN_LEFT..=code::BTN_LAST) => {
                     self.motion(&mut dx, &mut dy, &mut absolute)?;
                     let button = match button {
                         code::BTN_LEFT => Button::Left,
                         code::BTN_RIGHT => Button::Right,
-                        _ => Button::Middle,
+                        code::BTN_MIDDLE => Button::Middle,
+                        code::BTN_SIDE => Button::Back,
+                        code::BTN_EXTRA => Button::Forward,
+                        // One these systems have no name for is left out, as a key they do not have is.
+                        _ => continue,
                     };
                     self.0.button(button, direction(value))?;
                 }

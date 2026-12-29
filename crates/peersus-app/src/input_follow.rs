@@ -62,15 +62,10 @@ fn passed(
     captured: &crate::desktop_capture::Captured,
 ) -> Option<peersus_api::contributions::PointerInput> {
     use crate::desktop_capture::Captured;
-    use peersus_api::contributions::{Button, PointerInput};
+    use peersus_api::contributions::PointerInput;
     let input = match *captured {
         Captured::Button { code, down } => PointerInput::Button {
-            button: match code {
-                0x110 => Button::Left,
-                0x111 => Button::Right,
-                0x112 => Button::Middle,
-                _ => return None,
-            },
+            button: crate::desktop_input::button_of(code)?,
             down,
         },
         Captured::Scroll { dx, dy } => PointerInput::Scroll {
@@ -1007,7 +1002,7 @@ mod tests {
     #[test]
     fn a_captured_input_the_contract_refuses_is_not_passed_on() {
         use crate::desktop_capture::Captured;
-        use peersus_api::contributions::PointerInput;
+        use peersus_api::contributions::{Button, PointerInput};
         // A key of a keyboard goes through, pressed and let go.
         assert_eq!(
             passed(&Captured::Key {
@@ -1042,13 +1037,15 @@ mod tests {
         ] {
             assert!(passed(&captured).is_some_and(|input| input.validate().is_ok()));
         }
-        assert_eq!(
-            passed(&Captured::Button {
-                code: 0x113,
-                down: true
-            }),
-            None
-        );
+        // The thumb's buttons of a mouse go over as its first three do; a button of a pen is none of a mouse.
+        let pressed = |code| passed(&Captured::Button { code, down: true });
+        for (code, button) in [(0x113, Button::Back), (0x114, Button::Forward)] {
+            assert_eq!(
+                pressed(code),
+                Some(PointerInput::Button { button, down: true })
+            );
+        }
+        assert_eq!(pressed(0x14b), None);
     }
 
     #[test]

@@ -239,7 +239,7 @@ public final class RemoteInput extends AccessibilityService {
                 }
                 gesture(stroke, held);
             }
-        } else if (!down && "right".equals(which)) {
+        } else if (!down && ("right".equals(which) || "back".equals(which))) {
             performGlobalAction(GLOBAL_ACTION_BACK);
         } else if (!down && "middle".equals(which)) {
             performGlobalAction(GLOBAL_ACTION_HOME);

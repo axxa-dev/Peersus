@@ -98,6 +98,12 @@ pub enum Button {
     Left,
     Right,
     Middle,
+    /// The fourth button of a mouse, under the thumb: what goes back.
+    Back,
+    /// The fifth, beside it: what goes forward.
+    Forward,
+    /// One more of a mouse that has more, by its number: the sixth to the sixteenth.
+    Further(u8),
 }
 
 /// A key that is not text, by its role. Text is sent as text, so no layout is assumed.
@@ -164,6 +170,10 @@ impl PointerInput {
                 && dy.is_finite()
                 && dx.abs() <= MOST_MOTION
                 && dy.abs() <= MOST_MOTION),
+            Self::Button {
+                button: Button::Further(number),
+                ..
+            } => ok((6..=16).contains(number)),
             Self::Button { .. } | Self::Key { .. } => Ok(()),
             Self::Position { x, y } => ok((0.0..=1.0).contains(x) && (0.0..=1.0).contains(y)),
             // Keys and buttons a keyboard has; never the range of tools, switches or the system's own codes.
@@ -935,6 +945,24 @@ mod tests {
                 down: true
             }
         );
+        let pressed = |button| PointerInput::Button { button, down: true };
+        for (json, button) in [
+            (
+                r#"{"t":"button","button":"back","down":true}"#,
+                Button::Back,
+            ),
+            (
+                r#"{"t":"button","button":{"further":6},"down":true}"#,
+                Button::Further(6),
+            ),
+        ] {
+            assert_eq!(read(json), pressed(button));
+            pressed(button).validate().unwrap();
+        }
+        // The first five have names, and no mouse has more than sixteen.
+        for number in [0, 5, 17] {
+            assert!(pressed(Button::Further(number)).validate().is_err());
+        }
         assert_eq!(
             read(r#"{"t":"key","key":"enter"}"#),
             PointerInput::Key { key: Key::Enter }
