@@ -222,7 +222,12 @@ fn words_wider_than_a_narrow_phone_are_made_smaller_and_not_cut() {
     let (mut host, _client, _root) = opened(size, &Network::default());
     let words = "Share a theme (opens browser)";
     let button = reach(&mut host, size, Role::Button, words);
-    // They stand in the middle: what begins inside the button ends inside it.
-    let begins = text(&host, words).x;
-    assert!(begins >= button.x + 8., "{begins} {button:?}");
+    // Cut words would begin at the same place: how large they are written says it, and how wide they are then.
+    let written = text(&host, words);
+    let size = written.h;
+    let label = host.app().faces.regular.label(words, size, 0);
+    let wide = label.measure_at_height(host.scene(), f32::INFINITY).width;
+    let room = button.inset(8., 0.);
+    assert!(size < 14. && wide <= room.w + 0.5, "{size} {wide} {room:?}");
+    assert!(written.x >= room.x, "{written:?} {room:?}");
 }

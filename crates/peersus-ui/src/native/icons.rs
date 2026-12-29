@@ -119,19 +119,81 @@ pub(super) fn on<A: Copy>(
     paint(scene, rect, name, inks, open);
 }
 
-/// The control somebody is at, whose sign opens, and the one that was left last, whose sign closes.
+/// The signs that are not shut: each opens, stands open or closes.
 #[derive(Default)]
 pub(crate) struct Near {
-    here: Cell<Option<Way>>,
-    left: Cell<Option<Way>>,
+    ways: RefCell<Vec<Way>>,
+    /// When the last frame with a sign in it began. A sign that was not in it is at rest, whatever it did when it was last seen.
+    frame: Cell<Option<Instant>>,
 }
 
-/// A sign on its way: whose it is, when it set out, and how far open it was then.
+/// A sign on its way: whose it is, whether it opens, when it set out, how far open it was then, and the last frame it was in.
 #[derive(Clone, Copy)]
 struct Way {
     of: Action,
+    opens: bool,
     since: Instant,
     from: f32,
+    seen: Instant,
+}
+
+impl Near {
+    /// How far the sign of `action` is open in the frame of `now`, and whether it moves on. It opens while somebody is `here`, and one
+    /// that `stands` for what is on show is open at once. Afterwards it closes from where it is, however many others do. With `reduced`
+    /// motion it is open or it is not, and so it is when motion returns.
+    fn sign(
+        &self,
+        action: Action,
+        here: bool,
+        stands: bool,
+        reduced: bool,
+        now: Instant,
+    ) -> (f32, bool) {
+        let mut ways = self.ways.borrow_mut();
+        if let Some(last) = self.frame.replace(Some(now))
+            && last != now
+        {
+            ways.retain(|way| way.seen == last);
+        }
+        let opens = here || stands;
+        if reduced {
+            ways.retain(|way| way.of != action);
+            if opens {
+                ways.push(Way {
+                    of: action,
+                    opens,
+                    since: now,
+                    from: 1.,
+                    seen: now,
+                });
+            }
+            return (f32::from(u8::from(opens)), false);
+        }
+        let at = match ways.iter().position(|way| way.of == action) {
+            Some(at) => at,
+            None if opens => {
+                ways.push(Way {
+                    of: action,
+                    opens,
+                    since: now,
+                    from: if stands { 1. } else { 0. },
+                    seen: now,
+                });
+                ways.len() - 1
+            }
+            None => return (0., false),
+        };
+        let way = &mut ways[at];
+        way.seen = now;
+        if way.opens != opens {
+            (way.from, way.since, way.opens) = (way.at(now).0, now, opens);
+        }
+        let (open, moves) = way.at(now);
+        if !opens && !moves {
+            ways.swap_remove(at);
+        }
+        (open, moves)
+    }
 }
 
 impl Way {
@@ -139,18 +201,18 @@ impl Way {
     const CLOSES: Duration = Duration::from_millis(200);
 
     /// How far it is open at `now`, and whether it moves on. It goes a little too far and comes back, and closes without that.
-    fn at(&self, now: Instant, opens: bool) -> (f32, bool) {
-        let (to, whole) = if opens {
+    fn at(&self, now: Instant) -> (f32, bool) {
+        let (to, whole) = if self.opens {
             (1., Self::OPENS)
         } else {
             (0., Self::CLOSES)
         };
         let part = now.saturating_duration_since(self.since).as_secs_f32() / whole.as_secs_f32();
-        if part >= 1. {
+        if part >= 1. || self.from == to {
             return (to, false);
         }
         let left = part - 1.;
-        let past = if opens { 1.2 } else { 0. };
+        let past = if self.opens { 1.2 } else { 0. };
         let eased = 1. + (past + 1.) * left.powi(3) + past * left.powi(2);
         (self.from + (to - self.from) * eased, true)
     }
@@ -161,53 +223,15 @@ impl Frame<'_> {
     /// at the one control the pointer is over, a finger presses or the keyboard is at, in this order. Frames are asked for only
     /// while the sign moves; with reduced motion it does not move, it is open or it is not.
     pub(super) fn near(&mut self, action: Action) -> f32 {
+        self.near_or(action, false)
+    }
+
+    /// The same of a control whose sign stays open while it `stands` for what is on show.
+    pub(super) fn near_or(&mut self, action: Action, stands: bool) -> f32 {
         let told = &self.scene.feedback;
-        let is_here = told.hovered.or(told.pressed).or(told.focused) == Some(action);
-        if self.reduced {
-            return f32::from(u8::from(is_here));
-        }
-        let (near, now) = (&self.faces.near, self.scene.now());
-        let mine = |way: Option<Way>| way.filter(|way| way.of == action);
-        let (here, left) = (mine(near.here.get()), mine(near.left.get()));
-        let turned = |from| Way {
-            of: action,
-            since: now,
-            from,
-        };
-        let (open, moves) = match (is_here, here, left) {
-            (true, Some(way), _) => way.at(now, true),
-            // Come to: from where it is, if it was still closing.
-            (true, None, left) => {
-                let from = left.map_or(0., |way| way.at(now, false).0);
-                if near.left.get().is_some_and(|way| way.of == action) {
-                    near.left.set(None);
-                }
-                // The one that was here has been left, whether or not it is drawn before this one.
-                if let Some(other) = near.here.replace(Some(turned(from))) {
-                    let from = other.at(now, true).0;
-                    near.left.set(Some(Way {
-                        since: now,
-                        from,
-                        ..other
-                    }));
-                }
-                (from, true)
-            }
-            (false, Some(way), _) => {
-                let from = way.at(now, true).0;
-                near.here.set(None);
-                near.left.set(Some(turned(from)));
-                (from, true)
-            }
-            (false, None, Some(way)) => {
-                let (open, moves) = way.at(now, false);
-                if !moves {
-                    near.left.set(None);
-                }
-                (open, moves)
-            }
-            (false, None, None) => (0., false),
-        };
+        let here = told.hovered.or(told.pressed).or(told.focused) == Some(action);
+        let near = &self.faces.near;
+        let (open, moves) = near.sign(action, here, stands, self.reduced, self.scene.now());
         if moves {
             self.scene.request_frame_in(Duration::from_millis(16));
         }
@@ -240,19 +264,98 @@ mod tests {
     #[test]
     fn a_sign_opens_a_little_too_far_and_comes_back_and_closes_from_where_it_is() {
         let since = Instant::now();
-        let way = |from| Way {
+        let way = |from, opens| Way {
             of: Action::Chooser,
+            opens,
             since,
             from,
+            seen: since,
         };
         let after = |part: f32, whole: Duration| since + whole.mul_f32(part);
-        let open = |part| way(0.).at(after(part, Way::OPENS), true);
+        let open = |part| way(0., true).at(after(part, Way::OPENS));
         assert_eq!(open(0.), (0., true));
         assert!(open(0.7).0 > 1. && open(0.7).0 < 1.1, "{:?}", open(0.7));
         assert_eq!(open(1.), (1., false));
-        let close = |part| way(0.4).at(after(part, Way::CLOSES), false);
+        let close = |part| way(0.4, false).at(after(part, Way::CLOSES));
         assert_eq!(close(0.), (0.4, true));
         assert!(close(0.5).0 > 0. && close(0.5).0 < 0.2, "{:?}", close(0.5));
         assert_eq!(close(1.), (0., false));
+    }
+
+    /// Signs of a window as its frames go by: which are painted, at which one somebody is, and which one stands for what is on show.
+    struct Row {
+        near: Near,
+        now: Instant,
+    }
+
+    impl Row {
+        fn frame<const N: usize>(
+            &mut self,
+            after_ms: u64,
+            painted: [u16; N],
+            at: Option<u16>,
+            stands: Option<u16>,
+        ) -> [f32; N] {
+            self.now += Duration::from_millis(after_ms);
+            painted.map(|one| {
+                let (here, stands) = (at == Some(one), stands == Some(one));
+                self.near
+                    .sign(Action::Choose(one), here, stands, false, self.now)
+                    .0
+            })
+        }
+    }
+
+    fn row() -> Row {
+        Row {
+            near: Near::default(),
+            now: Instant::now(),
+        }
+    }
+
+    #[test]
+    fn every_sign_that_was_left_closes_from_where_it_is_however_fast_the_next_are_come_to() {
+        let mut row = row();
+        row.frame(0, [0, 1, 2], Some(0), None);
+        let [first, ..] = row.frame(100, [0, 1, 2], Some(1), None);
+        assert!(first > 0.5, "{first}");
+        let [first_later, second, _] = row.frame(40, [0, 1, 2], Some(2), None);
+        assert!(
+            first_later > 0.1 && first_later < first,
+            "{first_later} after {first}"
+        );
+        let [first_last, second_later, third] = row.frame(16, [0, 1, 2], Some(2), None);
+        assert!(first_last > 0. && first_last < first_later);
+        assert!(second_later > 0. && second_later < second);
+        assert!(third > 0.);
+        assert_eq!(row.frame(400, [0, 1, 2], Some(2), None), [0., 0., 1.]);
+        assert_eq!(row.near.ways.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_sign_that_was_not_painted_for_a_while_comes_back_at_rest() {
+        let mut row = row();
+        row.frame(0, [0, 1], Some(0), None);
+        assert_eq!(row.frame(400, [0, 1], Some(0), None), [1., 0.]);
+        // Scrolled away with the pointer over it, which then leaves for a place where nothing is.
+        row.frame(16, [1], Some(0), None);
+        row.frame(16, [1], None, None);
+        assert_eq!(row.frame(1000, [0, 1], None, None), [0., 0.]);
+    }
+
+    #[test]
+    fn a_sign_that_stood_for_what_is_on_show_closes_from_open_however_it_was_opened() {
+        let mut row = row();
+        assert_eq!(row.frame(0, [0, 1], None, Some(0)), [1., 0.]);
+        let [left, come] = row.frame(16, [0, 1], Some(1), Some(1));
+        assert_eq!((left, come), (1., 1.));
+        let [left, _] = row.frame(100, [0, 1], Some(1), Some(1));
+        assert!(left > 0. && left < 0.5, "{left}");
+        // Come to, chosen halfway and given up at once: no frame shows it further open than the next one closes it from.
+        let mut row = self::row();
+        row.frame(0, [0, 1], Some(0), None);
+        let [chosen, _] = row.frame(100, [0, 1], Some(0), Some(0));
+        let [given_up, _] = row.frame(1, [0, 1], None, Some(1));
+        assert!((chosen - given_up).abs() < 0.05, "{chosen} {given_up}");
     }
 }

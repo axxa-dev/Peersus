@@ -115,6 +115,41 @@ fn a_refused_code_is_not_drawn_and_rejected_sends_count_files_and_text_separatel
     );
 }
 
+/// A hand that rests says nothing. Of a mouse and a pen that is a hold that goes on; of a finger it may be one whose lifting was lost.
+#[test]
+fn a_mouse_or_a_pen_that_rests_goes_on_holding_to_send() {
+    for (pointer, sent) in [
+        (Pointer::Mouse, 1),
+        (Pointer::Pen, 1),
+        (Pointer::Touch(1), 0),
+    ] {
+        let mut snapshot = snapshot_with(vec![peer("Atlas", true)], vec![]);
+        snapshot.staged_text = Some(draft("A short note"));
+        snapshot.settings.send_instantly = false;
+        let (session, asked) = rejecting(snapshot, false);
+        let mut host = connected(session, DESK);
+        press(&mut host, "Atlas");
+        assert_eq!(host.app().send.does(), Some(view::CircleDoes::HoldToSend));
+        let (x, y) = point(&host, Act::Portal);
+        // Turned by the frame that hands it over, before anybody answers.
+        let lap = host.app().send.lap;
+        host.press(pointer, x, y);
+        for _ in 0..view::CONFIRM_MS / 100 + 3 {
+            host.frame();
+            host.advance(Duration::from_millis(100));
+        }
+        host.release(pointer, x, y);
+        assert_eq!(host.app().send.lap != lap, sent > 0, "{pointer:?}");
+        if sent > 0 {
+            until(&mut host, "the send that was refused", |_| {
+                asked.load(Ordering::Relaxed) > 0
+            });
+        }
+        host.frame();
+        assert_eq!(asked.load(Ordering::Relaxed), sent, "{pointer:?}");
+    }
+}
+
 #[test]
 fn a_new_selection_replaces_a_result_immediately_and_a_running_batch_folds_with_prepared_rows() {
     let dir = tempfile::tempdir().unwrap();

@@ -47,6 +47,10 @@ pub fn leave_no_core() {
 
 /// Starts a program as this one was started: one that is the person's, or one of ours that starts such programs in turn and
 /// calls [`leave_no_core`] itself. `start` does nothing else, and has started it when it returns.
+///
+/// Until `start` returns this program has the other limit too: it is one for all its threads, and a program is started
+/// with its starter's. Setting it for the started one from outside, once it runs, would be worse: what holds its own copy back has done
+/// so by then, or does it later, and nobody can say which came last.
 pub fn as_before<T>(start: impl FnOnce() -> T) -> T {
     #[cfg(target_os = "linux")]
     let _lowered = {

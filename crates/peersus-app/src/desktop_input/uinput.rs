@@ -91,7 +91,7 @@ impl Device for Pen {
 /// A virtual mouse and keyboard with exactly the buttons, keys and axes this service sends.
 pub fn open() -> std::io::Result<Uinput> {
     let mut keys = AttributeSet::<KeyCode>::new();
-    for button in [code::BTN_LEFT, code::BTN_RIGHT, code::BTN_MIDDLE] {
+    for button in code::BTN_LEFT..=code::BTN_LAST {
         keys.insert(KeyCode::new(button));
     }
     // Every key a keyboard has, by Linux code: what a keyboard passed through can press. The
@@ -154,5 +154,42 @@ impl Device for Uinput {
             self.absolute = Some(absolute_device()?);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Presses every button of a mouse on the real device and reads it back from the system. The device is taken for this
+    /// test alone before anything is pressed, so no window of the desktop hears it. Run by hand, as the ones of
+    /// `desktop_input::real_device`.
+    #[test]
+    #[ignore = "needs a writable /dev/uinput and a readable /dev/input"]
+    fn the_system_hears_every_button_of_a_mouse() {
+        let mut mouse = open().unwrap();
+        let node = mouse
+            .relative
+            .enumerate_dev_nodes_blocking()
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        // It is there before this person may read it.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let mut system = evdev::Device::open(node).unwrap();
+        system.grab().unwrap();
+        for button in code::BTN_LEFT..=code::BTN_LAST {
+            for value in [1, 0] {
+                mouse.emit(&[(code::EV_KEY, button, value)]).unwrap();
+                let heard: Vec<Raw> = system
+                    .fetch_events()
+                    .unwrap()
+                    .map(|event| (event.event_type().0, event.code(), event.value()))
+                    .filter(|event| event.0 == code::EV_KEY)
+                    .collect();
+                assert_eq!(heard, [(code::EV_KEY, button, value)]);
+            }
+        }
     }
 }

@@ -11,8 +11,9 @@ RES = ROOT / "android/app/src/main/res"
 ANDROID = "http://schemas.android.com/apk/res/android"
 SVG = "http://www.w3.org/2000/svg"
 ET.register_namespace("android", ANDROID)
-# On the system's own pages the sign stands on black and takes this part of the layer, which every shape of mask leaves whole.
-GROUND, SHARE = "#ff000000", 0.47
+# The smallest circle around the sign, in the units of its drawing, and the part of a layer it takes: what every shape of mask leaves whole.
+MIDDLE, RADIUS, WHOLE = (27.11, 30.6), 35.9, 66 / 108
+BOX = 64
 
 
 def android(**attributes):
@@ -32,8 +33,8 @@ def circle(element):
 
 def resources():
     source = ET.parse(SIGN).getroot()
-    if source.attrib.get("viewBox") != "0 0 64 64":
-        raise ValueError("The sign is drawn in a box of 64")
+    if source.attrib.get("viewBox") != f"0 0 {BOX} {BOX}":
+        raise ValueError(f"The sign is drawn in a box of {BOX}")
     flat = []
     for element in source:
         tag, a = element.tag.removeprefix(f"{{{SVG}}}"), element.attrib
@@ -42,27 +43,34 @@ def resources():
         flat.append(android(pathData=a["d"] if tag == "path" else circle(element),
                             fillColor=argb(a["fill"], a.get("fill-opacity", "1"))))
 
-    def drawn(share):
-        """The sign in the middle of a layer, whose margins belong to the picture: a phone may leave out an inset around it."""
-        side = 64 / share
-        vector = ET.Element("vector", android(width="108dp", height="108dp", viewportWidth=f"{side:g}", viewportHeight=f"{side:g}"))
-        around = f"{(side - 64) / 2:g}"
-        holder = vector if share == 1 else ET.SubElement(vector, "group", android(translateX=around, translateY=around))
+    def drawn(size, side):
+        return ET.Element("vector", android(width=size, height=size, viewportWidth=f"{side:g}", viewportHeight=f"{side:g}"))
+
+    def put(holder):
         for shape in flat:
             ET.SubElement(holder, "path", shape)
-        return vector
 
-    # In the launcher the sign has nothing behind it: a plain picture, since an adaptive icon always has a ground.
-    launcher = ET.Element("inset", android(drawable="@drawable/ic_launcher_foreground", inset="0dp"))
-    # Settings and notifications put a ground behind every icon, and choose white for one that brings none: this one brings black.
-    ground = ET.Element("shape", android(shape="rectangle"))
-    ET.SubElement(ground, "solid", android(color=GROUND))
+    # On the home screen the sign has nothing behind it, so this is a plain picture: a launcher puts a ground of its own behind an adaptive
+    # icon, also behind one whose background is transparent.
+    bare = drawn("48dp", BOX)
+    put(bare)
+    # Smart Launcher makes one of it all the same, and chooses the ground by the colour it finds most of, whatever its opacity: white for a
+    # dark one, as the sign's is, and nearly black for a light one. The disc is light and one part in 255 opaque, so nobody sees it.
+    launcher = ET.Element("layer-list")
+    disc = ET.SubElement(ET.SubElement(launcher, "item"), "shape", android(shape="oval"))
+    ET.SubElement(disc, "solid", android(color="#01ffff00"))
+    ET.SubElement(launcher, "item", android(drawable="@drawable/ic_launcher_foreground"))
+    # Where the system shows the application itself it makes a plain picture smaller and puts it on a plate, a white one for this sign. It
+    # gets one on black, whose margins belong to the picture: a phone may leave out an inset around it.
+    side = 2 * RADIUS / WHOLE
+    round_ = drawn("108dp", side)
+    across, down = (f"{side / 2 - middle:g}" for middle in MIDDLE)
+    put(ET.SubElement(round_, "group", android(translateX=across, translateY=down)))
     application = ET.Element("adaptive-icon")
-    ET.SubElement(application, "background", android(drawable="@drawable/ic_application_background"))
+    ET.SubElement(application, "background", android(drawable="@android:color/black"))
     ET.SubElement(application, "foreground", android(drawable="@drawable/ic_application_foreground"))
-    return {"drawable/ic_launcher_foreground.xml": drawn(1), "mipmap-anydpi-v26/ic_launcher.xml": launcher,
-            "drawable/ic_application_background.xml": ground, "drawable/ic_application_foreground.xml": drawn(SHARE),
-            "mipmap-anydpi-v26/ic_application.xml": application}
+    return {"drawable/ic_launcher_foreground.xml": bare, "mipmap-anydpi-v26/ic_launcher.xml": launcher,
+            "drawable/ic_application_foreground.xml": round_, "mipmap-anydpi-v26/ic_application.xml": application}
 
 
 def main():

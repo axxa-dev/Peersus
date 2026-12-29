@@ -39,9 +39,9 @@
   <!-- allowBackup is off: the application's data directory is where the device's identity will live, and an
        automatic backup would copy it to another device. -->
   <application android:label="Peersus" android:hasCode="true" android:allowBackup="false"
-               android:icon="@mipmap/ic_application" android:roundIcon="@mipmap/ic_application"
+               android:icon="@mipmap/ic_application"
                android:theme="@android:style/Theme.Material.NoActionBar">
-    <activity android:name=".MainActivity" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+    <activity android:name=".MainActivity" android:icon="@mipmap/ic_launcher"
               android:exported="true" android:launchMode="singleTask"
               android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"
               android:windowSoftInputMode="adjustResize">

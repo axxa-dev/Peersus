@@ -50,7 +50,8 @@ impl Portal {
                 let does = does?;
                 let mut touch = CircleTouch::new(self.disc.w);
                 touch.down(inner, point, 0);
-                if drag.pointer == xen::Pointer::Mouse {
+                // Only a finger can be lifted without a word of it. A pen says so, also the one another computer works here with.
+                if !matches!(drag.pointer, xen::Pointer::Touch(_)) {
                     touch.steady();
                 }
                 self.contact = Some(Contact {

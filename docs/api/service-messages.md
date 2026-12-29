@@ -426,6 +426,8 @@ An extension requesting independent pointers must inspect the receiving host fir
 | `pointer` | `"own"` asks for a pointer of that device's own; absent for the shared one. Needs `owner` |
 | `show_name` | `true` asks for the device's name beside its own pointer. The application decides the words; a `label` an extension writes is dropped |
 
+A `button` event names a button of a mouse by what it does: `left`, `right`, `middle`, `back` and `forward` (the fourth and the fifth, under the thumb), or `{"further": N}` for the sixth to the sixteenth. A pointer of a device's own has the first three. The others, like a notch of the wheel, are the shared mouse's, which is first brought to where that pointer stands. Windows and macOS have five buttons; on Android `back` goes back, as `right` does. A receiver leaves out a button it does not have and replays the rest of the batch.
+
 One extension replays for at most sixteen devices at once. A device that has gone silent and holds nothing gives up its place; past the limit an `inject` for a new `owner` is refused.
 
 ## One extension carries input between devices
