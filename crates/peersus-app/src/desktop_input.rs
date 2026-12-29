@@ -629,7 +629,17 @@ impl DesktopInput {
                         pen.under(&mut shared);
                     }
                     let caller = state.callers.entry(owner.clone()).or_default();
+                    let before = shared.len();
                     skipped += translate(event, caller, &mut shared);
+                    // What another device still holds stays down on the shared keyboard and mouse, as in `let_go`.
+                    if let [(code::EV_KEY, key, 0)] = shared[before..]
+                        && state
+                            .callers
+                            .values()
+                            .any(|other| other.held.contains(&key))
+                    {
+                        shared.truncate(before);
+                    }
                 }
             }
         }
@@ -1807,6 +1817,35 @@ mod tests {
             recorder.0.lock().unwrap().last().unwrap(),
             &[(code::EV_KEY, 30, 0)]
         );
+    }
+
+    #[test]
+    fn what_two_devices_hold_is_let_go_by_the_last_of_them() {
+        let held = [
+            (json!({"t":"button","button":"back"}), code::BTN_SIDE),
+            (json!({"t":"key_code","code":30}), 30),
+        ];
+        for (what, key) in held {
+            let (input, shared, _pens) = with_pens();
+            let say = |device: &str, down: bool| {
+                let mut event = what.clone();
+                event["down"] = json!(down);
+                own(&input, device, json!([event]));
+            };
+            let let_go = || {
+                let said = shared.0.lock().unwrap();
+                said.iter()
+                    .flatten()
+                    .filter(|event| **event == (code::EV_KEY, key, 0))
+                    .count()
+            };
+            say("rog", true);
+            say("hp", true);
+            say("rog", false);
+            assert_eq!(let_go(), 0, "{what}: the other device still holds it");
+            say("hp", false);
+            assert_eq!(let_go(), 1, "{what}");
+        }
     }
 
     #[test]

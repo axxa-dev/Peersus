@@ -455,6 +455,7 @@ public class MainActivity extends XenActivity {
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         PluginBridge.focus(this, focus);
+        if (focus) TransferService.windowFocused(this);
         if (focus && (TransferService.notificationsRelevant() || TransferNotifications.hasPending())) {
             requestTransferNotifications();
         }

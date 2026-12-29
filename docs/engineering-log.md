@@ -2,7 +2,7 @@
 
 **Stage: public source, active development, no supported public release.** The application and non-Test extensions remain at 0.1.0. A version number alone does not identify a development build: use the source revision and artifact digest.
 
-**Historical record: E-151–E-172, 2026-11-19 to 2026-12-29.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
+**Historical record: E-151–E-173, 2026-11-19 to 2026-12-29.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
 
 ## E-151 — 2026-11-19 · Application UI and PR evidence
 
@@ -274,3 +274,14 @@ The whole window (desktop and Android) moved from Freya 0.6 to the Xen engine; F
 - **The engine moved from dev.10 to dev.11** by its number alone. Before it was published its sources were tried here: every test of the window, and 27 screens compared pixel by pixel with dev.10. 23 are the same; in the other four the running clock of a transfer differs and nothing else.
 - **What it brings here:** a pen hovers in the window and its right button opens the menu. The pointer a device has of its own on another computer is a pen, so on GNOME a right click with it did nothing in this window.
 - **Found while looking for the same mistake in our own code:** the circle on Send took everything but a mouse for a finger. A finger that says nothing for 400 ms may have been lifted without a word, so its hold ends; a pen that rests says nothing either. So a hold to send, made from another computer with a hand that does not move, was never finished. Now only a finger is a finger. The test holds the circle with each of the three and fails without the change.
+
+## E-173 — 2026-12-29 · A window that drew and did nothing: a phone in the hand, taken for one asleep
+
+- **Reported by the owner, on one of his two telephones:** the place of the extensions is missing from the bar, and no switch does anything; the other telephone, with the same package, is well.
+- **What was found, in the running process and without stopping it:** the switches reached the owner and were saved, but the window was given no new state. A window on a phone asks for none while the phone sleeps, and the process held "asleep" with its window in front on a lit screen.
+- **Cause:** the screen had gone off and on 18 minutes before, and the system's log shows both announcements delivered. On each, the service did not take the announcement's word but asked the system again whether the screen is on. It ended on "asleep", so that second answer was from before the change. That the answer was stale is inferred from those two facts, not seen. Nothing comes after the announcement to correct it.
+- **Since when:** the service asked that way before; the window depends on it since pull request 46, which saves a sleeping phone its battery. In development build 74 the window goes on being told; only the pages of extensions, which already stopped while the phone sleeps, could be left standing. The icon has nothing to do with it, nor has the engine.
+- **It ended when the owner closed the application and opened it again.**
+- **Beside it:** the deployment can put a build on Google Play's open testing, by a box of its own that is off unless ticked. Not tried yet.
+- **Mended:** the announcement itself is what counts, and a window that gets the person's focus on a lit screen says "awake" whatever was heard or missed before.
+- **Found by the review of the same pull request, and mended:** two devices that hold the same button or key of the shared mouse and keyboard: the first to let go let go for both. Leaving already waited for the last one; an ordinary release did not.

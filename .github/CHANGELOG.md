@@ -54,6 +54,7 @@ Generated sections come from `docs/changes.json`. Edit that source and run `pyth
 
 ### Fixed
 
+- On a phone, the window no longer stops following the application after the screen was off and on again. It went on drawing and scrolling, but switches seemed to do nothing, although they were saved, and the place of the extensions was missing: the phone was taken for one still asleep. The other devices saw it sleeping too.
 - Every button of a mouse works on the computer the pointer has gone over to: the two under the thumb, which go back and forward, and the further ones of a mouse that has more, up to sixteen. Only left, right and middle were sent before, and the others did nothing there. Windows and macOS have the first five; on a phone the button that goes back goes back.
 - A pen works in the window as a mouse does: it lights what it is over, its right button opens the menu, and holding the circle to send goes on while the hand rests. So does the pointer another of your computers has of its own on this one. On GNOME its right click did nothing in this window, and a hold ended after less than half a second.
 - On GNOME, a change at the edges of the screen (a device that comes or goes, an extension that is updated) no longer risks ending the whole desktop, with every window in it, while the computer is busy. Peersus could let go of the desktop's input while the desktop was still preparing it, which GNOME does not survive; now it waits until the desktop has finished.
