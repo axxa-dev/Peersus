@@ -57,6 +57,7 @@ tracing.workspace = true
 clap.workspace = true
 iroh.workspace = true
 tokio.workspace = true
+peersus-clipboard-platform.workspace = true
 bytes.workspace = true
 futures-util.workspace = true
 serde.workspace = true
@@ -88,7 +89,6 @@ rustfft.workspace = true
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 keyring.workspace = true
 rfd.workspace = true
-peersus-clipboard-platform.workspace = true
 
 # The system bus provides logind sleep notifications. Share the theme watcher's
 # zbus major version; Android uses its own platform signal.

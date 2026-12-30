@@ -57,7 +57,7 @@ final class ClipboardProvider {
         context = owner.getApplicationContext();
         enabled = context.getSharedPreferences("clipboard-provider", 0).getBoolean("enabled", false);
         arguments = new Shizuku.UserServiceArgs(new ComponentName(context, ClipboardUserService.class))
-            .tag("clipboard-source-v1").version(1).daemon(false).debuggable(false).processNameSuffix("clipboard_source");
+            .tag("clipboard-source-v1").version(2).daemon(false).debuggable(false).processNameSuffix("clipboard_source");
         // A compatibility Binder arriving (or dying) says nothing about an active Athena subscription.
         Shizuku.addBinderReceivedListenerSticky(ClipboardProvider::look);
         Shizuku.addBinderDeadListener(ClipboardProvider::look);
@@ -128,7 +128,7 @@ final class ClipboardProvider {
             if (!enabled) return "Off. Ordinary clipboard sending requires focus.";
             if (!granted()) return "Allow Peersus in Athena. Ordinary clipboard sending requires focus.";
             if (failure != null) return failure;
-            if (active()) return "On, through Athena. New non-sensitive text can be sent while the app is unfocused, subject to your per-device permissions.";
+            if (active()) return "On, through Athena. New non-sensitive text and pictures can be sent while the app is unfocused, subject to your per-device permissions.";
             return binding ? "Connecting to Athena…" : "Allowed. Waiting for automatic clipboard synchronization to start.";
         }
         if (!Shizuku.pingBinder()) return "Provider stopped or unavailable. Start Stellar/Shizuku and enable its compatibility mode.";
@@ -138,7 +138,7 @@ final class ClipboardProvider {
         if (!enabled) return "Off. Ordinary clipboard sending requires focus.";
         if (!granted()) return "Provider permission required or revoked. Ordinary clipboard sending requires focus.";
         if (failure != null) return failure;
-        if (active()) return "On, through Shizuku. New non-sensitive text can be sent while the app is unfocused, subject to your per-device permissions.";
+        if (active()) return "On, through Shizuku. New non-sensitive text and pictures can be sent while the app is unfocused, subject to your per-device permissions.";
         return binding ? "Connecting to provider…" : "Allowed. Waiting for automatic clipboard synchronization to start.";
     }
 
@@ -180,7 +180,7 @@ final class ClipboardProvider {
             return;
         }
         new AlertDialog.Builder(owner).setTitle("Optional background clipboard access")
-            .setMessage("This lets the app read new clipboard text from other apps through Athena, or when Athena is not running an already-running shell-mode Shizuku-compatible provider. Only enable it on a device you trust. Sensitive, non-text and oversized clips are excluded. Existing per-device send permissions are still required. You can turn this off here or revoke access in the provider. No root, app-op or system permission is changed automatically.")
+            .setMessage("This lets the app read new clipboard text and pictures from other apps through Athena, or when Athena is not running an already-running shell-mode Shizuku-compatible provider. Only enable it on a device you trust. Sensitive clips, files and oversized ones are excluded. Existing per-device send permissions are still required. You can turn this off here or revoke access in the provider. No root, app-op or system permission is changed automatically.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue", (dialog, which) -> set(owner, true)).show();
     }
@@ -263,6 +263,15 @@ final class ClipboardProvider {
     static ClipData read() {
         if (!active()) return null;
         try { return remote.read(); }
+        catch (RemoteException | RuntimeException unavailable) {
+            workerLost();
+            return null;
+        }
+    }
+
+    static android.os.ParcelFileDescriptor picture() {
+        if (!active()) return null;
+        try { return remote.picture(); }
         catch (RemoteException | RuntimeException unavailable) {
             workerLost();
             return null;

@@ -515,7 +515,8 @@ class Desktops(unittest.TestCase):
         self.assertFalse((library / "peersus").exists())
 
     def session_preflight(self, home, executable=None, *, display=True, active=False,
-                          service_pid=123, service_executable=None):
+                          service_pid=123, service_executable=None, manager=None, launched=None):
+        manager, launched = manager or {"DISPLAY": ":0"}, [] if launched is None else launched
         real_readlink = os.readlink
 
         def readlink(path, *args, **kwargs):
@@ -531,7 +532,10 @@ class Desktops(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0 if active else 3)
             if command[:3] == ("systemctl", "--user", "show"):
                 return subprocess.CompletedProcess(command, 0, str(service_pid))
+            if command[:3] == ("systemctl", "--user", "show-environment"):
+                return subprocess.CompletedProcess(command, 0, "".join(f"{key}={value}\n" for key, value in manager.items()))
             if command[0] == "systemd-run" and "--wait" in command:
+                launched.append(command)
                 if not display:
                     raise subprocess.CalledProcessError(1, command)
                 return subprocess.CompletedProcess(command, 0)
@@ -552,6 +556,17 @@ class Desktops(unittest.TestCase):
             except SystemExit as ending:
                 self.assertEqual(ending.code, 0)
         return json.loads(said.getvalue())
+
+    def test_the_application_gets_the_sessions_own_environment_and_not_an_old_terminals(self):
+        # A terminal that outlived a graphical session carries that one's key to the screen, which the new one refuses: the
+        # application then ran without a clipboard.
+        old = {"DISPLAY": ":0", "XAUTHORITY": "/run/old-key", "WAYLAND_DISPLAY": "wayland-0"}
+        for manager, given in ({"DISPLAY": ":0", "XAUTHORITY": "/run/key"}, False), ({"LANG": "C"}, True):
+            launched = []
+            with patch.dict(os.environ, old):
+                self.session_preflight(self.stage().resolve(), None, manager=manager, launched=launched)
+            self.assertEqual("--setenv=XAUTHORITY=/run/old-key" in launched[0], given)
+            self.assertEqual("--setenv=DISPLAY=:0" in launched[0], given)
 
     def test_session_refusals_leave_the_old_desktop_untouched(self):
         home = self.stage().resolve()

@@ -36,7 +36,7 @@ fn unavailable() -> io::Error {
 /// Whether this person's desktop is a Wayland one: this process was told of a Wayland display, or
 /// a compositor of this user listens in the session's runtime directory. A socket nobody listens
 /// on any more (a compositor that ended) does not count.
-pub(super) fn wayland() -> bool {
+pub fn wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
         || std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|directory| {
             wayland_in(Path::new(&directory), rustix::process::getuid().as_raw())
@@ -89,7 +89,7 @@ fn candidates(told: Option<(u16, u16)>, sockets: &Path) -> Vec<(u16, u16)> {
 /// session's or gone. Only then as any program connects, by what the process was started with: a
 /// server that names no authority file is reached that way.
 /// Never scan authority filenames, change the environment, or change the server's access policy.
-pub(super) fn connect() -> io::Result<(RustConnection, usize)> {
+pub fn connect() -> io::Result<(RustConnection, usize)> {
     let told = parse_display::parse_display(None)
         .ok()
         .map(|display| (display.display, display.screen));
@@ -108,6 +108,48 @@ pub(super) fn connect() -> io::Result<(RustConnection, usize)> {
             },
             Ok,
         )
+}
+
+/// Connect for the clipboard: to the display this process was told of while that one lets it in, and otherwise to the session
+/// there is now ([`connect`]). The owner outlives a session, and the next one has another key and may have another number.
+pub fn connect_as_told() -> io::Result<(RustConnection, usize)> {
+    let told = parse_display::parse_display(None)
+        .ok()
+        .map(|display| (display.display, display.screen))
+        .filter(|(display, _)| *display <= MAX_DISPLAY);
+    if let Some((display, screen)) = told {
+        if let Ok(connected) = connect_to(display, screen) {
+            return Ok(connected);
+        }
+        if let Ok(connected) = x11rb::connect(None) {
+            return Ok(connected);
+        }
+    }
+    connect()
+}
+
+/// What a program started now needs in order to reach the display of this session: `DISPLAY` and `XAUTHORITY`. `None` when no
+/// server here names its authority file, or the display this process was told of lets it in as it is: such a program is then left
+/// with what this process was started with.
+pub fn environment() -> Option<(String, PathBuf)> {
+    let told = parse_display::parse_display(None)
+        .ok()
+        .map(|display| (display.display, display.screen))
+        .filter(|(display, _)| *display <= MAX_DISPLAY);
+    let named = |(display, screen): (u16, u16)| {
+        Some((format!(":{display}.{screen}"), authority_file(display)?))
+    };
+    if let Some(told) = told {
+        if let Some(found) = named(told) {
+            return Some(found);
+        }
+        if x11rb::connect(None).is_ok() {
+            return None;
+        }
+    }
+    candidates(told, Path::new("/tmp/.X11-unix"))
+        .into_iter()
+        .find_map(named)
 }
 
 fn connect_to(number: u16, screen: u16) -> io::Result<(RustConnection, usize)> {
@@ -163,7 +205,7 @@ fn own_server(
 /// display (the panel of an offer) when it inherited none: a Wayland session can leave XAUTHORITY out, and its Xwayland
 /// refuses a client that brings no cookie. The same file the server names, checked as [`connect`] checks it; nothing is
 /// read out of it here and nothing in this process's environment changes.
-pub(crate) fn authority_file(number: u16) -> Option<PathBuf> {
+pub fn authority_file(number: u16) -> Option<PathBuf> {
     if number > MAX_DISPLAY {
         return None;
     }

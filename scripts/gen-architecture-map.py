@@ -2480,6 +2480,7 @@ __ASSETS__
       <aside id="panel" aria-label="Map details" tabindex="-1"></aside>
     </div>
   </div>
+  <p class="fine">The same in words: <a href="docs/architecture.html">Architecture in the docs</a>.</p>
 </main><footer></footer>
 <dialog id="palette" class="store" aria-label="Search the architecture"><div class="prompt"><label class="store-search"><span class="visually-hidden">Search by name, service or source path</span><input id="search" type="search" placeholder="Name, service or source path…" autocomplete="off" spellcheck="false"></label><button type="button" class="button secondary" id="close-search">Close</button></div><div id="results" aria-live="polite"></div></dialog>
 __OFFLINE_SCRIPTS__

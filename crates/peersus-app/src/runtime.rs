@@ -112,6 +112,8 @@ struct OutboundVisit {
     service: peersus_net::streams::ServiceRef,
     grant: Option<Permission>,
     ready: watch::Receiver<VisitStatus>,
+    /// Told of each input that goes out, after which the other device has [`VISIT_SILENCE`] to be heard from.
+    said: std::sync::Arc<tokio::sync::Notify>,
     // Dropping this asks the task to reset the retained forward half.
     _hold: oneshot::Sender<()>,
 }
@@ -150,6 +152,26 @@ impl crate::running::Stop for TransferStop {
 /// Opening is instant on a healthy connection, so this is generous. It exists for the device
 /// that stays connected and never lets another stream be opened.
 pub(crate) const OPEN_LIMIT: Duration = Duration::from_secs(15);
+
+/// How long the device a pointer was taken to may leave the crossing, or an input sent to it, without any sign of life. The
+/// person's pointer and keyboard are held all that time, on neither computer, so this is a moment and not [`OPEN_LIMIT`].
+pub(crate) const VISIT_SILENCE: Duration = Duration::from_secs(2);
+
+/// Returns once nothing at all was heard on `connection` for [`VISIT_SILENCE`] after an input went out. At rest nothing goes out
+/// and nothing is measured.
+async fn silent(connection: &iroh::endpoint::Connection, said: &tokio::sync::Notify) {
+    let heard = || connection.stats().udp_rx.datagrams;
+    loop {
+        said.notified().await;
+        let (before, since) = (heard(), tokio::time::Instant::now());
+        while heard() == before {
+            if since.elapsed() >= VISIT_SILENCE {
+                return;
+            }
+            tokio::time::sleep(VISIT_SILENCE / 8).await;
+        }
+    }
+}
 
 /// Wait for `step`, but no longer than `limit`: `None` if it did not finish in time.
 pub(crate) async fn within<T>(limit: Duration, step: impl Future<Output = T>) -> Option<T> {

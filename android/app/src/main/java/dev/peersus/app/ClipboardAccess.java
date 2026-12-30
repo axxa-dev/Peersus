@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.net.Uri;
 import android.os.PersistableBundle;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
@@ -18,12 +19,17 @@ final class ClipboardAccess {
     private static boolean resumed, focused, observing, listening, dirty = true;
     private static String cached;
     private static boolean reportedChange;
+    /** The picture the last read found instead of text, not opened yet. */
+    private static Uri picture;
+    private static boolean pictureElevated;
+    private static Context context;
     private static final ClipboardConsent selection = new ClipboardConsent();
     private static long automaticSince = System.currentTimeMillis(), consumedTimestamp;
     private static long observationEpoch;
     private static ClipboardManager.OnPrimaryClipChangedListener changed;
 
     static void initialize(Context context) {
+        ClipboardAccess.context = context.getApplicationContext();
         if (manager == null) manager = (ClipboardManager) context.getApplicationContext().getSystemService(Context.CLIPBOARD_SERVICE);
         ClipboardProvider.initialize(context);
     }
@@ -46,6 +52,8 @@ final class ClipboardAccess {
         focused = value;
         updateListener();
         if (!value) clear();
+        // Nothing is told of what was copied in another application meanwhile: look, and only a copy newer than the last is read.
+        else if (observing) ExtensionClipboard.changed();
     }
 
     static void pause(Activity owner) {
@@ -102,6 +110,7 @@ final class ClipboardAccess {
         cached = null;
         dirty = true;
         reportedChange = false;
+        picture = null;
     }
 
     static boolean takeChanged() {
@@ -158,8 +167,12 @@ final class ClipboardAccess {
         return timestamp > consentSince && timestamp > consumed && timestamp <= now;
     }
 
-    static String read(boolean explicit) {
+    static String read(boolean explicit) { return read(explicit, false); }
+
+    /** Text, or null with the picture left for {@link #openPicture} when `pictures` are taken and there is a new one. */
+    static String read(boolean explicit, boolean pictures) {
         reportedChange = false;
+        picture = null;
         if (explicit && !eligible()) { clear(); return null; }
         if (!explicit) {
             observing = true;
@@ -184,7 +197,8 @@ final class ClipboardAccess {
             long epoch = observationEpoch;
             ClipData clip = elevated ? ClipboardProvider.read() : manager.getPrimaryClip();
             if (epoch != observationEpoch || (elevated ? !ClipboardProvider.active() : !eligible())) return null;
-            return acceptClip(clip, explicit);
+            pictureElevated = elevated;
+            return acceptClip(clip, explicit, pictures);
         } catch (RuntimeException unavailable) {
             clear();
             return null;
@@ -192,7 +206,9 @@ final class ClipboardAccess {
     }
 
     /** Same final validation after either OS source; called only after its authority/epoch checks. */
-    static String acceptClip(ClipData clip, boolean explicit) {
+    static String acceptClip(ClipData clip, boolean explicit) { return acceptClip(clip, explicit, false); }
+
+    static String acceptClip(ClipData clip, boolean explicit, boolean pictures) {
         ClipDescription description = clip == null ? null : clip.getDescription();
         if (!explicit && (description == null || !freshCopy(description.getTimestamp(), System.currentTimeMillis(), automaticSince, consumedTimestamp))) {
             clear();
@@ -201,7 +217,17 @@ final class ClipboardAccess {
         }
         String text = plainText(clip);
         if (!explicit) consumedTimestamp = description.getTimestamp();
-        if (text == null) { clear(); dirty = false; return null; }
+        if (text == null) {
+            Uri found = pictures ? ClipboardPictures.of(clip) : null;
+            clear();
+            dirty = false;
+            // What this device received is not a copy made here, but may be sent when asked to.
+            if (found != null && (explicit || !ClipboardPictures.ours(context, found))) {
+                picture = found;
+                reportedChange = !explicit;
+            }
+            return null;
+        }
         if (!explicit) {
             cached = text;
             reportedChange = true;
@@ -209,6 +235,29 @@ final class ClipboardAccess {
         }
         return text;
     }
+
+    /** How to open the picture the last read found, once, or null. Another app answers for it, so never on the main thread. */
+    static java.util.concurrent.Callable<java.io.InputStream> takePicture() {
+        Uri found = picture;
+        picture = null;
+        if (found == null) return null;
+        if (!pictureElevated) return () -> context.getContentResolver().openInputStream(found);
+        android.os.ParcelFileDescriptor source = ClipboardProvider.picture();
+        return source == null ? null : () -> new android.os.ParcelFileDescriptor.AutoCloseInputStream(source);
+    }
+
+    /** Puts a picture already kept under `uri` on the clipboard. Shown like any other: only text can be a password. */
+    static boolean writePicture(Uri uri, java.util.function.BooleanSupplier authorized) {
+        if (manager == null || !authorized.getAsBoolean()) return false;
+        try {
+            cancelShared();
+            manager.setPrimaryClip(ClipData.newUri(context.getContentResolver(), "Peersus", uri));
+            clear();
+            return true;
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    static Context context() { return context; }
 
     static String plainText(ClipData clip) {
         if (clip == null || clip.getItemCount() != 1) return null;

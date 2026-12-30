@@ -69,11 +69,14 @@ def same_binary(pid, binary):
     except FileNotFoundError:
         return False
 
+SESSION = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP")
 env = {}
 if sys.argv[1] == "local":
-    for key in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"):
-        if os.environ.get(key):
-            env[key] = os.environ[key]
+    # The graphical session tells the user's manager its own environment, and what is launched there has it. A terminal that
+    # outlived a session still carries that one's: its key to the screen is refused, and the application runs with no clipboard.
+    known = {line.partition("=")[0] for line in run(*ctl, "show-environment", check=False).stdout.splitlines()}
+    if not known & {"DISPLAY", "WAYLAND_DISPLAY"}:
+        env = {key: os.environ[key] for key in SESSION if os.environ.get(key)}
 # Use the same directory as the control client, including if the user manager has a different override.
 env["XDG_DATA_HOME"] = str(data)
 paths = {ui, bin_dir / "peersus-ui"}

@@ -353,6 +353,12 @@ impl Runtime {
         if began {
             self.capture = Some(key.clone());
         }
+        if visit.is_some()
+            && !events.is_empty()
+            && let Some(visit) = &self.outbound_visit
+        {
+            visit.said.notify_one();
+        }
         use crate::surfaces::Ending;
         let ending = end.then_some(match visit {
             Some(visit) if !visit.resting => Ending::Visit,
@@ -1832,7 +1838,8 @@ impl Runtime {
                     rand::rng().next_u64()
                         & !(crate::page_frames::CLAIM_BIT
                             | crate::extension_data::CLAIM_BIT
-                            | crate::filesystem::CLAIM_BIT)
+                            | crate::filesystem::CLAIM_BIT
+                            | crate::clipboard_handles::CLAIM_BIT)
                 },
             )
             .map_err(|_| SEND_REFUSED)?;

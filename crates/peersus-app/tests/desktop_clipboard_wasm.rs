@@ -187,6 +187,42 @@ impl Side {
         });
     }
 
+    /// Copy a picture as another program does.
+    async fn copy_picture(&self, png: &[u8]) {
+        let file = self.data.join("copied.png");
+        std::fs::write(&file, png).unwrap();
+        let copied = self
+            .xclip()
+            .args(["-t", "image/png", "-i"])
+            .arg(&file)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await
+            .unwrap();
+        assert!(copied.success());
+    }
+
+    /// Whether another program can paste exactly this picture within 15 s.
+    async fn shows(&self, png: &[u8]) -> bool {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let read = self
+                    .xclip()
+                    .args(["-t", "image/png", "-o"])
+                    .output()
+                    .await
+                    .unwrap();
+                if read.status.success() && read.stdout == png {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+
     /// Whether `text` was on this side's clipboard within 15 s.
     async fn reaches(&self, text: &str) -> bool {
         tokio::time::timeout(Duration::from_secs(15), async {
@@ -344,6 +380,40 @@ async fn wasm_clipboard_synchronizes_both_directions_between_real_isolated_deskt
             }
         }
     }
+    // A small picture, then one that has to go in many pieces on every part of the way, then text again.
+    for (seed, side) in [(1_u32, 24_u32), (2, 1400)] {
+        for (from, to, seed) in [(&left, &right, seed), (&right, &left, seed + 10)] {
+            let png = noise(side, seed);
+            from.copy_picture(&png).await;
+            assert!(
+                to.shows(&png).await,
+                "a picture of {} bytes must reach the other display\n--- sender ---\n{}\n--- receiver ---\n{}",
+                png.len(),
+                from.log_tail(),
+                to.log_tail()
+            );
+            // What came from the other device is not a copy made here: who made it still owns its own clipboard.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert!(from.shows(&png).await);
+        }
+    }
+    left.copy("text after a picture").await;
+    assert!(right.reaches("text after a picture").await);
     left.stop().await;
     right.stop().await;
+}
+
+/// A picture that does not compress, so that its size is that of its pixels.
+fn noise(side: u32, seed: u32) -> Vec<u8> {
+    let mut state = seed.wrapping_mul(2_654_435_761) | 1;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state as u8
+    };
+    let picture = image::RgbImage::from_fn(side, side, |_, _| image::Rgb([next(), next(), next()]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
 }

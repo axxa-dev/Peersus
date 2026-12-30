@@ -249,6 +249,67 @@ enum Ended {
 
 /// How long after a session was lost another is made, unless the barriers change first.
 const AGAIN_AFTER: Duration = Duration::from_secs(5);
+/// How often in a row a session that could not be opened is tried again, each time after twice as long. A desktop that is only
+/// just starting is there by then; for one that comes later its portal is waited for ([`Portals::appeared`]).
+const TRIES: u32 = 4;
+
+/// The desktop's portals as they come and go. This process outlives the person's session, and with it the portal it asked.
+struct Portals(Option<zbus::fdo::NameOwnerChangedStream>);
+
+impl Portals {
+    const PORTAL: &str = "org.freedesktop.portal.Desktop";
+    /// What the portal asks in turn, each desktop its own.
+    const BACKEND: &str = "org.freedesktop.impl.portal.desktop.";
+
+    async fn watch() -> Self {
+        let watch = async {
+            let bus = zbus::Connection::session().await?;
+            zbus::fdo::DBusProxy::new(&bus)
+                .await?
+                .receive_name_owner_changed()
+                .await
+        };
+        Self(watch.await.ok())
+    }
+
+    /// Wait for a name `which` holds for: whether it was taken (or let go) and which it is. Never, without a bus to ask.
+    async fn until(&mut self, which: impl Fn(&str, bool) -> bool) {
+        if let Some(changes) = &mut self.0 {
+            while let Some(change) = changes.next().await {
+                if change
+                    .args()
+                    .is_ok_and(|args| which(args.name(), args.new_owner().is_some()))
+                {
+                    return;
+                }
+            }
+        }
+        std::future::pending().await
+    }
+
+    async fn gone(&mut self) {
+        self.until(|name, taken| name == Self::PORTAL && !taken)
+            .await;
+    }
+
+    async fn appeared(&mut self) {
+        self.until(|name, taken| {
+            taken && (name == Self::PORTAL || name.starts_with(Self::BACKEND))
+        })
+        .await;
+    }
+}
+
+/// Whether the person said no. That is not asked again until the barriers change.
+fn refused(error: &(dyn std::error::Error + 'static)) -> bool {
+    matches!(
+        error.downcast_ref(),
+        Some(
+            ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)
+                | ashpd::Error::Portal(ashpd::PortalError::NotAllowed(_))
+        )
+    )
+}
 
 async fn run(
     mut orders: mpsc::UnboundedReceiver<Order>,
@@ -256,6 +317,7 @@ async fn run(
     token: PathBuf,
 ) {
     let mut barriers: Vec<Barrier> = Vec::new();
+    let mut failed = 0;
     loop {
         // Nothing to cross to: nothing is taken, and no session is open to ask the person about.
         while barriers.is_empty() {
@@ -265,7 +327,9 @@ async fn run(
                 None => return,
             }
         }
-        match session(&barriers, &mut orders, &events, &token).await {
+        let ended = session(&barriers, &mut orders, &events, &token).await;
+        failed = if ended.is_ok() { 0 } else { failed + 1 };
+        match ended {
             Ok(Ended::Barriers(next)) => barriers = next,
             Ok(Ended::Stopped) => return,
             Ok(Ended::Lost) => {
@@ -283,7 +347,7 @@ async fn run(
                     Ok(None) => return,
                 }
             }
-            Err(_) => {
+            Err(error) => {
                 tracing::warn!("Taking the pointer at the edges could not start");
                 peersus_diagnostics::dev_trace!(
                     stage = "capture-end",
@@ -292,12 +356,27 @@ async fn run(
                     "Desktop input capture ended"
                 );
                 let _ = events.send(Captured::Left.sampled());
-                // A desktop without the portal, or a person who said no: tried again only when the
-                // barriers change, never in a loop that asks them again and again.
-                match orders.recv().await {
-                    Some(Order::Barriers(next)) => barriers = next,
-                    Some(Order::Release { .. }) => {}
-                    None => return,
+                // A person who said no is asked again only when the barriers change, never in a loop. Without a portal, or
+                // with one whose desktop is not there (the person logged out, and in again), it is tried a few times and then
+                // when the next one comes.
+                let refused = refused(error.as_ref());
+                let again = async {
+                    if refused {
+                        std::future::pending::<()>().await;
+                    }
+                    if failed > TRIES {
+                        Portals::watch().await.appeared().await;
+                        failed = 0;
+                    }
+                    tokio::time::sleep(AGAIN_AFTER * 2_u32.pow(failed.saturating_sub(1))).await;
+                };
+                tokio::select! {
+                    order = orders.recv() => match order {
+                        Some(Order::Barriers(next)) => barriers = next,
+                        Some(Order::Release { .. }) => {}
+                        None => return,
+                    },
+                    () = again => {}
                 }
             }
         }
@@ -349,28 +428,36 @@ async fn session(
         barriers = barriers.len(),
         "Desktop input capture opening"
     );
+    // A portal that goes away answers nothing more, not even that it is gone: without this the question whether the person
+    // allows it would be waited for in a session that is over.
+    let mut portals = Portals::watch().await;
     let portal = InputCapture::new().await?;
-    let session = open(&portal, token).await?;
+    let session = tokio::select! {
+        session = open(&portal, token) => session?,
+        () = portals.gone() => return Err("the desktop's portal went away".into()),
+    };
     peersus_diagnostics::dev_trace!(
         stage = "capture-session",
         "Desktop input capture session opened"
     );
     let mut enabled = false;
     let mut connection = None;
-    let ended = serve(
-        &portal,
-        &session,
-        barriers,
-        orders,
-        events,
-        &mut enabled,
-        &mut connection,
-    )
-    .await;
+    let ended = tokio::select! {
+        ended = serve(
+            &portal,
+            &session,
+            barriers,
+            orders,
+            events,
+            &mut enabled,
+            &mut connection,
+        ) => ended,
+        () = portals.gone() => Err("the desktop's portal went away".into()),
+    };
     if let Some(connection) = connection {
         connection.done().await;
     }
-    let _ = session.close().await;
+    let _ = tokio::time::timeout(AGAIN_AFTER, session.close()).await;
     match ended {
         Err(_) if enabled => Ok(Ended::Lost),
         ended => ended,

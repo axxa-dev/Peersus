@@ -34,7 +34,8 @@ public class MainActivity extends XenActivity {
 
     /** Called by the bounded extension host; the answer returns through a native callback. */
     public void runExtensionClipboard(long request, long remaining, int operation) { extensionClipboard.run(request, remaining, operation); }
-    public void writeExtensionClipboard(long request, long remaining, String text) { extensionClipboard.run(request, remaining, ExtensionClipboard.WRITE, text); }
+    public void writeExtensionClipboard(long request, long remaining, String text) { extensionClipboard.run(request, remaining, ExtensionClipboard.WRITE, text, null); }
+    public void writeExtensionPicture(long request, long remaining, byte[] png) { extensionClipboard.run(request, remaining, ExtensionClipboard.WRITE_PICTURE, null, png); }
     public void cancelExtensionClipboard(long request) { extensionClipboard.cancel(request); }
 
     /** Called by the owner's input service (any thread): replay a batch, null when replayed or why not. See {@link RemoteInput}. */

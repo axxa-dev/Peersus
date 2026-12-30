@@ -88,6 +88,9 @@ pages.push(() => {
 
 (function site() {
   let current = new AbortController();
+  // The sign on the tab stays when a page in a folder is shown in place of this one, so its address is made whole once.
+  const sign = document.head.querySelector('link[rel="icon"]');
+  if (sign) sign.href = sign.href;
   const run = () => {
     for (const page of pages) {
       try {
@@ -108,7 +111,7 @@ pages.push(() => {
     if (link.hasAttribute("download") || link.getAttribute("rel")?.includes("external")) return null;
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith(SITE_ROOT.pathname)) return null;
-    if (!/(\/|\.html)$/.test(url.pathname)) return null;
+    if (!/\/([^/.]*|[^/]*\.html)$/.test(url.pathname)) return null;
     return url;
   }
 
@@ -177,7 +180,7 @@ pages.push(() => {
       const url = link && ours(link, event);
       if (!url) return;
       // The page shown already: a fragment is the browser's to scroll to; the page itself goes back to its top.
-      const same = (path) => path.replace(/\/index\.html$/, "/");
+      const same = (path) => path.replace(/\/index\.html$/, "/").replace(/\.html$/, "");
       if (same(url.pathname) === same(location.pathname) && url.search === location.search) {
         if (url.hash) return;
         event.preventDefault();

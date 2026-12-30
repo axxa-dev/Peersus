@@ -2,10 +2,13 @@ package dev.peersus.app;
 
 import android.content.ClipData;
 import android.content.Context;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
+import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
@@ -106,7 +109,7 @@ public final class ClipboardUserService extends IClipboardSource.Stub {
         try {
             ClipData clip = (ClipData) call("getPrimaryClip", false);
             // The application applies this same policy and its consent fence again after IPC.
-            if (ClipboardAccess.plainText(clip) == null) return null;
+            if (ClipboardAccess.plainText(clip) == null && ClipboardPictures.of(clip) == null) return null;
             Parcel size = Parcel.obtain();
             try {
                 clip.writeToParcel(size, 0);
@@ -116,6 +119,44 @@ public final class ClipboardUserService extends IClipboardSource.Stub {
             close();
             throw new IllegalStateException("Clipboard source unavailable");
         }
+    }
+
+    /**
+     * The clipboard opened the picture's address to the shell when it was read. This process is no app, so it cannot open one
+     * through a resolver: the system's own `content` command does, as the shell, on every version alike.
+     */
+    @Override public synchronized ParcelFileDescriptor picture() {
+        enforceOwner();
+        if (callback == null || !callback.asBinder().isBinderAlive()) return null;
+        try {
+            Uri uri = ClipboardPictures.of((ClipData) call("getPrimaryClip", false));
+            if (uri == null) return null;
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            Process reader;
+            try {
+                reader = new ProcessBuilder("content", "read", "--user", Integer.toString(user), "--uri", uri.toString())
+                    .redirectErrorStream(false).start();
+            } catch (IOException refused) {
+                pipe[0].close();
+                pipe[1].close();
+                return null;
+            }
+            Thread carrying = new Thread(() -> carry(reader, pipe[1]), "clipboard-picture");
+            carrying.setDaemon(true);
+            carrying.start();
+            return pipe[0];
+        } catch (ReflectiveOperationException | RuntimeException | IOException unavailable) { return null; }
+    }
+
+    /** Ends with the picture, with the limit, or when the application lets go of its end. */
+    private static void carry(Process reader, ParcelFileDescriptor to) {
+        try (java.io.InputStream from = reader.getInputStream();
+             java.io.OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(to)) {
+            byte[] piece = new byte[64 * 1024];
+            long sent = 0;
+            for (int count; (count = from.read(piece)) >= 0 && (sent += count) <= ClipboardPictures.MAX_BYTES; ) out.write(piece, 0, count);
+        } catch (IOException ended) {
+        } finally { reader.destroy(); }
     }
 
     @Override public synchronized void stop() { enforceOwner(); close(); }

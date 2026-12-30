@@ -28,7 +28,7 @@ Check wide and narrow layouts, the menu of a narrow screen, keyboard navigation,
 
 ## One site, no reloads for ordinary pages
 
-The pages are Home (`index.html`), Store (`store.html` and one `store/<id>.html` per approved extension), Install (`install.html`), Security & privacy (`privacy.html`), Architecture (`architecture.html`), Brand (`brand/`) and Support (`support.html`). `relay.html` is the relay's own page, served by the relay alone (`noindex`).
+The pages are Home (`index.html`), Store (`store.html` and one `store/<id>.html` per approved extension), Install (`install.html`), Security & privacy (`privacy.html`), Architecture (`architecture.html`), Docs (`docs/` and one `docs/<name>.html` per document), Brand (`brand/`) and Support (`support.html`). A page is a staged file `name.html` with the one address `/name` (a folder's page is `/docs/`, `/brand/`): the build writes every link, canonical address and sitemap entry that way, and the Worker leads `/name.html` and `/name/` to it, so addresses given out before still work. `relay.html` is the relay's own page, served by the relay alone (`noindex`).
 
 Every page but the relay's has one header slot (`<header class="site-header"></header>`) and one footer slot (`<footer></footer>`); `build.py` fills both from `chrome()`, so the navigation, the GitHub link and the footer are written once. The body gets `data-at`, the page's own name, which the shared style asks for. Ordinary pages load the shared stylesheet and scripts (`tour.js`, `store.js`, `downloads.js`, then `app.js`). Staging generates Architecture's viewer assets and a bundled `architecture/map.json`; the page can refresh the snapshot from the `architecture-map` publication branch. Brand stages the artwork, a downloadable Brand Studio V5 and its project JSON. The relay's page has its own stylesheet and no script.
 
@@ -53,6 +53,10 @@ The headings are set in Fraunces (SIL OFL 1.1), one weight with only the charact
 ## Search engines and LLMs
 
 Every staged page gets its canonical address, a description, Open Graph and card tags (`head_metadata`); the home page and every extension page carry JSON-LD. `sitemap.xml` lists every page that may be indexed (a page whose robots tag says `noindex` stays out) and every extension page; `robots.txt` names it; `llms.txt` describes the site, its pages, each approved extension and the source.
+
+## The Docs pages
+
+Docs is made from this repository's `docs/` when the site is built (`site/documents.py`), so no text is written twice. `GROUPS` there names the documents that are published, their order and their descriptions; logs, plans and assessments are not among them, and a link to one leads to GitHub. The renderer knows the Markdown these documents use, escapes everything else, and stops the build at a link to a file or heading that is not there. Architecture and Docs are two pages on purpose: the map needs the whole width, the text needs its list beside it, and each leads to the other.
 
 ## Include the store's approvals and the prerelease
 

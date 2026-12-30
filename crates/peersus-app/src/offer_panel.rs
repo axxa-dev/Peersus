@@ -87,20 +87,10 @@ fn unavailable(owner: &Path, display: Option<&std::ffi::OsStr>) -> Option<&'stat
     None
 }
 
-/// The authority file the panel needs to reach `display`, when this process was given none: an owner started from a Wayland
-/// session may have inherited no XAUTHORITY, and the session's Xwayland refuses a client without its cookie. `None` when one
-/// was given (the panel inherits it) or the display is not this user's own local server.
-fn authority(display: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
-    if std::env::var_os("XAUTHORITY").is_some_and(|given| !given.is_empty()) {
-        return None;
-    }
-    let number = x11rb::reexports::x11rb_protocol::parse_display::parse_display(display.to_str())
-        .ok()?
-        .display;
-    crate::desktop_input::authority_file(number)
-}
-
-fn start(program: &Path, authority: Option<&Path>) -> std::io::Result<tokio::process::Child> {
+fn start(
+    program: &Path,
+    session: Option<&(String, std::path::PathBuf)>,
+) -> std::io::Result<tokio::process::Child> {
     let mut command = tokio::process::Command::new(program);
     command
         .arg(ARGUMENT)
@@ -111,8 +101,9 @@ fn start(program: &Path, authority: Option<&Path>) -> std::io::Result<tokio::pro
         // Through the X server, where a program may place its own window: see the module's words.
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET");
-    if let Some(authority) = authority {
-        command.env("XAUTHORITY", authority);
+    // The session there is now, which need not be the one this process was started in.
+    if let Some((display, authority)) = session {
+        command.env("DISPLAY", display).env("XAUTHORITY", authority);
     }
     peersus_diagnostics::system_copy::as_before(|| command.spawn())
 }
@@ -147,15 +138,19 @@ pub async fn follow(client: Client, presence: Presence, owner: std::path::PathBu
         }
         match (show, panel.is_some()) {
             (true, false) if may_start(last_start.map(|at| at.elapsed()), ended_by_itself) => {
-                let display = std::env::var_os("DISPLAY");
+                let session = peersus_clipboard_platform::display::environment();
+                let display = session
+                    .as_ref()
+                    .map(|(display, _)| display.into())
+                    .or_else(|| std::env::var_os("DISPLAY"));
                 if let Some(reason) = unavailable(&owner, display.as_deref()) {
                     if !said_unavailable {
                         said_unavailable = true;
                         tracing::warn!("An offer cannot be announced outside the window: {reason}");
                     }
-                } else if let (Some(program), Some(display)) = (program(&owner), display) {
+                } else if let (Some(program), Some(_)) = (program(&owner), display) {
                     last_start = Some(std::time::Instant::now());
-                    match start(&program, authority(&display).as_deref()) {
+                    match start(&program, session.as_ref()) {
                         Ok(child) => panel = Some(child),
                         Err(_) => tracing::warn!("The panel of an offer could not be started"),
                     }

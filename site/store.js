@@ -224,7 +224,7 @@ const STORE_ROOT = new URL(".", document.currentScript.src);
     sheet.append(actions);
     const hint = el("p", "store-hint");
     const get = el("a", "", "Get Peersus");
-    get.href = new URL("install.html", STORE_ROOT).href;
+    get.href = new URL("install", STORE_ROOT).href;
     hint.append("Install opens Peersus at this extension in its store; Peersus checks the signature and the archive, then asks you to accept its licence and notice. Not installed yet? ", get, ".");
     sheet.append(hint);
 
@@ -265,8 +265,8 @@ const STORE_ROOT = new URL(".", document.currentScript.src);
       fact("Signed approval", proof);
     }
     if (!test) {
-      const own = el("a", "", `store/${item.name}.html`);
-      own.href = new URL(`store/${encodeURIComponent(item.name)}.html`, STORE_ROOT).href;
+      const own = el("a", "", `store/${item.name}`);
+      own.href = new URL(`store/${encodeURIComponent(item.name)}`, STORE_ROOT).href;
       fact("Its page", own);
     }
     fact("Checked by", "Peersus, before it installs: this page verifies nothing");
@@ -340,7 +340,7 @@ const STORE_ROOT = new URL(".", document.currentScript.src);
       : none;
     if (platformFilter && yours) platformFilter.querySelector(`option[value="${yours}"]`)?.append(" (this device)");
     draw();
-    // A link to one extension (store.html#name) opens its details.
+    // A link to one extension (store#name) opens its details.
     let asked = "";
     try {
       asked = decodeURIComponent(location.hash.slice(1));

@@ -96,10 +96,10 @@ pub const FILES_DESCRIPTION: &str =
 pub const FILES_EXPORT_DESCRIPTION: &str = "Ask you where to save one file this extension already holds. It cannot choose a destination by itself.";
 pub const HTTP_DESCRIPTION: &str =
     "Request explicit destination approval for HTTPS requests; credentials remain in the host.";
-pub const CLIPBOARD_DESCRIPTION: &str = "Read or replace this device's clipboard text in bounded pieces, each under its own permission.";
-pub const CLIPBOARD_READ_DESCRIPTION: &str = "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents.";
+pub const CLIPBOARD_DESCRIPTION: &str = "Read or replace the text or the picture on this device's clipboard, each under its own permission.";
+pub const CLIPBOARD_READ_DESCRIPTION: &str = "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents.";
 pub const CLIPBOARD_WRITE_DESCRIPTION: &str =
-    "Replace this device's clipboard text with text the extension supplies in bounded pieces.";
+    "Replace what is on this device's clipboard with a text or a picture the extension supplies.";
 pub const CLIPBOARD_WATCH_DESCRIPTION: &str = "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission.";
 /// Most text one clipboard handle may carry, in bytes.
 pub const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
@@ -258,13 +258,13 @@ pub(crate) const METHODS: &[(&str, &str, &str, &str)] = &[
         CLIPBOARD_SERVICE,
         "read",
         CLIPBOARD_READ_CAPABILITY,
-        "Capture the current clipboard text, if readable now, as a caller-owned handle.",
+        "Capture the current clipboard text, or its picture for a caller that takes one, if readable now, as a caller-owned handle.",
     ),
     (
         CLIPBOARD_SERVICE,
         "observe",
         CLIPBOARD_READ_CAPABILITY,
-        "Capture the current clipboard text if readable and report whether it is a new copy; returns a caller-owned handle.",
+        "Capture the current clipboard text, or a picture just copied for a caller that takes one, and report whether it is a new copy; returns a caller-owned handle.",
     ),
     (
         CLIPBOARD_SERVICE,
@@ -280,9 +280,21 @@ pub(crate) const METHODS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         CLIPBOARD_SERVICE,
+        "open-read",
+        CLIPBOARD_READ_CAPABILITY,
+        "Open a data connection that carries one captured picture whole.",
+    ),
+    (
+        CLIPBOARD_SERVICE,
         "write",
         CLIPBOARD_WRITE_CAPABILITY,
-        "Begin replacing the clipboard text with a declared size.",
+        "Begin replacing the clipboard with a text or a picture of a declared size.",
+    ),
+    (
+        CLIPBOARD_SERVICE,
+        "open-write",
+        CLIPBOARD_WRITE_CAPABILITY,
+        "Open a data connection that takes the picture of a pending replacement whole.",
     ),
     (
         CLIPBOARD_SERVICE,
@@ -294,7 +306,7 @@ pub(crate) const METHODS: &[(&str, &str, &str, &str)] = &[
         CLIPBOARD_SERVICE,
         "commit",
         CLIPBOARD_WRITE_CAPABILITY,
-        "Replace the clipboard text with the completed piece sequence.",
+        "Replace the clipboard with the completed text or picture.",
     ),
     (
         CLIPBOARD_SERVICE,
@@ -655,6 +667,8 @@ pub trait PlatformServices: Send + Sync {
     ) {
         self.revoke(caller);
     }
+    /// A data connection `caller` opened with a claim one of these services gave it. One nobody gave is dropped.
+    fn accept(&self, _caller: &PluginId, _claim: u64, _stream: peersus_plugin::transport::Stream) {}
     /// Bind one short-lived, single-use input to the caller's current generation.
     fn select(&self, _caller: &PluginId, _input: SelectedInput) -> Result<u64, &'static str> {
         Err("Selected input is unavailable")

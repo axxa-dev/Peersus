@@ -4,6 +4,8 @@
 // no copy of the relay to fall back to.
 const WAIT_MS = 3000;
 const RELAY_PATHS = new Set(["/relay", "/ping", "/generate_204", "/healthz"]);
+// Folders with a page of their own, asked for without the slash.
+const FOLDERS = new Set(["/brand", "/docs"]);
 const RELEASE_FILES = new Set(["/install.sh", "/app/SHA256SUMS"]);
 
 // A subrequest to the Worker's own name goes to the server behind it, not back through this Worker.
@@ -12,11 +14,19 @@ async function fromOrigin(request) {
     return null;
   }
   try {
-    const response = await fetch(request, {
+    // The server knows only GET: a link checker that asks with HEAD would be told that no page exists.
+    const response = await fetch(new Request(request, { method: "GET" }), {
       redirect: "manual",
       signal: AbortSignal.timeout(WAIT_MS),
     });
-    return response.status < 500 ? response : null;
+    if (response.status >= 500) {
+      return null;
+    }
+    if (request.method === "HEAD") {
+      await response.body?.cancel();
+      return new Response(null, response);
+    }
+    return response;
   } catch {
     return null;
   }
@@ -53,6 +63,23 @@ function stagedPath(pathname) {
   return name.includes(".") ? pathname : `${pathname}.html`;
 }
 
+// The relay's own page keeps its ending, because `/relay` is the relay; the phone inside the home page is not a page.
+function oneAddress(pathname) {
+  if (pathname === "/" || pathname === "/relay.html" || pathname.startsWith("/demo/")) {
+    return pathname;
+  }
+  const bare = pathname.replace(/\/index\.html$/, "/").replace(/\.html$/, "").replace(/\/+$/, "") || "/";
+  return FOLDERS.has(bare) ? `${bare}/` : pathname.endsWith("/") || pathname.endsWith(".html") ? bare : pathname;
+}
+
+// A page says that nothing is there; a missing file (a picture, a script) is told in the status alone.
+async function lost(url, env) {
+  const file = url.pathname.slice(url.pathname.lastIndexOf("/") + 1).includes(".");
+  const said = file ? null : await env.ASSETS.fetch(new Request(new URL("/404", url)));
+  const answer = new Response(said?.body ?? null, { status: 404, headers: said ? said.headers : {} });
+  return marked(answer, "cloudflare");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -64,9 +91,15 @@ export default {
     if (page && url.pathname === "/llms.txt") {
       return marked(await env.ASSETS.fetch(request), "cloudflare");
     }
-    if (page && url.pathname === "/brand") {
-      url.pathname = "/brand/";
+    // A page has one address, `/install`. Written with its file's ending, as the site did before, or with a slash too many, it
+    // leads there.
+    const address = page ? oneAddress(url.pathname) : url.pathname;
+    if (address !== url.pathname) {
+      url.pathname = address;
       return Response.redirect(url.href, 308);
+    }
+    if (page && url.pathname === "/404") {
+      return lost(url, env);
     }
     const originUrl = new URL(url);
     if (page && !RELEASE_FILES.has(url.pathname)) {
@@ -74,9 +107,11 @@ export default {
     }
     const origin = await fromOrigin(originUrl.href === request.url ? request : new Request(originUrl, request));
     // Older relays skip these two exact paths. Keep release downloads working without hiding other 404s.
-    if (origin && !(origin.status === 404 && RELEASE_FILES.has(url.pathname))) {
-      return marked(origin, "server");
+    const missing = origin?.status === 404;
+    if (origin && !(missing && RELEASE_FILES.has(url.pathname))) {
+      return missing && page ? lost(url, env) : marked(origin, "server");
     }
-    return marked(await env.ASSETS.fetch(request), "cloudflare");
+    const copy = await env.ASSETS.fetch(request);
+    return copy.status === 404 && page ? lost(url, env) : marked(copy, "cloudflare");
   },
 };

@@ -15,8 +15,8 @@ No sign-up, no analytics, no ads, no cookies. Your settings, device list and his
 OPTIONAL EXTENSIONS
 The app starts with no extension installed. Extensions add features after installation: you choose them in the in-app Store, where each one shows what it does, for which systems and how much it downloads, and confirm before it is installed. On Android each extension runs as WebAssembly in a separate, isolated process, with limits on memory, time and data, and reaches the device only through what the app exposes to it. Every extension asks you to accept its own licence and notice first.
 
-PRE-RELEASE: PLEASE READ
-- Peersus is unfinished. Data formats and settings can change between versions. Keep a copy of anything you cannot afford to lose.
+PLEASE READ
+- Peersus is new and actively developed. Data formats and settings can change between versions. Keep a copy of anything you cannot afford to lose.
 - The encryption has not been audited by an independent expert. Do not use it for anything secret.
 - Free software under the Apache-2.0 licence, provided as is, without warranty.
 

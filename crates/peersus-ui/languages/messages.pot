@@ -14,13 +14,13 @@ msgstr ""
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr ""
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
 msgstr ""
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
 msgstr ""
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
 msgstr ""
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."

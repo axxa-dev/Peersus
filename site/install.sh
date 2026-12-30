@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the Peersus development prerelease for the person running it, on Linux (x86-64):
+# Installs the Peersus open beta for the person running it, on Linux (x86-64):
 #
 #   curl -fsSL https://peersus.axxa.dev/install.sh | sh
 #   wget -qO- https://peersus.axxa.dev/install.sh | sh

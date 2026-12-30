@@ -122,6 +122,10 @@ zune-jpeg = "=0.5.19"
 # turn it back on. NOT BOUNDED all the same: reading text still collects whatever is offered
 # before any limit applies.
 arboard = { version = "=3.7.0", default-features = false, features = ["wayland-data-control"] }
+# The copies arboard already resolves. Named here for pictures on Windows and macOS, read and written within our own limits.
+clipboard-win = { version = "=5.5.0", default-features = false }
+objc2-app-kit = { version = "0.3.2", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false }
 # The same copy arboard already resolves. Named here only for its `watch` module (a real selection-change
 # event over ext/wlr data-control), which arboard does not expose; 0.9.3 has no such module.
 wl-clipboard-rs = { version = "=0.9.5", default-features = false }

@@ -161,6 +161,43 @@ body[data-test-catalog] .hero{margin-top:-97px}
 .button:hover{border-color:var(--accent)}
 .button.primary{color:var(--ink);background:var(--accent);border-color:transparent}
 .button.primary:hover{color:var(--ink);background:var(--lit)}
+/* On a wide screen Install, Security and Support use the whole width: what is a card fills it, and a text stands beside its
+   heading, so its lines stay short and nothing is left empty at the right. */
+@media(min-width:1000px){
+ :is([data-at=install],[data-at=privacy],[data-at=support]) .document>*{max-width:none}
+ :is([data-at=install],[data-at=privacy]) .document>.notice{max-width:none}
+ [data-at=privacy] .document{display:grid;grid-template-columns:minmax(0,.46fr) minmax(0,1fr);column-gap:6%}
+ [data-at=privacy] .document>*{grid-column:1/-1}
+ [data-at=privacy] .document>h2{grid-column:1;margin:56px 0 0;font-size:30px;line-height:1.15}
+ [data-at=privacy] .document>h2~:is(p,ul){grid-column:2}
+ [data-at=privacy] .document>h2+*{margin-top:60px}
+ .get-card .get-ways{grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5rem 6%}
+ .security-glance .security-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px}
+ .security-glance .security-list article+article{border-top:0;margin-top:0;padding-top:0}
+ :is([data-at=install],[data-at=support]) :is(.updates,.faq-block,.thanks){display:grid;grid-template-columns:minmax(0,.46fr) minmax(0,1fr);column-gap:6%;margin-top:72px}
+ :is([data-at=install],[data-at=support]) :is(.updates,.faq-block,.thanks)>*{grid-column:2}
+ :is([data-at=install],[data-at=support]) :is(.updates,.faq-block,.thanks)>h2{grid-column:1;grid-row:1/span 12;margin:0}
+ [data-at=support] .support-detail{margin-top:0}
+ [data-at=support] .document h1{font-size:clamp(46px,4.4vw,72px)}
+ [data-at=support] .thanks>.eyebrow{grid-column:1/-1;margin-bottom:22px}
+ [data-at=support] .thanks>h2{grid-row:2/span 12}
+ [data-at=support] .support{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6%;align-items:end}
+}
+/* The Docs pages: documents.py. The list beside them and their style are the family's (kit/base.css). */
+.document.docs>*{max-width:none}
+.document .map-layout{margin-bottom:22px}
+.docs aside{max-height:calc(100vh - 48px);overflow:auto}
+.docs aside strong:not(:first-child){margin-top:20px}
+.docs .prose h1{margin-top:0;font-size:clamp(40px,4.6vw,68px)}
+/* A long command or path goes to the next line, never out of the page. */
+.docs .prose p>code{white-space:normal}
+.docs .prose h4{margin:28px 0 8px;font-size:19px;font-weight:600;color:var(--text)}
+.docs .inside{margin-bottom:32px}
+.docs .inside ul{margin:0 0 20px;padding-left:20px;columns:2;column-gap:32px}
+.docs .inside li{break-inside:avoid}
+.docs th,.docs td{padding-right:22px;min-width:120px}
+/* On a phone the text comes first and the other documents after it. */
+@media(max-width:860px){.docs aside{max-height:none;order:1;padding-top:28px;border-top:1px solid var(--hair)}.docs .inside ul{columns:1}}
 .document details{border-top:1px solid var(--hair)}
 .document details:last-of-type{border-bottom:1px solid var(--hair)}
 .document details p{margin-bottom:24px}

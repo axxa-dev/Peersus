@@ -124,7 +124,8 @@ impl Runtime {
                     version: admitted.version,
                     method: crate::plugin_host::RECEIVE_METHOD.to_owned(),
                     args: peer_argument(aliases, &admitted.plugin, peer),
-                    timeout_ms: 15_000,
+                    // What the extension was sent can be a picture over a slow connection.
+                    timeout_ms: 30_000,
                 })
                 .map_err(|error| refusal_text(&error))
             },
@@ -277,11 +278,13 @@ impl Runtime {
         };
         let (hold, mut ended) = oneshot::channel();
         let (phase, ready) = watch::channel(VisitStatus::Opening);
+        let said = Arc::new(tokio::sync::Notify::new());
         self.outbound_visit = Some(OutboundVisit {
             connection: connection.stable_id(),
             service,
             grant: grant.cloned(),
             ready: ready.clone(),
+            said: said.clone(),
             _hold: hold,
         });
         let connection = connection.clone();
@@ -303,7 +306,7 @@ impl Runtime {
             let open = tokio::select! {
                 biased;
                 _ = &mut ended => return None,
-                open = within(OPEN_LIMIT, opening) => open.unwrap_or(Err("timeout")),
+                open = within(VISIT_SILENCE, opening) => open.unwrap_or(Err("timeout")),
             };
             let (send, status, step) = match open {
                 Ok((send, Terminal::Received { bytes: 0, .. })) => {
@@ -322,8 +325,13 @@ impl Runtime {
                 "Input visit handshake finished"
             );
             phase.send_replace(status);
-            let mut send = send?;
+            let Some(mut send) = send else {
+                // A refusal is told with its reason by the send that waits for this visit. A device that did not answer is told
+                // from here: that send belongs to the extension, which has waits of its own before it says anything.
+                return (status == VisitStatus::Failed).then_some((serial, false));
+            };
             let stopped = send.stopped();
+            let mut step = "stopped";
             let blocked = tokio::select! {
                 biased;
                 _ = &mut ended => {
@@ -332,10 +340,14 @@ impl Runtime {
                 }
                 result = stopped => matches!(result,
                     Ok(Some(code)) if code == crate::receive::PERMISSION_REVOKED.into()),
+                () = silent(&connection, &said) => {
+                    step = "silent";
+                    false
+                }
             };
             peersus_diagnostics::dev_trace!(
                 stage = "visit-end",
-                outcome = if blocked { "declined" } else { "stopped" },
+                outcome = if blocked { "declined" } else { step },
                 connection_closed = connection.close_reason().is_some(),
                 elapsed_ms = started.elapsed().as_millis() as u64,
                 "Input visit ended by the other device"
@@ -831,6 +843,14 @@ impl Runtime {
                 if claim & crate::filesystem::CLAIM_BIT != 0 {
                     if self.hub.instance(plugin.as_str()) == Some(instance) {
                         self.filesystems.accept(&plugin, instance, claim, stream);
+                    }
+                    return;
+                }
+                if claim & crate::clipboard_handles::CLAIM_BIT != 0 {
+                    if self.hub.instance(plugin.as_str()) == Some(instance)
+                        && let Some(platform) = &self.platform_services
+                    {
+                        platform.accept(&plugin, claim, stream);
                     }
                     return;
                 }

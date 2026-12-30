@@ -56,7 +56,7 @@ const DOWNLOADS_ROOT = new URL(".", document.currentScript.src);
     })
     .then((body) => {
       if (body === null) {
-        status.textContent = "No prerelease was staged with this site. Build it from source with the guide.";
+        status.textContent = "No build was staged with this site. Build it from source with the guide.";
         return;
       }
       if (body.length > 65536) throw new Error("Too large");
@@ -84,7 +84,7 @@ const DOWNLOADS_ROOT = new URL(".", document.currentScript.src);
       status.textContent = `${found.length} ${found.length === 1 ? "build" : "builds"}. Compare a download with its line in SHA256SUMS on the release; Peersus checks the signed list itself.`;
     })
     .catch(() => {
-      status.textContent = "The prerelease list is unavailable right now.";
+      status.textContent = "The list of builds is unavailable right now.";
     });
 
   document.addEventListener("click", (event) => {

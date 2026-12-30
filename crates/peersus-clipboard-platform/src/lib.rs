@@ -3,8 +3,13 @@
 use std::future::Future;
 #[cfg(not(target_os = "android"))]
 pub mod desktop;
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+pub mod display;
 pub mod owner;
+pub mod picture;
 pub mod watch;
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+mod x11;
 /// Maximum UTF-8 clipboard text carried by either execution format.
 pub const MAX_TEXT: usize = 1024 * 1024;
 
@@ -14,6 +19,9 @@ pub enum Reading {
     Unavailable,
     Snapshot(String),
     Changed(String),
+    /// A picture copied since the last question, as PNG. One that was already there, or that this device put there itself, is
+    /// never told.
+    Picture(Vec<u8>),
 }
 /// The device's clipboard, as far as this plugin uses it.
 ///

@@ -7,6 +7,7 @@ Generated sections come from `docs/changes.json`. Edit that source and run `pyth
 
 ### Added
 
+- The clipboard service carries a picture as well as a text (`peersus.clipboard`: `read` and `observe` with `pictures`, `open-read`, `open-write`). With the Clipboard extension and its synchronization on, a picture copied on one device is on the clipboard of the other, between computers and Android phones.
 - On Linux, an extension's page can show a view another application on the same computer lends, for example a terminal (`Node::View`, the page feature `view`, the service `peersus.views` and its permission `views.show`). The window borrows it: the person pairs the two applications once with six digits, the other application asks before it is shown, and it is used on the page as at home. Its name stands over it, painted by the application, and nothing of the page can lie over it. The person can split its place in two and have a second one beside the first, each lent and used on its own. A view goes on while another page is open, and ends with its button, with the extension or with the window. The extension is told nothing of what is seen or typed there.
 - On Android privileged work goes through Athena first, in the Play and the community distribution alike: putting the remote control service back, processor readings and the clipboard in the background (and, in the community distribution, installing an update without a question) use Athena's own API (`ro.athena.api`) while its service runs, and a Shizuku-compatible provider (Shizuku, or Stellar through its Shizuku compatibility) only when it does not. Settings shows one Binder section: each provider, its state, which one is in use, and one Request permission button. A provider that is there but cannot be used is said, never passed over. See `docs/privileged-providers.md`.
 - Let an extension page offer two options on a pull switch (`pull_switch` in `peersus-api`): the chosen option rests in the accent on the left or right, and a tap, a swipe or an arrow key pulls the other one into it. Each option can carry a count and an attention badge. Only a gesture the person made is animated; a change the extension sends lands at rest, as does every change with reduced motion.
@@ -54,6 +55,11 @@ Generated sections come from `docs/changes.json`. Edit that source and run `pyth
 
 ### Fixed
 
+- On Android, what was copied in another application is synchronized when Peersus comes back to the front, instead of only at the next copy made while it is there.
+- The pointer no longer sticks between two computers for up to half a minute when the system's location service hangs on Linux: the desktop, which would stand still with it, is then not asked for the location. A device that does not answer when the pointer crosses to it, or falls silent while it is controlled, gives the pointer back after two seconds.
+- On Linux, the clipboard and the pointer that crosses to another device work again after the person logs out and in, or the desktop restarts. The application goes on running between two sessions, and held on to the one that was over: its display, the key to it, and the portal that hands the pointer over. It now finds the new one by itself.
+- On a desktop, a clipboard that could not be opened when the application started is tried again when it is next used, instead of staying unusable until a restart.
+- The website answers a link checker: a request for a page's headers alone (HEAD) was told that no page exists. A page has one address, `/install`; `/install/` and `/install.html` lead to it. An address where nothing is shows a page that says so. Install, Security and Support use the whole width of a wide screen, long commands in the documents stay on the page, and the sign on the browser's tab stays in every folder.
 - On a phone, the window no longer stops following the application after the screen was off and on again. It went on drawing and scrolling, but switches seemed to do nothing, although they were saved, and the place of the extensions was missing: the phone was taken for one still asleep. The other devices saw it sleeping too.
 - Every button of a mouse works on the computer the pointer has gone over to: the two under the thumb, which go back and forward, and the further ones of a mouse that has more, up to sixteen. Only left, right and middle were sent before, and the others did nothing there. Windows and macOS have the first five; on a phone the button that goes back goes back.
 - A pen works in the window as a mouse does: it lights what it is over, its right button opens the menu, and holding the circle to send goes on while the hand rests. So does the pointer another of your computers has of its own on this one. On GNOME its right click did nothing in this window, and a hold ended after less than half a second.
@@ -165,9 +171,11 @@ Generated sections come from `docs/changes.json`. Edit that source and run `pyth
 - A local development package on a phone no longer shows the version code Android needs for the installation as its build number (it read "build 69" long after that release): `./dev.sh deploy` passes it to Gradle as `PEERSUS_ANDROID_VERSION_CODE`, and the program has a build number only when `PEERSUS_BUILD_NUMBER` is given, as a release does.
 - Dependency updates curated from the Dependabot proposals: `serde_json` 1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650), the WASM interpreter `wasmi` 2.0.5, and compatible patch releases of terminal, async, image and file-handle helpers. The transport, TLS and Kotlin proposals are deferred.
 - `serde`, `serde_core` and `serde_derive` 1.0.230: 1.0.229 was yanked by its authors, which the dependency audit refuses.
+- `zbus` 6.10: an earlier one could be cut off from D-Bus, or made to use up memory, by a single message (RUSTSEC-2026-0740).
 
 ### Documentation
 
+- The website has a Docs section made from the repository's own documents: how Peersus works, the extension contract, and how to run and build it. The architecture map and the architecture document lead to each other.
 - Add architecture, API, development, website, contribution and security documentation.
 - Add issue, pull-request and discussion templates with guidance for non-sensitive diagnostics.
 - Align website build instructions with the desktop helper and Android distribution-flavor build tasks.

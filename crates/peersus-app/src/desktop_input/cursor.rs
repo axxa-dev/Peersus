@@ -19,8 +19,6 @@ use x11rb::{
 };
 
 mod appearance;
-mod session;
-pub(crate) use session::authority_file;
 
 pub(super) struct Cursor {
     connection: RustConnection,
@@ -40,12 +38,12 @@ fn failure(error: impl std::fmt::Display) -> io::Error {
 /// Whether a device's own pointer has to be drawn by this application: on a Wayland desktop, which
 /// draws none for it. Asked of the session, not only of what this process was started with.
 pub(super) fn needed() -> bool {
-    session::wayland()
+    peersus_clipboard_platform::display::wayland()
 }
 
 impl Cursor {
     pub(super) fn new(area: (i32, i32), label: Option<&str>) -> io::Result<Self> {
-        let (connection, screen_index) = session::connect()?;
+        let (connection, screen_index) = peersus_clipboard_platform::display::connect()?;
         connection
             .xfixes_query_version(5, 0)
             .map_err(failure)?
