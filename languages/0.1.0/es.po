@@ -15,14 +15,14 @@ msgstr "Te pregunta dónde guardar un archivo que esta extensión ya tiene. No p
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Solicita aprobación explícita del destino de las solicitudes HTTPS; las credenciales permanecen en la aplicación anfitriona."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Lee o reemplaza el texto del portapapeles de este dispositivo en fragmentos limitados, cada uno con su propio permiso."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Lee o reemplaza el texto o la imagen del portapapeles de este dispositivo, cada acción con su propio permiso."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Lee el texto del portapapeles de este dispositivo en fragmentos limitados; la plataforma decide cuándo se puede leer y excluye el contenido sensible."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Lee el texto o la imagen del portapapeles de este dispositivo; la plataforma decide cuándo se puede leer y excluye el contenido sensible."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Reemplaza el texto del portapapeles de este dispositivo con el texto que la extensión proporciona en fragmentos limitados."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Reemplaza el contenido del portapapeles de este dispositivo con un texto o una imagen que proporciona la extensión."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Recibe un aviso cuando cambia el portapapeles de este dispositivo, sin su contenido; leerlo sigue requiriendo el permiso de lectura."

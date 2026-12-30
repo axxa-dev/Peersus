@@ -15,14 +15,14 @@ msgstr "Pergunta-lhe onde guardar um ficheiro que esta extensão já tem. Não p
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Solicita aprovação explícita do destino das requisições HTTPS; as credenciais permanecem no aplicativo hospedeiro."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Lê ou substitui o texto da área de transferência deste dispositivo em partes limitadas, cada uma com a sua própria permissão."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Lê ou substitui o texto ou a imagem na área de transferência deste dispositivo, cada ação com a sua própria permissão."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Lê o texto da área de transferência deste dispositivo em partes limitadas; a plataforma decide quando é legível e exclui conteúdo sensível."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Lê o texto ou a imagem na área de transferência deste dispositivo; a plataforma decide quando é legível e exclui conteúdo sensível."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Substitui o texto da área de transferência deste dispositivo pelo texto fornecido pela extensão em partes limitadas."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Substitui o conteúdo da área de transferência deste dispositivo por um texto ou uma imagem que a extensão fornece."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Recebe um aviso quando a área de transferência deste dispositivo muda, sem o conteúdo; a leitura continua a exigir a permissão de leitura."

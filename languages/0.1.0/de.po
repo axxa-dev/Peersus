@@ -15,14 +15,14 @@ msgstr "Fragt dich, wo eine einzelne Datei gespeichert werden soll, die dieser E
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Fordert eine ausdrückliche Zustimmung zum Ziel von HTTPS-Anfragen an; Zugangsdaten bleiben in der Host-Anwendung."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Liest oder ersetzt den Zwischenablagetext dieses Geräts in begrenzten Teilen, jeweils mit eigener Berechtigung."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Liest oder ersetzt den Text oder das Bild in der Zwischenablage dieses Geräts, jeweils mit eigener Berechtigung."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Liest den Zwischenablagetext dieses Geräts in begrenzten Teilen; die Plattform entscheidet, wann er lesbar ist, und schließt sensible Inhalte aus."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Liest den Text oder das Bild in der Zwischenablage dieses Geräts; die Plattform entscheidet, wann der Inhalt lesbar ist, und schließt sensible Inhalte aus."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Ersetzt den Zwischenablagetext dieses Geräts durch Text, den die Erweiterung in begrenzten Teilen liefert."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Ersetzt den Inhalt der Zwischenablage dieses Geräts durch einen Text oder ein Bild, das die Erweiterung liefert."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Wird benachrichtigt, wenn sich die Zwischenablage dieses Geräts ändert, ohne deren Inhalt zu erhalten; zum Lesen ist weiterhin die Leseberechtigung nötig."

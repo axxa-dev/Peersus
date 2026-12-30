@@ -1,84 +1,84 @@
 {
   "languages": [
     {
-      "bytes": 181823,
+      "bytes": 181819,
       "language": "cs",
       "machine": true,
       "name": "Čeština",
       "translated": 1665
     },
     {
-      "bytes": 188905,
+      "bytes": 188932,
       "language": "de",
       "machine": true,
       "name": "Deutsch",
       "translated": 1665
     },
     {
-      "bytes": 185085,
+      "bytes": 185069,
       "language": "es",
       "machine": true,
       "name": "Español",
       "translated": 1665
     },
     {
-      "bytes": 191949,
+      "bytes": 191942,
       "language": "fr",
       "machine": true,
       "name": "Français",
       "translated": 1665
     },
     {
-      "bytes": 186932,
+      "bytes": 186948,
       "language": "it",
       "machine": true,
       "name": "Italiano",
       "translated": 1665
     },
     {
-      "bytes": 184179,
+      "bytes": 184208,
       "language": "nl",
       "machine": true,
       "name": "Nederlands",
       "translated": 1665
     },
     {
-      "bytes": 184941,
+      "bytes": 184933,
       "language": "pl",
       "machine": true,
       "name": "Polski",
       "translated": 1665
     },
     {
-      "bytes": 186324,
+      "bytes": 186321,
       "language": "pt",
       "machine": true,
       "name": "Português",
       "translated": 1665
     },
     {
-      "bytes": 187119,
+      "bytes": 187106,
       "language": "ro",
       "machine": false,
       "name": "Română",
       "translated": 1665
     },
     {
-      "bytes": 180426,
+      "bytes": 180443,
       "language": "sv",
       "machine": true,
       "name": "Svenska",
       "translated": 1665
     },
     {
-      "bytes": 179732,
+      "bytes": 179721,
       "language": "tr",
       "machine": true,
       "name": "Türkçe",
       "translated": 1665
     },
     {
-      "bytes": 165719,
+      "bytes": 165724,
       "language": "zh",
       "machine": true,
       "name": "中文",

@@ -14,14 +14,14 @@ msgstr "Îți cere să alegi unde să salvezi un fișier pe care această extens
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Cere aprobarea explicită a destinației pentru cererile HTTPS; credentialele rămân în aplicația gazdă."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Citește sau înlocuiește textul din clipboard-ul acestui dispozitiv, în bucăți limitate, fiecare sub propria permisiune."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Citește sau înlocuiește textul sau imaginea din clipboard-ul acestui dispozitiv, fiecare sub propria permisiune."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Citește textul din clipboard-ul acestui dispozitiv, în bucăți limitate; platforma decide când poate fi citit și exclude conținutul sensibil."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Citește textul sau imaginea din clipboard-ul acestui dispozitiv; platforma decide când se poate citi și exclude conținutul sensibil."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Înlocuiește textul din clipboard-ul acestui dispozitiv cu textul furnizat de extensie, în bucăți limitate."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Înlocuiește conținutul clipboard-ului acestui dispozitiv cu un text sau o imagine furnizată de extensie."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Primește o notificare când se schimbă clipboard-ul acestui dispozitiv, fără conținutul lui; citirea cere în continuare permisiunea de citire."

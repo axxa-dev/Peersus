@@ -15,14 +15,14 @@ msgstr "Frågar var du vill spara en enda fil som tillägget redan har. Tillägg
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Begär uttryckligt godkännande av målet för HTTPS-anrop; autentiseringsuppgifter stannar i värdprogrammet."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Läser eller ersätter den här enhetens urklippstext i begränsade delar, var och en under sin egen behörighet."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Läser eller ersätter texten eller bilden i den här enhetens urklipp, var och en under sin egen behörighet."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Läser den här enhetens urklippstext i begränsade delar; plattformen avgör när den är läsbar och utesluter känsligt innehåll."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Läser texten eller bilden i den här enhetens urklipp; plattformen avgör när innehållet är läsbart och utesluter känsligt innehåll."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Ersätter den här enhetens urklippstext med text som tillägget levererar i begränsade delar."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Ersätter innehållet i den här enhetens urklipp med en text eller bild som tillägget levererar."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Får ett meddelande när den här enhetens urklipp ändras, utan innehållet; läsning kräver fortfarande läsbehörighet."

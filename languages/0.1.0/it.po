@@ -15,14 +15,14 @@ msgstr "Ti chiede dove salvare un file che questa estensione ha già. Non può s
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Richiede l’approvazione esplicita della destinazione delle richieste HTTPS; le credenziali restano nell’applicazione ospitante."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Legge o sostituisce il testo degli appunti di questo dispositivo in parti limitate, ciascuno con la propria autorizzazione."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Legge o sostituisce il testo o l’immagine negli appunti di questo dispositivo, ciascuna azione con la propria autorizzazione."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Legge il testo degli appunti di questo dispositivo in parti limitate; la piattaforma decide quando è leggibile ed esclude i contenuti sensibili."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Legge il testo o l’immagine negli appunti di questo dispositivo; la piattaforma decide quando sono leggibili ed esclude i contenuti sensibili."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Sostituisce il testo degli appunti di questo dispositivo con il testo fornito dall’estensione in parti limitate."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Sostituisce il contenuto degli appunti di questo dispositivo con un testo o un’immagine forniti dall’estensione."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Riceve una notifica quando cambiano gli appunti di questo dispositivo, senza il contenuto; per leggerli serve comunque il permesso di lettura."

@@ -15,14 +15,14 @@ msgstr "Pyta, gdzie zapisać jeden plik, którym to rozszerzenie już dysponuje.
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Wymaga wyraźnego zatwierdzenia celu żądań HTTPS; dane uwierzytelniające pozostają w aplikacji hosta."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Odczytuje lub zastępuje tekst schowka tego urządzenia w ograniczonych porcjach, każda z osobnym uprawnieniem."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Odczytuje lub zastępuje tekst albo obraz w schowku tego urządzenia, każda czynność z osobnym uprawnieniem."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Odczytuje tekst schowka tego urządzenia w ograniczonych porcjach; platforma decyduje, kiedy jest on dostępny, i wyklucza treści wrażliwe."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Odczytuje tekst albo obraz w schowku tego urządzenia; platforma decyduje, kiedy jest on dostępny, i wyklucza treści wrażliwe."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Zastępuje tekst schowka tego urządzenia tekstem dostarczonym przez rozszerzenie w ograniczonych porcjach."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Zastępuje zawartość schowka tego urządzenia tekstem albo obrazem dostarczonym przez rozszerzenie."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Otrzymuje powiadomienie o zmianie schowka tego urządzenia, bez jego zawartości; odczyt nadal wymaga uprawnienia do odczytu."

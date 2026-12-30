@@ -15,14 +15,14 @@ msgstr "Vraagt je waar je één bestand wilt opslaan dat deze uitbreiding al hee
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Vraagt expliciete toestemming voor de bestemming van HTTPS-verzoeken; inloggegevens blijven in de hosttoepassing."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Leest of vervangt de klembordtekst van dit apparaat in beperkte stukken, elk met een eigen toestemming."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Leest of vervangt de tekst of de afbeelding op het klembord van dit apparaat, elk met een eigen toestemming."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Leest de klembordtekst van dit apparaat in beperkte stukken; het platform bepaalt wanneer die leesbaar is en sluit gevoelige inhoud uit."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Leest de tekst of de afbeelding op het klembord van dit apparaat; het platform bepaalt wanneer die leesbaar is en sluit gevoelige inhoud uit."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Vervangt de klembordtekst van dit apparaat door tekst die de extensie in beperkte stukken aanlevert."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Vervangt de inhoud van het klembord van dit apparaat door een tekst of afbeelding die de extensie aanlevert."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Krijgt een melding wanneer het klembord van dit apparaat verandert, zonder de inhoud; voor lezen is nog steeds de leestoestemming nodig."

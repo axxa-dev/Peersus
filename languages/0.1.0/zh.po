@@ -15,14 +15,14 @@ msgstr "询问你要将此扩展已有的一个文件保存到哪里。它无法
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "HTTPS 请求需你明确批准目标地址；凭据保留在主机中。"
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "分段有限度地读取或替换此设备的剪贴板文本，每项需单独授权。"
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "读取或替换此设备剪贴板中的文本或图片，每项需单独授权。"
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "分段有限度地读取此设备的剪贴板文本；何时可读由平台决定，并排除敏感内容。"
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "读取此设备剪贴板中的文本或图片；何时可读由平台决定，并排除敏感内容。"
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "用扩展分段提供的文本替换此设备的剪贴板文本。"
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "用扩展提供的文本或图片替换此设备剪贴板中的内容。"
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "在此设备剪贴板变化时收到通知，但不获取其内容；读取仍需读取权限。"

@@ -15,14 +15,14 @@ msgstr "Vous demande où enregistrer un fichier que cette extension possède dé
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Demande une autorisation explicite de la destination des requêtes HTTPS ; les identifiants restent dans l’application hôte."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Lit ou remplace le texte du presse-papiers de cet appareil par morceaux limités, chacun sous sa propre autorisation."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Lit ou remplace le texte ou l’image du presse-papiers de cet appareil, chaque action sous sa propre autorisation."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Lit le texte du presse-papiers de cet appareil par morceaux limités ; la plateforme décide quand il est lisible et exclut les contenus sensibles."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Lit le texte ou l’image du presse-papiers de cet appareil ; la plateforme décide quand il est lisible et exclut les contenus sensibles."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Remplace le texte du presse-papiers de cet appareil par le texte fourni par l’extension, par morceaux limités."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Remplace le contenu du presse-papiers de cet appareil par un texte ou une image fournis par l’extension."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Est averti quand le presse-papiers de cet appareil change, sans en recevoir le contenu ; la lecture exige toujours l’autorisation de lecture."

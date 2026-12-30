@@ -15,14 +15,14 @@ msgstr "Bu uzantının elinde zaten bulunan tek bir dosyayı nereye kaydetmek is
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "HTTPS isteklerinin hedefi için açık onay ister; kimlik bilgileri ana uygulamada kalır."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Bu cihazın pano metnini sınırlı parçalar halinde okur veya değiştirir; her biri kendi iznine bağlıdır."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Bu cihazın panosundaki metni veya görseli okur ya da değiştirir; her biri kendi iznine bağlıdır."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Bu cihazın pano metnini sınırlı parçalar halinde okur; ne zaman okunabileceğine platform karar verir ve hassas içeriği hariç tutar."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Bu cihazın panosundaki metni veya görseli okur; ne zaman okunabileceğine platform karar verir ve hassas içeriği hariç tutar."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Bu cihazın pano metnini, uzantının sınırlı parçalar halinde sağladığı metinle değiştirir."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Bu cihazın panosundaki içeriği, uzantının sağladığı bir metin veya görselle değiştirir."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Bu cihazın panosu değiştiğinde içeriğini almadan bildirim alır; okumak için okuma izni gerekmeye devam eder."

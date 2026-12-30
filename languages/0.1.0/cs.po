@@ -15,14 +15,14 @@ msgstr "Zeptá se vás, kam uložit jeden soubor, který už má toto rozšíře
 msgid "Request explicit destination approval for HTTPS requests; credentials remain in the host."
 msgstr "Vyžádá výslovné schválení cíle požadavků HTTPS; přihlašovací údaje zůstávají v hostitelské aplikaci."
 
-msgid "Read or replace this device's clipboard text in bounded pieces, each under its own permission."
-msgstr "Čte nebo nahrazuje text schránky tohoto zařízení v omezených částech, každou pod vlastním oprávněním."
+msgid "Read or replace the text or the picture on this device's clipboard, each under its own permission."
+msgstr "Čte nebo nahrazuje text či obrázek ve schránce tohoto zařízení, každou operaci pod vlastním oprávněním."
 
-msgid "Read this device's clipboard text in bounded pieces; the platform decides when it is readable and excludes sensitive contents."
-msgstr "Čte text schránky tohoto zařízení v omezených částech; platforma rozhoduje, kdy je čitelný, a vylučuje citlivý obsah."
+msgid "Read the text or the picture on this device's clipboard; the platform decides when it is readable and excludes sensitive contents."
+msgstr "Čte text nebo obrázek ve schránce tohoto zařízení; platforma rozhoduje, kdy je čitelný, a vylučuje citlivý obsah."
 
-msgid "Replace this device's clipboard text with text the extension supplies in bounded pieces."
-msgstr "Nahrazuje text schránky tohoto zařízení textem, který rozšíření dodává v omezených částech."
+msgid "Replace what is on this device's clipboard with a text or a picture the extension supplies."
+msgstr "Nahrazuje obsah schránky tohoto zařízení textem nebo obrázkem, který dodá rozšíření."
 
 msgid "Be told when this device's clipboard changes, without receiving its contents; reading still needs the read permission."
 msgstr "Dostane oznámení, když se změní schránka tohoto zařízení, bez jejího obsahu; čtení nadále vyžaduje oprávnění ke čtení."
