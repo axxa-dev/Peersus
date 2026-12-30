@@ -11,13 +11,16 @@ import shutil
 import struct
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import unquote, urlsplit
 
 SOURCE = Path(__file__).resolve().parent
 BRAND_PAGE = "brand/index.html"
 BRAND_STUDIO = "brand/studio.txt"
 FILES = ("index.html", "install.html", "privacy.html", "store.html", "support.html", "style.css", "app.js", "store.js", "downloads.js", "relay.html", "relay.css", "supporters.json", "tour.js", "demo/phone.js", "shots/desktop-send.webp", "brand/peersus-social.png", "brand/peersus-touch.png")
-FILES += ("architecture/floorplan-MIT.txt", "install.sh", "fonts/Fraunces.ttf", "fonts/Fraunces-OFL.txt")
+# What the Worker shows for an address where nothing is. It is shown at any address, so its own links start at the root.
+LOST = "404.html"
+FILES += (LOST, "architecture/floorplan-MIT.txt", "install.sh", "fonts/Fraunces.ttf", "fonts/Fraunces-OFL.txt")
 # The layers of the first page's picture, placed by the numbers in style.css.
 FILES += ("art/courier.webp", "art/sparks.webp", *(f"art/swallow-{number}.webp" for number in (1, 3, 4, 6, 7, 8, 9, 10, 11)))
 # The style every site of the family shares, a copy of site-kit's kit/base.css: staged in front of style.css, in one file.
@@ -26,7 +29,9 @@ ARCHITECTURE_FILES = ("architecture.html", "architecture.css", "architecture.js"
 # The home page's phone, an interactive model of the application. The signs in it are the application's own, read from its source.
 PHONE_PAGE, PHONE_STYLE = "demo/phone.html", "demo/phone.css"
 SIGNS = SOURCE.parent / "crates/peersus-ui/src/signs.rs"
-GENERATED = (*ARCHITECTURE_FILES, BRAND_PAGE, BRAND_STUDIO, PHONE_PAGE, PHONE_STYLE)
+# The Docs pages, from the repository's docs/: see documents.py.
+DOCS = SimpleNamespace(**runpy.run_path(str(SOURCE / "documents.py")))
+GENERATED = (*ARCHITECTURE_FILES, BRAND_PAGE, BRAND_STUDIO, PHONE_PAGE, PHONE_STYLE, *DOCS.PAGES)
 ARCHITECTURE_INPUTS = ("architecture/floorplan-parts.json", "architecture/site-client.js")
 # Files of the site kept elsewhere in the repository, staged under these names: the application's own typeface and its licence,
 # one copy for the program and the site.
@@ -59,21 +64,25 @@ EXTERNAL = {"https://ko-fi.com/DarkPhilosophy", "https://www.iroh.computer/", RE
 SITE_URL = "https://peersus.axxa.dev"
 # Each page's address and what it is about, for search engines, link previews and llms.txt. A page that already says what it is
 # about in its own description keeps it; these are for the pages that do not.
+# A page is a file `name.html` with the address `/name`; the Worker leads every other way of writing it there. Only the relay's page
+# keeps its ending: `/relay` is the relay itself.
 PAGES = {
     "index.html": ("/", "Sends files straight between your own devices. Nothing lands until the other side says yes."),
-    "store.html": ("/store.html", "Extensions the maintainer approved for Peersus, with what each does, its platforms and its downloads. Peersus verifies every signature itself."),
-    "install.html": ("/install.html", "Install the Peersus development prerelease from the Microsoft Store, the Google Play test or one Linux command, download any build with its size, or build it from source; and what is not ready yet."),
-    "privacy.html": ("/privacy.html", "How Peersus transfers are encrypted, what a relay can see, what an extension may reach, and what Peersus and this website do and do not collect."),
-    "architecture.html": ("/architecture.html", "Explore the parts of Peersus, the extension broker and what happens from file selection to arrival."),
-    "support.html": ("/support.html", "Voluntary support for Peersus: what a tip is and is not, how the payment provider handles it, and who chose to be thanked in public."),
+    "store.html": ("/store", "Extensions the maintainer approved for Peersus, with what each does, its platforms and its downloads. Peersus verifies every signature itself."),
+    "install.html": ("/install", "Install the Peersus open beta from the Microsoft Store, the Google Play test or one Linux command, download any build with its size, or build it from source; and what is not ready yet."),
+    "privacy.html": ("/privacy", "How Peersus transfers are encrypted, what a relay can see, what an extension may reach, and what Peersus and this website do and do not collect."),
+    "architecture.html": ("/architecture", "Explore the parts of Peersus, the extension broker and what happens from file selection to arrival."),
+    "support.html": ("/support", "Voluntary support for Peersus: what a tip is and is not, how the payment provider handles it, and who chose to be thanked in public."),
     BRAND_PAGE: ("/brand/", "The Peersus sign and how the name is written with it, the pictures to download, and the offline Brand Studio V5."),
     "relay.html": ("/relay.html", "The Peersus relay: what it forwards between devices that cannot reach each other directly, and what it cannot read."),
+    LOST: ("/404", "There is nothing at this address."),
+    **DOCS.PAGES,
 }
 
 # The site's one header and footer, in that order on every page but the relay's (the relay serves that page alone): what each
 # page shows of the others, so that the store, the guide and the notes are one site and not pages that lead out of it.
 NAVIGATION = (("index.html", "Home"), ("store.html", "Store"), ("install.html", "Install"),
-              ("privacy.html", "Security"), ("architecture.html", "Architecture"), (BRAND_PAGE, "Brand"), ("support.html", "Support"))
+              ("privacy.html", "Security"), ("architecture.html", "Architecture"), (DOCS.INDEX, "Docs"), (BRAND_PAGE, "Brand"), ("support.html", "Support"))
 SIGN = "brand/peersus-mark.svg"
 HEADER_SLOT = '<header class="site-header"></header>'
 FOOTER_SLOT = "<footer></footer>"
@@ -110,10 +119,12 @@ def chrome(current, html, stars, up=""):
     if html.count(HEADER_SLOT) != 1 or html.count(FOOTER_SLOT) != 1 or html.count("<body>") != 1:
         raise ValueError(f"A page of the site has one plain body, one header slot and one footer slot: {current}")
     e = markup.escape
+    # Every document is part of Docs, the one entry of the menu.
+    current = DOCS.INDEX if current in DOCS.PAGES else current
     # The home page by its canonical address, the site's root, never a second address `index.html`.
     def address(page):
-        if page == BRAND_PAGE:
-            return up + "brand/"
+        if page in (BRAND_PAGE, DOCS.INDEX):
+            return up + page.removesuffix("index.html")
         return (up or "./") if page == "index.html" else f"{up}{page}"
     def links(pages):
         return "".join(f'<a href="{address(page)}"' + (' aria-current="page"' if page == current else "")
@@ -137,10 +148,26 @@ def chrome(current, html, stars, up=""):
         )
     footer = (f'<footer class="wrap">{brand}<div class="foot-links">{links(NAVIGATION)}'
               f'<a href="{REPOSITORY_URL}" rel="external noopener noreferrer">Source on GitHub</a><a href="#top">Back to top ↑</a></div>'
-              f'<small>{map_status}Pre-release · No analytics · No advertising · Apache-2.0 · Letters by <a href="{up}fonts/Fraunces-OFL.txt">Fraunces</a> '
+              f'<small>{map_status}Open beta · No analytics · No advertising · Apache-2.0 · Letters by <a href="{up}fonts/Fraunces-OFL.txt">Fraunces</a> '
               f'and <a href="{up}fonts/OFL.txt">Quicksand</a>, SIL Open Font Licence{credits}</small></footer>')
-    at = "home" if current == "index.html" else re.sub(r"[^a-z]", "", current.removesuffix("/index.html").removesuffix(".html"))
+    at = {"index.html": "home", LOST: "lost"}.get(current) or re.sub(r"[^a-z]", "", current.removesuffix("/index.html").removesuffix(".html"))
     return html.replace("<body>", f'<body data-at="{at}">').replace(HEADER_SLOT, header).replace(FOOTER_SLOT, footer)
+
+
+def addressed(html):
+    """The page with its links to other pages as their addresses: without `.html`, and a folder's page as the folder."""
+    def address(link):
+        before, path, fragment = link.groups()
+        if path.removeprefix("../").startswith(("relay", "demo/")):
+            return link.group(0)
+        path = re.sub(r"(^|/)index$", r"\1", path) or "./"
+        return f'{before}{path}{fragment or ""}"'
+    return re.sub(r'(<a\b[^>]*?\shref=")([^":#]+)\.html(#[^"]*)?"', address, html)
+
+
+def root_of(name):
+    """What leads from a page to the site's root."""
+    return "/" if name == LOST else "../" if name == BRAND_PAGE or name in DOCS.PAGES else ""
 
 
 class Document(HTMLParser):
@@ -305,7 +332,7 @@ def validate(generated):
             document = Document()
             text = source_text(name, generated)
             try:
-                document.feed(chrome(name, text, None, up="../" if name == BRAND_PAGE else "")
+                document.feed(chrome(name, text, None, up=root_of(name))
                               if name in PAGES and name != "relay.html" else text)
             except ValueError as error:
                 raise ValueError(f"{name}: {error}") from None
@@ -316,12 +343,15 @@ def validate(generated):
         for tag, key, raw in document.links:
             url = urlsplit(raw)
             if url.scheme or url.netloc:
-                if tag != "a" or key != "href" or raw not in EXTERNAL:
+                # A document may lead anywhere over HTTPS; the site's own pages only where they are known to.
+                known = raw in EXTERNAL or (name in DOCS.PAGES and url.scheme in ("https", "mailto"))
+                if tag != "a" or key != "href" or not known:
                     raise ValueError(f"Unexpected external resource in {name}")
                 continue
             if not raw or url.query:
                 raise ValueError(f"Empty or unexpected query link in {name}")
-            target = (SOURCE / name).parent / unquote(url.path) if url.path else SOURCE / name
+            folder = SOURCE if name == LOST else (SOURCE / name).parent
+            target = folder / unquote(url.path).removeprefix("/" if name == LOST else "") if url.path else SOURCE / name
             # Links identify files in the staged URL tree, not where a checkout alias resolves.
             target = Path(os.path.abspath(target))
             if url.path.endswith("/") or url.path in (".", "./", ".."):
@@ -627,7 +657,7 @@ def extension_page(entry, page_style, media, stars):
     data = json.dumps({
         "@context": "https://schema.org", "@type": "SoftwareApplication", "name": name, "softwareVersion": version,
         "applicationCategory": "UtilitiesApplication", "operatingSystem": ", ".join(platforms), "description": description,
-        "author": {"@type": "Organization", "name": entry["author"]}, "url": f"{SITE_URL}/store/{name}.html",
+        "author": {"@type": "Organization", "name": entry["author"]}, "url": f"{SITE_URL}/store/{name}",
         "isPartOf": {"@type": "WebSite", "name": "Peersus", "url": f"{SITE_URL}/"},
     }, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     title = f"{name} — Peersus extension store"
@@ -647,8 +677,8 @@ def extension_page(entry, page_style, media, stars):
         f'<title>{e(title)}</title><link rel="icon" href="../{SIGN}" type="image/svg+xml"><link rel="stylesheet" href="../{page_style}">'
         # Every page of the site carries the same scripts: a page shown in place of this one starts with what it needs.
         '<script src="../tour.js" defer></script><script src="../store.js" defer></script><script src="../downloads.js" defer></script><script src="../app.js" defer></script>'
-        f'<link rel="canonical" href="{SITE_URL}/store/{e(name)}.html"><meta property="og:site_name" content="Peersus"><meta property="og:type" content="website">'
-        f'<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description[:300])}"><meta property="og:url" content="{SITE_URL}/store/{e(name)}.html">'
+        f'<link rel="canonical" href="{SITE_URL}/store/{e(name)}"><meta property="og:site_name" content="Peersus"><meta property="og:type" content="website">'
+        f'<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description[:300])}"><meta property="og:url" content="{SITE_URL}/store/{e(name)}">'
         f'<meta name="twitter:card" content="summary"><script type="application/ld+json">{data}</script></head>'
         f'<body><a class="skip" href="#main">Skip to content</a>{HEADER_SLOT}'
         f'<main class="document store" id="main"><p class="eyebrow">Extension, version {e(version)}</p><h1>{e(name)}</h1>'
@@ -661,7 +691,7 @@ def extension_page(entry, page_style, media, stars):
         f'{FOOTER_SLOT}</body></html>\n'
     )
     # Under store/: every address of the site's header and footer leads one folder up, and the store is the page it belongs to.
-    return chrome("store.html", page, stars, up="../")
+    return addressed(chrome("store.html", page, stars, up="../"))
 
 
 def indexed(name, generated):
@@ -672,7 +702,7 @@ def indexed(name, generated):
 
 def sitemap(extensions, generated):
     """Every page of the site that may be indexed and every extension's page, by its canonical address."""
-    addresses = [SITE_URL + path for name, (path, _) in PAGES.items() if indexed(name, generated)] + [f"{SITE_URL}/store/{name}.html" for name in extensions]
+    addresses = [SITE_URL + path for name, (path, _) in PAGES.items() if indexed(name, generated)] + [f"{SITE_URL}/store/{name}" for name in extensions]
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             + "".join(f"  <url><loc>{markup.escape(address)}</loc></url>\n" for address in addresses) + "</urlset>\n")
 
@@ -681,16 +711,17 @@ def llms(entries):
     """The site in the llms.txt form (https://llmstxt.org): what Peersus is, its pages, and each approved extension."""
     lines = ["# Peersus", "",
              "> Peersus moves files between your own devices, end to end encrypted, with no account and no server of the project: "
-             "the receiving device decides what comes in. Free software (Apache-2.0), in development prerelease; Linux and Android "
+             "the receiving device decides what comes in. Free software (Apache-2.0), in open beta; Linux and Android "
              "have been exercised on real devices. Extensions add features and start with every permission refused.", "",
              "## Pages", ""]
     titles = {"index.html": "Home", "store.html": "Extension store", "install.html": "Download and install",
               "privacy.html": "Security and privacy", "architecture.html": "Architecture map",
-              "support.html": "Support", BRAND_PAGE: "Brand", "relay.html": "The relay"}
-    lines += [f"- [{titles[name]}]({SITE_URL}{path}): {about}" for name, (path, about) in PAGES.items()]
+              "support.html": "Support", BRAND_PAGE: "Brand", "relay.html": "The relay",
+              **{f"docs/{place}.html": f"Docs: {name}" for _, place, name, _ in DOCS.DOCUMENTS}}
+    lines += [f"- [{titles[name]}]({SITE_URL}{path}): {about}" for name, (path, about) in PAGES.items() if name != LOST]
     if entries:
         lines += ["", "## Extensions", ""]
-        lines += [f"- [{entry['name']}]({SITE_URL}/store/{entry['name']}.html): {' '.join(entry['description'].split()) or 'An extension for Peersus.'} "
+        lines += [f"- [{entry['name']}]({SITE_URL}/store/{entry['name']}): {' '.join(entry['description'].split()) or 'An extension for Peersus.'} "
                   f"(v{entry['version']}, by {entry['author']})" for entry in entries]
     lines += ["", "## Source", "", f"- [Peersus on GitHub]({REPOSITORY_URL}): the source code (Apache-2.0), issues, releases and the extensions branch."]
     lines += [
@@ -725,7 +756,7 @@ def main():
     approvals = validate_approvals(args.approvals.absolute()) if args.approvals else []
     application = validate_application(args.approvals.absolute()) if args.approvals else False
     stars = validate_repository(args.approvals.absolute()) if args.approvals else None
-    generated = {**architecture_assets(), **brand_assets(), **phone_model()}
+    generated = {**architecture_assets(), **brand_assets(), **phone_model(), **DOCS.pages()}
     validate(generated)
     output.mkdir(parents=True, exist_ok=False)
     for name in (*FILES, *GENERATED):
@@ -735,7 +766,8 @@ def main():
         if name.endswith(".html") and name in PAGES:
             html = head_metadata(name, source_text(name, generated))
             if name != "relay.html":
-                html = chrome(name, html, stars, up="../" if name == BRAND_PAGE else "")
+                html = chrome(name, html, stars, up=root_of(name))
+                html = addressed(html)
             if not args.test_catalog:
                 destination.write_text(html, encoding="utf-8")
                 continue

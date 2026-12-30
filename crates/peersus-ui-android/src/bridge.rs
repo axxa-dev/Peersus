@@ -1743,3 +1743,19 @@ pub fn write_extension_clipboard(
         )
         .map_err(|_| "Clipboard is unavailable")
 }
+
+/// The same for a picture, as PNG.
+pub fn write_extension_picture(
+    request: i64,
+    remaining: i64,
+    png: &[u8],
+) -> Result<(), &'static str> {
+    let known = activity().map_err(|_| "The activity is unavailable")?;
+    known
+        .call::<()>(
+            "writeExtensionPicture",
+            "(JJ[B)V",
+            &[Arg::Long(request), Arg::Long(remaining), Arg::Bytes(png)],
+        )
+        .map_err(|_| "Clipboard is unavailable")
+}

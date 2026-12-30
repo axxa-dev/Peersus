@@ -2,7 +2,8 @@
 //! submits one bounded request to the activity and awaits exactly one answer.
 // JNI exports are the only unsafe operations in this module.
 #![allow(unsafe_code)]
-use crate::java::{self, Arg, JClass, JString, NativeEnv, jboolean, jint, jlong};
+use crate::java::{self, Arg, JByteArray, JClass, JString, NativeEnv, jboolean, jint, jlong};
+use peersus_app::clipboard_handles::{Content, MAX_PICTURE, Reading, is_png, png_length};
 use std::{
     collections::HashMap,
     panic::catch_unwind,
@@ -17,15 +18,20 @@ use tokio::sync::oneshot;
 pub const READ: i32 = 1;
 pub const OBSERVE: i32 = 2;
 pub const RESET: i32 = 4;
+/// The same two, for a caller that also takes a picture.
+const READ_ALL: i32 = 5;
+const OBSERVE_ALL: i32 = 6;
 
 /// Text bound of the Android clipboard policy, which is smaller than the API ceiling.
 pub const MAX_BYTES: usize = 64 * 1024;
 const MAX_WAIT: Duration = Duration::from_millis(2500);
+/// A picture is opened, read and converted within this, all before the call that asked for it runs out.
+const PICTURE_WAIT: Duration = Duration::from_millis(8000);
 
-/// What the platform answered. `text` exists only for reads; it is never logged.
+/// What the platform answered. `content` exists only for reads; it is never logged.
 pub struct Answer {
     pub ok: bool,
-    pub text: Option<String>,
+    pub content: Option<Content>,
     pub changed: bool,
 }
 type Waiters = HashMap<i64, oneshot::Sender<Answer>>;
@@ -66,10 +72,12 @@ impl Drop for Pending {
 /// Submit one operation that carries no text and wait for its single answer.
 /// Cancelling this future cancels the work.
 pub async fn request(operation: i32) -> Result<Answer, &'static str> {
-    if !matches!(operation, READ | OBSERVE | RESET) {
-        return Err("This clipboard operation carries text");
-    }
-    submit(|id, remaining| {
+    let wait = match operation {
+        READ | OBSERVE | RESET => MAX_WAIT,
+        READ_ALL | OBSERVE_ALL => PICTURE_WAIT,
+        _ => return Err("This clipboard operation carries text"),
+    };
+    submit(wait, |id, remaining| {
         crate::bridge::call_activity(
             "runExtensionClipboard",
             "(JJI)V",
@@ -86,11 +94,26 @@ pub async fn write(text: &str) -> Result<Answer, &'static str> {
     if text.len() > MAX_BYTES {
         return Err("Clipboard text exceeds the platform bound");
     }
-    submit(|id, remaining| crate::bridge::write_extension_clipboard(id, remaining, text)).await
+    submit(MAX_WAIT, |id, remaining| {
+        crate::bridge::write_extension_clipboard(id, remaining, text)
+    })
+    .await
+}
+
+/// The same for one PNG.
+async fn write_picture(png: &[u8]) -> Result<Answer, &'static str> {
+    if !is_png(png) {
+        return Err("The picture is outside the platform bound");
+    }
+    submit(PICTURE_WAIT, |id, remaining| {
+        crate::bridge::write_extension_picture(id, remaining, png)
+    })
+    .await
 }
 
 /// One admission, one waiter and one cancellation guard for every operation.
 async fn submit(
+    wait: Duration,
     send_to_activity: impl FnOnce(i64, i64) -> Result<(), &'static str>,
 ) -> Result<Answer, &'static str> {
     let id = NEXT
@@ -105,9 +128,9 @@ async fn submit(
         waiters.insert(id, send);
     }
     let _pending = Pending(id);
-    let remaining = i64::try_from(MAX_WAIT.as_millis()).map_err(|_| "Clipboard is unavailable")?;
+    let remaining = i64::try_from(wait.as_millis()).map_err(|_| "Clipboard is unavailable")?;
     send_to_activity(id, remaining)?;
-    tokio::time::timeout(MAX_WAIT, receive)
+    tokio::time::timeout(wait, receive)
         .await
         .map_err(|_| "Clipboard did not answer in time")?
         .map_err(|_| "Clipboard request was cancelled")
@@ -124,14 +147,43 @@ pub extern "system" fn Java_dev_peersus_app_ExtensionClipboard_answered<'local>(
     changed: jboolean,
 ) {
     let _ = java::native(&mut env, |java| {
-        let text = java.text(&text).filter(|text| text.len() <= MAX_BYTES);
-        let sender = waiters()
-            .lock()
-            .ok()
-            .and_then(|mut waiters| waiters.remove(&id));
-        if let Some(sender) = sender {
-            let _ = sender.send(Answer { ok, text, changed });
-        }
+        let content = java
+            .text(&text)
+            .filter(|text| text.len() <= MAX_BYTES)
+            .map(Content::Text);
+        answer(id, ok, content, changed);
+    });
+}
+
+fn answer(id: i64, ok: bool, content: Option<Content>, changed: bool) {
+    let sender = waiters()
+        .lock()
+        .ok()
+        .and_then(|mut waiters| waiters.remove(&id));
+    if let Some(sender) = sender {
+        let _ = sender.send(Answer {
+            ok,
+            content,
+            changed,
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_peersus_app_ExtensionClipboard_pictureAnswered<'local>(
+    mut env: NativeEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+    ok: jboolean,
+    png: JByteArray<'local>,
+    changed: jboolean,
+) {
+    let _ = java::native(&mut env, |java| {
+        let content = java.bytes(&png, Some(MAX_PICTURE)).and_then(|mut png| {
+            png.truncate(png_length(&png)?);
+            Some(Content::Picture(png.into()))
+        });
+        answer(id, ok && content.is_some(), content, changed);
     });
 }
 
@@ -140,8 +192,13 @@ pub extern "system" fn Java_dev_peersus_app_ExtensionClipboard_answered<'local>(
 pub struct AndroidBoard;
 
 impl peersus_app::clipboard_handles::Board for AndroidBoard {
-    async fn read(&self, observe: bool) -> peersus_app::clipboard_handles::Reading {
-        let operation = if observe { OBSERVE } else { READ };
+    async fn read(&self, observe: bool, pictures: bool) -> Reading {
+        let operation = match (observe, pictures) {
+            (false, false) => READ,
+            (true, false) => OBSERVE,
+            (false, true) => READ_ALL,
+            (true, true) => OBSERVE_ALL,
+        };
         // A bridge that failed or timed out is "nothing readable", exactly as a refusal by the platform is: the caller
         // learns only that there is no text now, and an observer treats it as a break in what it has seen. It is SAID here,
         // with its reason, because from the extension's side nothing distinguishes it from an empty clipboard.
@@ -151,12 +208,12 @@ impl peersus_app::clipboard_handles::Board for AndroidBoard {
                     target: "peersus_android::clipboard",
                     observe,
                     allowed = answer.ok,
-                    has_text = answer.text.is_some(),
+                    has_content = answer.content.is_some(),
                     changed = answer.changed,
                     "The clipboard answered a read"
                 );
-                peersus_app::clipboard_handles::Reading {
-                    text: answer.text.filter(|_| answer.ok),
+                Reading {
+                    content: answer.content.filter(|_| answer.ok),
                     changed: answer.changed,
                 }
             }
@@ -166,17 +223,17 @@ impl peersus_app::clipboard_handles::Board for AndroidBoard {
                     reason,
                     "A clipboard read did not reach the platform"
                 );
-                peersus_app::clipboard_handles::Reading {
-                    text: None,
-                    changed: false,
-                }
+                Reading::NOTHING
             }
         }
     }
 
-    async fn write(&self, text: String) -> bool {
-        let bytes = text.len();
-        match write(&text).await {
+    async fn write(&self, content: Content) -> bool {
+        let (bytes, answered) = match &content {
+            Content::Text(text) => (text.len(), write(text).await),
+            Content::Picture(png) => (png.len(), write_picture(png).await),
+        };
+        match answered {
             Ok(answer) => {
                 tracing::debug!(target: "peersus_android::clipboard", bytes, allowed = answer.ok, "The clipboard answered a write");
                 answer.ok

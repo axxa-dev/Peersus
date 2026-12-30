@@ -1,5 +1,9 @@
 //! Make files fly: the invitation and portal, then this selection, then saved devices.
-use super::{Act, Action, Frame, State, identity};
+use super::{
+    Act, Action, Frame, State,
+    birds::{Ground, PERCH},
+    identity,
+};
 use crate::native::scrollbar::Viewport;
 use crate::{
     native::{
@@ -192,13 +196,14 @@ impl Frame<'_> {
                 .iter()
                 .position(|device| identity(&device.id) == key)?;
             let text = display.statuses.get(index)?.as_deref()?;
+            let taken = beside_words(state.chosen.contains(&view.devices[index].id));
             if !view.settings.reduced_motion {
                 return None;
             }
             let wrap =
                 self.faces
                     .regular
-                    .wrap(text, 12. * self.scene.text_scale, (card - 84.).max(1.));
+                    .wrap(text, 12. * self.scene.text_scale, (card - taken).max(1.));
             let height = self
                 .label(&wrap, 12., self.palette.muted, false)
                 .measure_in(self.scene)
@@ -209,6 +214,7 @@ impl Frame<'_> {
             ))
         });
         let mut pointed = false;
+        let mut cards = Vec::new();
         for (row, group) in view.devices.chunks(columns).enumerate() {
             if row > 0 {
                 flow.gap(if compact || wide { 10. } else { 14. });
@@ -218,13 +224,18 @@ impl Frame<'_> {
                     .filter(|(at, _)| *at == row)
                     .map_or(0., |(_, extra)| extra);
             let band = flow.take(height);
-            if !flow.draw || self.scene.visible(band).h <= 0. {
+            if !flow.draw {
                 continue;
             }
+            let seen = self.scene.visible(band).h > 0.;
             for (column, device) in group.iter().enumerate() {
                 let index = row * columns + column;
                 let place = band.at(column as f32 * (card + 14.), 0., card, height);
                 let key = identity(&device.id);
+                cards.push((key, place, device.presence.reachable()));
+                if !seen {
+                    continue;
+                }
                 let id = Action::Send(Act::Device(key));
                 let status = display.statuses.get(index).and_then(Option::as_deref);
                 let hover = self.scene.feedback.hovered == Some(id);
@@ -259,6 +270,23 @@ impl Frame<'_> {
         }
         if flow.draw && !pointed {
             state.pointing = None;
+        }
+        if flow.draw {
+            let picked: Vec<u64> = state
+                .chosen
+                .iter()
+                .map(String::as_str)
+                .map(identity)
+                .collect();
+            let ground = Ground {
+                cards: &cards,
+                picked: &picked,
+                hurry: state.portal.held(self.scene.now()).is_some()
+                    || matches!(display.circle.batch, view::BatchState::Going { .. }),
+                arrived: display.result_shown
+                    && matches!(display.circle.batch, view::BatchState::Sent { .. }),
+            };
+            self.send_birds(&mut state.birds, &ground, view.settings.reduced_motion);
         }
     }
 
@@ -409,7 +437,8 @@ impl Frame<'_> {
         }
         let avatar = rect.at(16., (rect.h - 40.) / 2., 40., 40.);
         self.avatar(avatar, device.picture, &device.name);
-        let text = rect.at(70., 0., (rect.w - 84.).max(0.), rect.h);
+        let taken = beside_words(picked);
+        let text = rect.at(70., 0., (rect.w - taken).max(0.), rect.h);
         let unit = self.scene.text_scale;
         let expanded = status.reduced && self.scene.feedback.pressed == Some(action);
         let y = if expanded {
@@ -473,6 +502,11 @@ impl Frame<'_> {
         }
         done
     }
+}
+
+/// What a card holds beside its words: the picture and, once it is picked, its bird.
+fn beside_words(picked: bool) -> f32 {
+    if picked { 84. + PERCH + 8. } else { 84. }
 }
 
 struct CardStatus<'a> {

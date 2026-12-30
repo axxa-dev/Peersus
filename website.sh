@@ -43,4 +43,19 @@ mkdir -p -- target/site-preview
 session="$(mktemp -d "$root/target/site-preview/session-XXXXXXXX")"
 python3 site/build.py --output "$session/site" "${catalog[@]}"
 printf 'Offline development preview only. Use the local address printed by the server.\n'
-exec python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$session/site"
+# A page is asked for without its ending, as on the website (packaging/cloudflare/worker.js).
+exec python3 -u - "$session/site" <<'PY'
+import functools
+import http.server
+import os
+import sys
+
+
+class Pages(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        file = super().translate_path(path)
+        return file + ".html" if os.path.isfile(file + ".html") else file
+
+
+http.server.test(functools.partial(Pages, directory=sys.argv[1]), port=0, bind="127.0.0.1")
+PY

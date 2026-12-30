@@ -337,9 +337,10 @@ impl State {
         };
     }
 
-    /// A phone's continuous Settings sheet owns scrolling when a tab gets its full height.
-    pub(crate) fn take_anchor(&mut self) -> Option<f32> {
-        self.anchor.found.take()
+    /// The Settings page owns the scrolling: the group what was sought stands in, and its place there.
+    pub(crate) fn take_anchor(&mut self) -> Option<(SettingsTab, f32)> {
+        let found = self.anchor.found.take()?;
+        Some((self.anchor.selected.as_ref()?.tab(), found))
     }
 
     fn store_link(&mut self, view: &View) {

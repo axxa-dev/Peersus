@@ -966,6 +966,22 @@ async fn pair_of_computers(
 ) {
     let ((left, left_guest), (right, right_guest)) =
         tokio::join!(computer(left_dir), computer(right_dir));
+    paired(left, left_guest, right, right_guest).await
+}
+
+async fn paired(
+    left: Computer,
+    left_guest: FixtureGuest,
+    right: Computer,
+    right_guest: FixtureGuest,
+) -> (
+    Computer,
+    FixtureGuest,
+    Computer,
+    FixtureGuest,
+    PeerId,
+    PeerId,
+) {
     let Reply::Invitation(invitation) = right
         .client
         .command(Command::CreateInvitation {})
@@ -1396,4 +1412,113 @@ async fn a_visit_ended_by_the_other_computer_withdrawing_and_restoring_control_d
     let (report, worked) = crossing_after(Disturbance::ControlGrantBlip).await;
     eprintln!("{report}");
     assert!(worked, "{report}");
+}
+
+/// A thread that runs one whole computer, its connections included, and can be stopped as a machine that stalls is.
+struct Machine {
+    handle: tokio::runtime::Handle,
+    _on: tokio::sync::oneshot::Sender<()>,
+}
+
+impl Machine {
+    fn start() -> Self {
+        let (on, off) = tokio::sync::oneshot::channel::<()>();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            tell.send(runtime.handle().clone()).unwrap();
+            let _ = runtime.block_on(off);
+        });
+        Self {
+            handle: told.recv().unwrap(),
+            _on: on,
+        }
+    }
+
+    /// Nothing on this computer runs for `time`: it answers nobody, and nobody is told that it is gone.
+    fn freeze(&self, time: Duration) {
+        self.handle.spawn(async move { std::thread::sleep(time) });
+    }
+}
+
+/// The person crosses to a computer that stalls, `before` they cross or in the middle of the visit, and goes on moving the
+/// mouse. Returns how long after the stall (or after the crossing, when it came later) the pointer was given back.
+async fn given_back_after_a_stall(before: bool) -> Option<Duration> {
+    const STALL: Duration = Duration::from_secs(25);
+    let (left_dir, right_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let machine = Machine::start();
+    let place = right_dir.path().to_owned();
+    let (left, right) = tokio::join!(
+        computer(left_dir.path()),
+        machine.handle.spawn(async move { computer(&place).await })
+    );
+    let ((left, left_guest), (right, right_guest)) = (left, right.unwrap());
+    let (left, left_guest, right, right_guest, _, right_peer) =
+        paired(left, left_guest, right, right_guest).await;
+    let running = run_guests(left_guest, right_guest);
+    let mut notices = left.client.surface_failures();
+    let crossing = drive(
+        &left,
+        &right_peer,
+        1,
+        Duration::from_millis(5),
+        Duration::from_secs(30),
+    );
+    let stalled = async {
+        if !before {
+            within(Duration::from_secs(4), async {
+                while right.pointer.moves().len() < 20 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the visit was under way");
+        }
+        machine.freeze(STALL);
+        let since = Instant::now();
+        let notice = within(Duration::from_secs(24), notices.recv()).await;
+        notice
+            .is_some_and(|notice| notice.is_ok_and(|notice| notice.visit == Some(1)))
+            .then(|| since.elapsed())
+    };
+    let given_back = tokio::select! {
+        given_back = stalled => given_back,
+        _ = async {
+            if before {
+                // The stall is there first.
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let _ = crossing.await;
+            std::future::pending::<()>().await;
+        } => None,
+    };
+    running.left_run.abort();
+    running.right_run.abort();
+    left.task.abort();
+    right.task.abort();
+    given_back
+}
+
+/// The pointer is the person's: a computer that does not answer may hold it for a moment, not for as long as a file may wait.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_that_does_not_answer_the_crossing_gives_the_pointer_back_at_once() {
+    let took = given_back_after_a_stall(true).await;
+    eprintln!("given back after {took:?}");
+    assert!(
+        took.is_some_and(|took| took < Duration::from_secs(3)),
+        "{took:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_that_stalls_during_a_visit_gives_the_pointer_back_at_once() {
+    let took = given_back_after_a_stall(false).await;
+    eprintln!("given back after {took:?}");
+    assert!(
+        took.is_some_and(|took| took < Duration::from_secs(3)),
+        "{took:?}"
+    );
 }

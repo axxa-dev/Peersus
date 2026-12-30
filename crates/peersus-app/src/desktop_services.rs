@@ -69,6 +69,9 @@ impl PlatformServices for DesktopServices {
     ) -> Option<tokio::sync::watch::Receiver<platform_services::ActionProgress>> {
         self.files.action_progress()
     }
+    fn accept(&self, caller: &PluginId, claim: u64, stream: peersus_plugin::transport::Stream) {
+        self.clipboard.accept(caller, claim, stream);
+    }
     fn select_for_action(
         &self,
         caller: &PluginId,
@@ -354,10 +357,19 @@ impl Interaction for DesktopInteraction {
 /// Hands `path` to the desktop's own opener, which chooses the program, and returns once it took it over.
 #[cfg(target_os = "linux")]
 async fn hand_to_desktop_opener(path: PathBuf, refusal: &'static str) -> Result<(), &'static str> {
+    // The session there is now, which need not be the one this process was started in. Asked before the program is started:
+    // a server that does not answer at once holds up nothing else.
+    let session = tokio::task::spawn_blocking(peersus_clipboard_platform::display::environment)
+        .await
+        .unwrap_or_default();
     let opened = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         peersus_diagnostics::system_copy::as_before(|| {
-            tokio::process::Command::new("xdg-open")
+            let mut command = tokio::process::Command::new("xdg-open");
+            if let Some((display, authority)) = session {
+                command.env("DISPLAY", display).env("XAUTHORITY", authority);
+            }
+            command
                 .arg(&path)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())

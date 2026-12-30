@@ -74,6 +74,9 @@
     </activity>
     <service android:name=".TransferService" android:exported="false"
              android:foregroundServiceType="connectedDevice" android:stopWithTask="false" />
+    <!-- The received picture that is on the clipboard: opened to who pastes it by the system alone. -->
+    <provider android:name=".ClipboardPictures" android:authorities="${applicationId}.clipboard" android:exported="false"
+              android:grantUriPermissions="true" />
     <!-- Store HTTP/TLS stays outside the owner. No new permission or exported entry. -->
     <service android:name=".StoreFetchService" android:exported="false"
              android:process=":store" android:stopWithTask="false" />

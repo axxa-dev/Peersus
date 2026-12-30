@@ -4,7 +4,8 @@ use crate::{
     link::{Platform, Session},
     native::{
         Action, App,
-        tests::{named, shot, shot_at},
+        settings::{Act, action},
+        tests::{bar, named, shot, shot_at},
     },
     view::{SettingsTab, View, tests::snapshot_with},
 };
@@ -45,7 +46,7 @@ pub(crate) fn on(mut app: App, tab: SettingsTab, size: Size, platform: &Platform
     app.settings.platform(platform);
     let mut host = Headless::new(app, size.0, size.1);
     host.app_mut().page = Page::Settings;
-    host.app_mut().settings.tab = tab;
+    host.app_mut().settings.open(tab);
     host.frame();
     host.advance(Duration::from_millis(450));
     host.frame();
@@ -145,8 +146,32 @@ pub(crate) fn shows(host: &Host, words: &str) -> bool {
     })
 }
 
+/// `Home` and `End` go to the edges of the group being read: all groups are one page.
 pub(crate) fn wheel(host: &mut Host, size: Size, by: Scroll) {
+    if matches!(by, Scroll::Home | Scroll::End) && !host.app().settings.compact {
+        return group_edge(host, matches!(by, Scroll::End));
+    }
     host.wheel(size.0 as f32 * 0.62, size.1 as f32 * 0.55, by);
+    host.frame();
+}
+
+pub(crate) fn group_edge(host: &mut Host, end: bool) {
+    /// The heading's gap, the search control and the page's own margin under a group's last row.
+    const FOOT: f32 = 150.;
+    let (lane, _, _) = bar(host, action(Act::Scroll));
+    let settings = &mut host.app_mut().settings;
+    let shown = SettingsTab::shown().len();
+    let at = settings.groups[..shown]
+        .iter()
+        .position(|(tab, _)| *tab == settings.tab)
+        .unwrap();
+    let top = settings.groups[at].1;
+    let offset = match settings.groups[..shown].get(at + 1) {
+        Some((_, next)) if end => (next - lane.h + FOOT).max(top),
+        None if end => settings.scroll.limit(),
+        _ => top,
+    };
+    settings.scroll.scroll_to(offset);
     host.frame();
 }
 

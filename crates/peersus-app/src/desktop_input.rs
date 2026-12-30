@@ -22,8 +22,6 @@ use std::{
 
 #[cfg(target_os = "linux")]
 mod cursor;
-#[cfg(target_os = "linux")]
-pub(crate) use cursor::authority_file;
 
 /// Linux input event types and codes (`linux/input-event-codes.h`): the language of the device.
 mod code {

@@ -346,12 +346,20 @@ impl Runtime {
                 .ok_or("Invalid input permission")?;
             return Ok(self.missing_reply(&plugin, Some(peer.id), permission));
         }
-        if self.network.connection(&peer.id).is_none() {
+        let Some(connection) = self.network.connection(&peer.id) else {
             return Err("Device is offline");
-        }
+        };
+        let heard = heard(&connection);
         self.opened_by_person(&peer.id, Some(&plugin));
         if began {
             self.capture = Some(key.clone());
+        }
+        if visit.is_some() && !events.is_empty() {
+            match &self.outbound_visit {
+                Some(visit) => visit.said.say(heard),
+                // The visit it begins is not there yet: it counts from when that one is open.
+                None => self.first_input = true,
+            }
         }
         use crate::surfaces::Ending;
         let ending = end.then_some(match visit {
@@ -1832,7 +1840,8 @@ impl Runtime {
                     rand::rng().next_u64()
                         & !(crate::page_frames::CLAIM_BIT
                             | crate::extension_data::CLAIM_BIT
-                            | crate::filesystem::CLAIM_BIT)
+                            | crate::filesystem::CLAIM_BIT
+                            | crate::clipboard_handles::CLAIM_BIT)
                 },
             )
             .map_err(|_| SEND_REFUSED)?;

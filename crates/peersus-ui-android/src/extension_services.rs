@@ -151,7 +151,12 @@ impl AndroidServices {
                     state.current(caller, generation)?;
                     state.clipboard.may_capture(caller)?;
                 }
-                let reading = AndroidBoard.read(matches!(method, Method::Observe)).await;
+                let reading = AndroidBoard
+                    .read(
+                        matches!(method, Method::Observe),
+                        shared::pictures(arguments),
+                    )
+                    .await;
                 let mut state = self.state()?;
                 state.current(caller, generation)?;
                 let handle = state.handle("clip")?;
@@ -161,6 +166,13 @@ impl AndroidServices {
                 let mut state = self.state()?;
                 state.current(caller, generation)?;
                 state.clipboard.chunk(caller, arguments)
+            }
+            Method::OpenRead | Method::OpenWrite => {
+                let mut state = self.state()?;
+                state.current(caller, generation)?;
+                state
+                    .clipboard
+                    .open(caller, arguments, matches!(method, Method::OpenWrite))
             }
             Method::Write => {
                 let mut state = self.state()?;
@@ -174,12 +186,12 @@ impl AndroidServices {
                 state.clipboard.append(caller, arguments)
             }
             Method::Commit => {
-                let text = {
+                let content = {
                     let mut state = self.state()?;
                     state.current(caller, generation)?;
                     state.clipboard.finish(caller, arguments)?
                 };
-                shared::commit(&AndroidBoard, text).await
+                shared::commit(&AndroidBoard, content).await
             }
             Method::Abort => {
                 let mut state = self.state()?;
@@ -281,6 +293,21 @@ impl PlatformServices for AndroidServices {
                 .await
                 .unwrap_or(Err("The microphone permission could not be asked"))
         })
+    }
+    fn accept(&self, caller: &PluginId, claim: u64, stream: peersus_plugin::transport::Stream) {
+        use peersus_app::clipboard_handles::carry;
+        let transfer = self
+            .state()
+            .ok()
+            .and_then(|mut state| state.clipboard.redeem(caller, claim));
+        if let Some(transfer) = transfer {
+            let services = self.clone();
+            tokio::spawn(carry(transfer, caller.clone(), stream, move |run| {
+                if let Ok(mut state) = services.state() {
+                    run(&mut state.clipboard);
+                }
+            }));
+        }
     }
     fn dispatch(&self, call: Call) -> Response {
         if call.service == peersus_app::platform_services::INPUT_SERVICE {

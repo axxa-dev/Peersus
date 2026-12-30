@@ -21,6 +21,7 @@ ARCHITECTURE_FILES = {
     "architecture/map.json", "architecture/floorplan-MIT.txt",
 }
 SITE_NAV = ("index.html", "store.html", "install.html", "privacy.html", "architecture.html", "support.html")
+DOCUMENTS = runpy.run_path(str(ROOT / "site/documents.py"))
 RELAY_SUFFIXES = {".html", ".css", ".js", ".json", ".svg", ".png", ".webp", ".ico", ".txt", ".xml", ".sig", ".ttf"}
 POLICY = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
           "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'")
@@ -185,14 +186,50 @@ class SitePreview(unittest.TestCase):
         for name in (*SITE_NAV, "store/test.html"):
             with self.subTest(page=name):
                 page = SiteDocument((self.output / name).read_text())
-                architecture_href = posixpath.relpath("architecture.html", posixpath.dirname(name) or ".")
+                architecture_href = posixpath.relpath("architecture", posixpath.dirname(name) or ".")
                 link = (architecture_href, "page" if name == "architecture.html" else None)
                 self.assertEqual([a for a in page.header if a[0] == architecture_href], [link])
                 self.assertEqual([a for a in page.footer if a[0] == architecture_href], [link])
         architecture = SiteDocument((self.output / "architecture.html").read_text())
-        self.assertEqual(architecture.canonical, "https://peersus.axxa.dev/architecture.html")
+        self.assertEqual(architecture.canonical, "https://peersus.axxa.dev/architecture")
         self.assertIn(f"<loc>{architecture.canonical}</loc>", (self.output / "sitemap.xml").read_text())
         self.assertIn(f"]({architecture.canonical})", (self.output / "llms.txt").read_text())
+
+    def test_docs_are_made_from_the_repository_and_lead_to_the_map_and_back(self):
+        result = self.build("--approvals", self.approvals({"test": approval("test")}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name, (address, _) in DOCUMENTS["PAGES"].items():
+            with self.subTest(page=name):
+                page = SiteDocument((self.output / name).read_text())
+                self.assertEqual((page.policy, page.inline), (POLICY, []))
+                self.assertEqual(page.canonical, DOCUMENTS["SITE_URL"] + address)
+                # One entry of the menu, marked on every document.
+                self.assertEqual([a for a in page.header if a[1]], [("../docs/", "page")])
+                self.assertIn(f"<loc>{page.canonical}</loc>", (self.output / "sitemap.xml").read_text())
+        self.assertIn(("docs/", None), SiteDocument((self.output / "index.html").read_text()).header)
+        self.assertIn('href="docs/architecture"', (self.output / "architecture.html").read_text())
+        self.assertIn('href="../architecture"', (self.output / "docs/architecture.html").read_text())
+        # Logs, plans and assessments stay in the repository.
+        text = "".join(path.read_text() for path in (self.output / "docs").iterdir())
+        self.assertIn("/blob/main/docs/engineering-log.md", text)
+        self.assertEqual({path.name for path in (self.output / "docs").iterdir()}, {name.removeprefix("docs/") for name in DOCUMENTS["PAGES"]})
+
+    def test_a_document_is_words_and_never_markup_of_its_own(self):
+        render, anchors = DOCUMENTS["render"], DOCUMENTS["anchors"]
+        def made(text):
+            return render("README", text.split("\n"), anchors(), [])
+        self.assertEqual(made("a <script>x</script> & `<b>` **c**"), "<p>a &lt;script&gt;x&lt;/script&gt; &amp; <code>&lt;b&gt;</code> <strong>c</strong></p>")
+        self.assertEqual(made("```sh\n<i> **a**\n```"), '<pre tabindex="0"><code>&lt;i&gt; **a**</code></pre>')
+        self.assertEqual(made("- a\n  b\n  - c\n- d"), "<ul><li>a b\n<ul><li>c</li></ul></li><li>d</li></ul>")
+        self.assertEqual(made("1. a\n\n2. b\n\nc"), "<ol><li>a</li><li>b</li></ol>\n<p>c</p>")
+        self.assertEqual(made("## A `b` c\n## A b c"), '<h2 id="a-b-c">A <code>b</code> c</h2>\n<h2 id="a-b-c-1">A b c</h2>')
+        self.assertEqual(made("| a | b |\n|---|---|\n| `x\\|y` | [z](architecture.md#networking) |").count("<td>"), 2)
+        for refused in ("[a](javascript:alert(1))", "[a](nowhere.md)", "[a](../../etc/passwd)", "[a](http://example.org/)", "```\nopen", "| a | b |\n|---|---|\n| c |"):
+            with self.subTest(text=refused):
+                try:
+                    self.assertNotIn("<a ", made(refused))
+                except ValueError:
+                    pass
 
     def test_published_architecture_contains_only_public_structural_data(self):
         result = self.build()
@@ -215,7 +252,7 @@ class SitePreview(unittest.TestCase):
                 text = (self.output / name).read_text()
                 if name == "architecture.html":
                     # The normal chrome and the single configured publisher have fixed public addresses.
-                    text = text.replace("https://peersus.axxa.dev/architecture.html", "")
+                    text = text.replace("https://peersus.axxa.dev/architecture", "")
                     text = text.replace("https://peersus.axxa.dev/brand/peersus-social.png", "")
                     text = text.replace("https://github.com/axxa-dev/Peersus", "")
                     text = text.replace(PUBLICATION_URL, "").replace(PUBLICATION_ORIGIN, "")
@@ -314,14 +351,14 @@ class SitePreview(unittest.TestCase):
         page = (self.output / "store/test.html").read_text()
         self.assertNotIn("<script>alert", page)
         self.assertIn("&lt;script&gt;alert", page)
-        self.assertIn('<link rel="canonical" href="https://peersus.axxa.dev/store/test.html">', page)
+        self.assertIn('<link rel="canonical" href="https://peersus.axxa.dev/store/test">', page)
         self.assertIn('href="peersus://store/test"', page)
         sitemap = (self.output / "sitemap.xml").read_text()
-        for path in ("/", "/store.html", "/install.html", "/privacy.html", "/store/test.html"):
+        for path in ("/", "/store", "/install", "/privacy", "/store/test"):
             self.assertIn(f"<loc>https://peersus.axxa.dev{path}</loc>", sitemap)
         # The relay page says noindex in its own robots tag: a sitemap that listed it would ask for what the page refuses.
         self.assertNotIn("/relay.html", sitemap)
-        self.assertIn("(https://peersus.axxa.dev/store/test.html)", (self.output / "llms.txt").read_text())
+        self.assertIn("(https://peersus.axxa.dev/store/test)", (self.output / "llms.txt").read_text())
         self.assertIn("Sitemap: https://peersus.axxa.dev/sitemap.xml", (self.output / "robots.txt").read_text())
         for name in ("index.html", "store.html", "install.html", "privacy.html", "relay.html"):
             with self.subTest(page=name):
@@ -403,6 +440,56 @@ class SitePreview(unittest.TestCase):
         worker = (ROOT / "packaging/cloudflare/worker.js").read_text()
         value = re.search(r'"Content-Security-Policy":\s*((?:"[^"]*"\s*\+?\s*)+),', worker)[1]
         self.assertEqual("".join(re.findall(r'"([^"]*)"', value)), relay)
+
+    @unittest.skipUnless(shutil.which("node"), "node runs the Worker")
+    def test_cloudflare_worker_answers_head_as_get_and_folders_without_a_slash(self):
+        # The relay behind it answers only GET, so a link checker's HEAD was told that no page of the site exists.
+        module = self.directory / "worker.mjs"
+        shutil.copyfile(ROOT / "packaging/cloudflare/worker.js", module)
+        script = """
+            const worker = (await import(process.argv[1])).default;
+            let down = false;
+            globalThis.fetch = async ({ method, url }) => down ? new Response("", { status: 503 })
+              : new Response("page", { status: method === "GET" && !url.endsWith("/nothing.html") ? 200 : 404 });
+            const env = { ASSETS: { fetch: async ({ url }) => new Response(url.endsWith("/404") ? "lost" : "copy") } };
+            const ask = async (method, path) => {
+              const answer = await worker.fetch(new Request("https://x.test" + path, { method }), env);
+              return [answer.status, answer.headers.get("location") ?? await answer.text()];
+            };
+            const seen = [await ask("HEAD", "/"), await ask("HEAD", "/docs/api"), await ask("GET", "/docs/"),
+              await ask("GET", "/nothing"), await ask("GET", "/docs"), await ask("GET", "/brand"),
+              await ask("GET", "/install/"), await ask("GET", "/docs/api/"), await ask("GET", "//else.test/"),
+              await ask("GET", "/install.html?a=1"), await ask("GET", "/index.html"), await ask("GET", "/docs/index.html"),
+              await ask("GET", "/relay.html"), await ask("GET", "/demo/phone.html"), await ask("GET", "/install.sh")];
+            down = true;
+            seen.push(await ask("GET", "/docs/"));
+            console.log(JSON.stringify(seen));
+        """
+        result = subprocess.run(["node", "--input-type=module", "-e", script, module.as_uri()], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [[200, ""], [200, ""], [200, "page"], [404, "lost"], [308, "https://x.test/docs/"],
+                                                     [308, "https://x.test/brand/"], [308, "https://x.test/install"], [308, "https://x.test/docs/api"],
+                                                     [308, "https://x.test//else.test"], [308, "https://x.test/install?a=1"], [308, "https://x.test/"],
+                                                     [308, "https://x.test/docs/"], [200, "page"], [200, "page"], [200, "page"], [200, "copy"]])
+
+    def test_a_page_has_one_address_and_every_link_uses_it(self):
+        result = self.build("--approvals", self.approvals({"test": approval("test")}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in self.output.rglob("*.html"):
+            name = path.relative_to(self.output).as_posix()
+            if name == "relay.html" or name.startswith("demo/"):
+                continue
+            with self.subTest(page=name):
+                for link in re.findall(r'<a\b[^>]*?\shref="([^"]*)"', path.read_text()):
+                    if ":" in link:
+                        continue
+                    link = link.removeprefix("/") if name == "404.html" else link
+                    self.assertNotIn(".html", link)
+                    # What the Worker does with an address leads to a staged file.
+                    file = posixpath.normpath(posixpath.join(posixpath.dirname(name), link.split("#")[0])) if link.split("#")[0] else name if name != "404.html" or link else "index.html"
+                    staged = self.output / file
+                    self.assertTrue(staged.with_name(staged.name + ".html").is_file() or (staged / "index.html").is_file() or staged.is_file(), link)
+        self.assertNotIn(".html</loc>", (self.output / "sitemap.xml").read_text())
 
 
 if __name__ == "__main__":

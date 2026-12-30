@@ -7,10 +7,15 @@
 //! is used from inside a running runtime.
 //!
 //! What the thread holds is a [`Store`], so this can be tested with one that is not a desktop.
-use crate::{Clipboard, Reading, watch::Signal};
+use crate::{
+    Clipboard, Reading,
+    picture::{self, MAX_PICTURE},
+    watch::Signal,
+};
 use std::{
     sync::mpsc::{self, Receiver, SyncSender, TryRecvError},
     thread::{self, JoinHandle},
+    time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
 
@@ -18,10 +23,27 @@ use tokio::sync::oneshot;
 pub trait Store {
     fn get(&mut self) -> Option<String>;
     fn set(&mut self, text: &str) -> bool;
+    /// The picture, as PNG. The default has none.
+    fn picture(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Whether there is a picture to read, asked when reading it gave none. `None`: it could not be told, so it may still come.
+    fn offers_picture(&mut self) -> Option<bool> {
+        Some(false)
+    }
+    fn set_picture(&mut self, _png: &[u8]) -> bool {
+        false
+    }
+    /// A number the system changes with every copy, where it has one: how a new copy is told from old contents without
+    /// reading either, on a system that announces nothing.
+    fn revision(&mut self) -> Option<u64> {
+        None
+    }
     /// Start listening for real selection changes, if this platform can tell a new copy from
     /// old contents. A signal says that something changed and whether it offers text, never
     /// what it is: nothing may read the clipboard until the session asks. Returns whether
     /// signals will arrive; the default is no, and the caller then only ever sees snapshots.
+    /// Asked again when the signals ended: the session they came from is over, and there may be another.
     fn listen(&mut self, _signals: SyncSender<Signal>) -> bool {
         false
     }
@@ -30,11 +52,17 @@ pub trait Store {
 enum Request {
     Get(oneshot::Sender<Option<String>>),
     Set(String, oneshot::Sender<bool>),
-    /// What the clipboard did since the last question.
-    Observe(oneshot::Sender<Reading>),
+    GetPicture(oneshot::Sender<Option<Vec<u8>>>),
+    SetPicture(Vec<u8>, oneshot::Sender<bool>),
+    /// What the clipboard did since the last question, and whether a picture is an answer to it.
+    Observe(bool, oneshot::Sender<Reading>),
     /// Forget everything from before now; the next copy seen is only a baseline.
     Reset(oneshot::Sender<bool>),
 }
+
+/// How long after the signals ended, or could not be had again, they are asked for once more: when somebody looks at the
+/// clipboard, never on a clock of its own.
+const LISTEN_AGAIN_AFTER: Duration = Duration::from_secs(5);
 
 /// Most signals kept for one question; anything older than this was replaced anyway.
 const SIGNAL_BACKLOG: usize = 16;
@@ -75,14 +103,93 @@ impl Retired {
 /// What the owner thread knows about the clipboard between questions. It never leaves the thread.
 struct Watching {
     signals: Option<Receiver<Signal>>,
+    /// When signals were last found gone, or could not be had.
+    lost: Option<Instant>,
     /// False until one signal has been taken as the starting point. That first one is whatever
     /// was already there, and must never be sent as if it were just copied.
     primed: bool,
     /// The text this plugin itself last put on the clipboard, so its own write is not a copy.
     written: Option<String>,
+    /// Which picture was last seen or written here ([`picture::identity`]): the same one again is not a new copy.
+    picture: Option<u64>,
+    /// Whether `picture` can be trusted to tell what was there before the first signal.
+    based: bool,
+    /// The system's count at the last look, where it counts.
+    revision: Option<u64>,
+    /// A picture that was announced and could not be read yet: how often it was tried, and whether it is the starting point.
+    unread: Option<(u8, bool)>,
 }
 
+/// How often an announced picture that cannot be read is tried, each time somebody looks.
+const PICTURE_TRIES: u8 = 3;
+
 impl Watching {
+    fn listen<S: Store>(&mut self, store: &mut S) {
+        let (sender, signals) = mpsc::sync_channel(SIGNAL_BACKLOG);
+        if store.listen(sender) {
+            self.signals = Some(signals);
+            self.lost = None;
+        } else {
+            // There may be a session that announces copies later, on a system where there is one at all.
+            self.lost = Some(Instant::now());
+        }
+    }
+
+    /// Signals that ended with their session are asked for again. What the new one holds by then is a starting point, not a
+    /// copy, as when this began.
+    fn listen_again<S: Store>(&mut self, store: &mut Option<S>, after: Duration) {
+        if self.lost.is_none_or(|lost| lost.elapsed() < after) {
+            return;
+        }
+        self.lost = Some(Instant::now());
+        if let Some(store) = store {
+            self.listen(store);
+        }
+        if self.signals.is_some() {
+            self.primed = false;
+            self.based = false;
+        }
+    }
+
+    /// Whether the system counted a change since the last look. The count itself is the starting point, so nothing has to be
+    /// taken as one.
+    fn revised<S: Store>(&mut self, store: &mut Option<S>) -> Option<Signal> {
+        let now = store.as_mut().and_then(Store::revision)?;
+        self.primed = true;
+        let before = self.revision.replace(now)?;
+        // Which kind it is only a read can say, as with an X11 announcement.
+        (before != now).then_some(Signal::Text)
+    }
+
+    fn read_picture<S: Store>(store: &mut Option<S>) -> Option<Vec<u8>> {
+        store
+            .as_mut()
+            .and_then(Store::picture)
+            .filter(|png| !png.is_empty() && png.len() <= MAX_PICTURE)
+    }
+
+    /// A picture was announced: it, unless it was there before or was put there by this device.
+    fn observe_picture<S: Store>(&mut self, store: &mut Option<S>, first: bool) -> Reading {
+        let tried = self.unread.take().map_or(0, |(tried, _)| tried);
+        let Some(png) = Self::read_picture(store) else {
+            match store.as_mut().and_then(Store::offers_picture) {
+                // Something else is there: the same picture copied after it is a new copy.
+                Some(false) => self.picture = None,
+                _ if tried + 1 < PICTURE_TRIES => self.unread = Some((tried + 1, first)),
+                _ => {}
+            }
+            return Reading::Unavailable;
+        };
+        let now = Some(picture::identity(&png));
+        let before = std::mem::replace(&mut self.picture, now);
+        let known = !std::mem::replace(&mut self.based, true) && first;
+        if known || before == now {
+            Reading::Unavailable
+        } else {
+            Reading::Picture(png)
+        }
+    }
+
     /// The newest thing announced since the last question, if anything.
     fn drain(&mut self) -> Option<Signal> {
         let signals = self.signals.as_ref()?;
@@ -95,7 +202,11 @@ impl Watching {
                     // The listener has gone (the compositor restarted, or it said no). Reporting
                     // "nothing new" forever would end automatic sending silently, which is worse
                     // than before there were signals at all: go back to reading snapshots.
+                    // The session may be over: [`Self::listen_again`] looks for the next one.
                     self.signals = None;
+                    self.lost = Some(Instant::now());
+                    // A picture of that session is not looked for in the next one.
+                    self.unread = None;
                     return newest;
                 }
             }
@@ -109,26 +220,53 @@ impl Watching {
             .filter(|text| text.len() <= crate::MAX_TEXT)
     }
 
-    fn observe<S: Store>(&mut self, store: &mut Option<S>) -> Reading {
+    fn observe<S: Store>(&mut self, store: &mut Option<S>, pictures: bool) -> Reading {
         // Nothing new is not "unreadable". The clipboard still holds what it held, and saying
         // so (as a snapshot) is what keeps the session's own comparison point current; saying
         // "unavailable" every tick would make it forget that point every tick.
         let snapshot = |text: Option<String>| text.map_or(Reading::Unavailable, Reading::Snapshot);
-        if self.signals.is_none() {
-            return snapshot(Self::read(store));
-        }
-        let Some(signal) = self.drain() else {
-            return snapshot(Self::read(store));
+        let announced = if self.signals.is_some() {
+            self.drain()
+        } else {
+            self.revised(store)
+        };
+        let Some(signal) = announced else {
+            if pictures && let Some((_, first)) = self.unread {
+                return self.observe_picture(store, first);
+            }
+            let text = Self::read(store);
+            // The picture that is there when somebody starts to ask is looked at once, so that the first one copied after
+            // it is known to be new. A picture is never read again and again only to find it is still the same.
+            if pictures && !self.based {
+                if text.is_none() {
+                    self.picture = Self::read_picture(store).map(|png| picture::identity(&png));
+                }
+                // One that is there and could not be read is not known: it is looked at again.
+                self.based = text.is_some()
+                    || self.picture.is_some()
+                    || store.as_mut().and_then(Store::offers_picture) != Some(true);
+            }
+            return snapshot(text);
         };
         let first = !std::mem::replace(&mut self.primed, true);
+        self.unread = None;
         match signal {
-            Signal::Other => Reading::Unavailable,
+            Signal::Other => {
+                self.picture = None;
+                Reading::Unavailable
+            }
+            Signal::Picture if pictures => self.observe_picture(store, first),
+            Signal::Picture => Reading::Unavailable,
             Signal::Text => match Self::read(store) {
+                None if pictures => self.observe_picture(store, first),
                 None => Reading::Unavailable,
                 Some(text) if first || self.written.as_deref() == Some(text.as_str()) => {
                     Reading::Snapshot(text)
                 }
-                Some(text) => Reading::Changed(text),
+                Some(text) => {
+                    self.picture = None;
+                    Reading::Changed(text)
+                }
             },
         }
     }
@@ -136,8 +274,9 @@ impl Watching {
 
 impl Owner {
     /// Start the thread. `open` runs ON the thread, because the library ties its connection to
-    /// the thread that made it; `None` means there is no clipboard here (no display, no seat),
-    /// and every call then simply says there is nothing, instead of the plugin failing to start.
+    /// the thread that made it; `None` means there is no clipboard here now (no display, no seat,
+    /// a display that refuses). The thread then ends: every call says there is nothing, and
+    /// [`Self::ended`] tells the caller that another may be started when the clipboard is asked for again.
     pub fn start<S, F>(open: F) -> Self
     where
         S: Store,
@@ -147,16 +286,21 @@ impl Owner {
         let (requests, incoming) = mpsc::sync_channel::<Request>(8);
         let thread = thread::spawn(move || {
             let mut store = open();
+            if store.is_none() {
+                return;
+            }
             let mut watching = Watching {
                 signals: None,
+                lost: None,
                 primed: false,
                 written: None,
+                picture: None,
+                based: false,
+                revision: None,
+                unread: None,
             };
             if let Some(store) = store.as_mut() {
-                let (sender, signals) = mpsc::sync_channel(SIGNAL_BACKLOG);
-                if store.listen(sender) {
-                    watching.signals = Some(signals);
-                }
+                watching.listen(store);
             }
             while let Ok(request) = incoming.recv() {
                 match request {
@@ -175,13 +319,37 @@ impl Owner {
                             let done = store.as_mut().is_some_and(|s| s.set(&text));
                             if done {
                                 watching.written = Some(text);
+                                watching.unread = None;
+                                watching.picture = None;
+                                watching.revision = store.as_mut().and_then(Store::revision);
                             }
                             let _ = reply.send(done);
                         }
                     }
-                    Request::Observe(reply) => {
+                    Request::GetPicture(reply) => {
                         if !reply.is_closed() {
-                            let _ = reply.send(watching.observe(&mut store));
+                            let _ = reply.send(Watching::read_picture(&mut store));
+                        }
+                    }
+                    Request::SetPicture(png, reply) => {
+                        if !reply.is_closed() {
+                            let done = store.as_mut().is_some_and(|s| s.set_picture(&png));
+                            if done {
+                                watching.written = None;
+                                watching.unread = None;
+                                watching.picture = Some(picture::identity(&png));
+                                watching.based = true;
+                                // A system that converts what it is given may hand back other bytes, but it has counted
+                                // this change by now.
+                                watching.revision = store.as_mut().and_then(Store::revision);
+                            }
+                            let _ = reply.send(done);
+                        }
+                    }
+                    Request::Observe(pictures, reply) => {
+                        if !reply.is_closed() {
+                            watching.listen_again(&mut store, LISTEN_AGAIN_AFTER);
+                            let _ = reply.send(watching.observe(&mut store, pictures));
                         }
                     }
                     Request::Reset(reply) => {
@@ -192,6 +360,10 @@ impl Owner {
                         watching.drain();
                         watching.primed = false;
                         watching.written = None;
+                        watching.unread = None;
+                        watching.picture = None;
+                        watching.based = false;
+                        watching.revision = store.as_mut().and_then(Store::revision);
                         let _ = reply.send(true);
                     }
                 }
@@ -203,6 +375,11 @@ impl Owner {
         }
     }
 
+    /// Whether the thread is gone while nobody let it go: there was no clipboard to open.
+    pub fn ended(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
     /// Stop asking this thread and hand its lifetime to the caller. The request channel is
     /// closed, so the thread exits as soon as whatever system's call it may be inside returns;
     /// the returned [`Retired`] reports that exit truthfully until then.
@@ -210,6 +387,37 @@ impl Owner {
         Retired {
             thread: self.thread,
         }
+    }
+
+    /// The picture on the clipboard now, as PNG.
+    pub async fn picture(&mut self) -> Option<Vec<u8>> {
+        let (reply, answer) = oneshot::channel();
+        self.requests.try_send(Request::GetPicture(reply)).ok()?;
+        answer.await.ok().flatten()
+    }
+
+    /// Put one PNG on the clipboard; anything that is not one within the limits is refused before the system hears of it.
+    pub async fn set_picture(&mut self, png: Vec<u8>) -> bool {
+        let (reply, answer) = oneshot::channel();
+        picture::is_png(&png)
+            && self
+                .requests
+                .try_send(Request::SetPicture(png, reply))
+                .is_ok()
+            && answer.await.unwrap_or(false)
+    }
+
+    /// [`Clipboard::observe`], for a caller that can also take a picture.
+    pub async fn observe_all(&mut self, pictures: bool) -> Reading {
+        let (reply, answer) = oneshot::channel();
+        if self
+            .requests
+            .try_send(Request::Observe(pictures, reply))
+            .is_err()
+        {
+            return Reading::Unavailable;
+        }
+        answer.await.unwrap_or(Reading::Unavailable)
     }
 }
 
@@ -236,11 +444,7 @@ impl Clipboard for Owner {
     }
 
     async fn observe(&mut self) -> Reading {
-        let (reply, answer) = oneshot::channel();
-        if self.requests.try_send(Request::Observe(reply)).is_err() {
-            return Reading::Unavailable;
-        }
-        answer.await.unwrap_or(Reading::Unavailable)
+        self.observe_all(false).await
     }
 
     async fn reset_observation(&mut self) -> bool {
@@ -442,6 +646,42 @@ mod tests {
         assert!(is_changed(&owner.observe().await, "hello"));
     }
 
+    #[test]
+    fn signals_that_ended_with_their_session_are_asked_for_again_and_what_is_there_is_no_copy() {
+        let held = Arc::new(Mutex::new(Some("before".to_owned())));
+        let feed = Arc::new(Mutex::new(None));
+        let mut store = Some(Evented {
+            held: held.clone(),
+            feed: feed.clone(),
+        });
+        let mut watching = Watching {
+            signals: None,
+            lost: None,
+            primed: true,
+            written: None,
+            picture: None,
+            based: true,
+            revision: None,
+            unread: None,
+        };
+        watching.listen(store.as_mut().unwrap());
+        // The session ends: its listener goes, and with it the only sender.
+        *feed.lock().unwrap() = None;
+        assert!(is_snapshot(&watching.observe(&mut store, false), "before"));
+        watching.listen_again(&mut store, Duration::from_secs(60));
+        assert!(feed.lock().unwrap().is_none(), "not at every question");
+        watching.listen_again(&mut store, Duration::ZERO);
+        let signals = feed.lock().unwrap().clone().unwrap();
+        signals.send(Signal::Text).unwrap();
+        assert!(is_snapshot(&watching.observe(&mut store, false), "before"));
+        *held.lock().unwrap() = Some("copied in the new session".to_owned());
+        signals.send(Signal::Text).unwrap();
+        assert!(is_changed(
+            &watching.observe(&mut store, false),
+            "copied in the new session"
+        ));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn with_nothing_new_it_reads_the_clipboard_as_a_snapshot_and_never_waits() {
         // Not "unavailable": the session compares snapshots to keep its starting point current,
@@ -633,5 +873,182 @@ mod tests {
         }
         let opened = opened_on.lock().unwrap().expect("open never ran");
         assert_ne!(opened, thread::current().id());
+    }
+
+    /// A clipboard that holds a text or a picture, and either announces copies or only counts them.
+    #[derive(Clone, Default)]
+    struct Pictured(Arc<Mutex<Held>>);
+    #[derive(Default)]
+    struct Held {
+        text: Option<String>,
+        picture: Option<Vec<u8>>,
+        revision: Option<u64>,
+        feed: Option<SyncSender<Signal>>,
+        pictures_read: usize,
+        /// How many reads more another program keeps from succeeding.
+        locked: usize,
+    }
+    impl Pictured {
+        fn copy(&self, text: Option<&str>, picture: Option<Vec<u8>>, signal: Signal) {
+            let mut held = self.0.lock().unwrap();
+            held.text = text.map(str::to_owned);
+            held.picture = picture;
+            held.revision = held.revision.map(|count| count + 1);
+            if let Some(feed) = &held.feed {
+                feed.send(signal).unwrap();
+            }
+        }
+        fn start(counts: bool) -> (Owner, Self) {
+            let board = Self::default();
+            board.0.lock().unwrap().revision = counts.then_some(7);
+            let store = board.clone();
+            (Owner::start(move || Some(store)), board)
+        }
+    }
+    impl Store for Pictured {
+        fn get(&mut self) -> Option<String> {
+            self.0.lock().unwrap().text.clone()
+        }
+        fn set(&mut self, text: &str) -> bool {
+            self.copy(Some(text), None, Signal::Text);
+            true
+        }
+        fn picture(&mut self) -> Option<Vec<u8>> {
+            let mut held = self.0.lock().unwrap();
+            held.pictures_read += 1;
+            if held.locked > 0 {
+                held.locked -= 1;
+                return None;
+            }
+            held.picture.clone()
+        }
+        fn offers_picture(&mut self) -> Option<bool> {
+            Some(self.0.lock().unwrap().picture.is_some())
+        }
+        fn set_picture(&mut self, png: &[u8]) -> bool {
+            // A system that counts may keep it in another form.
+            let mut kept = png.to_vec();
+            if self.0.lock().unwrap().revision.is_some() {
+                kept.push(0);
+            }
+            self.copy(None, Some(kept), Signal::Picture);
+            true
+        }
+        fn revision(&mut self) -> Option<u64> {
+            self.0.lock().unwrap().revision
+        }
+        fn listen(&mut self, signals: SyncSender<Signal>) -> bool {
+            let mut held = self.0.lock().unwrap();
+            if held.revision.is_some() {
+                return false;
+            }
+            held.feed = Some(signals);
+            true
+        }
+    }
+    fn picture(filler: &[u8]) -> Vec<u8> {
+        crate::picture::tests::png(2, 2, filler)
+    }
+    fn is_picture(reading: &Reading, expected: &[u8]) -> bool {
+        matches!(reading, Reading::Picture(png) if png == expected)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_picture_is_told_once_when_it_is_copied_and_never_when_it_was_there_or_is_our_own() {
+        for counts in [false, true] {
+            let (mut owner, board) = Pictured::start(counts);
+            board.0.lock().unwrap().picture = Some(picture(b"there before"));
+            assert!(owner.reset_observation().await);
+            assert!(matches!(
+                owner.observe_all(true).await,
+                Reading::Unavailable
+            ));
+            board.copy(None, Some(picture(b"first")), Signal::Picture);
+            assert!(
+                is_picture(&owner.observe_all(true).await, &picture(b"first")),
+                "the first copy after the start is new, counts: {counts}"
+            );
+            let read = board.0.lock().unwrap().pictures_read;
+            for _ in 0..5 {
+                assert!(matches!(
+                    owner.observe_all(true).await,
+                    Reading::Unavailable
+                ));
+            }
+            assert_eq!(board.0.lock().unwrap().pictures_read, read);
+            // X11 says nothing about the kind, and says it more than once.
+            board.copy(None, Some(picture(b"first")), Signal::Text);
+            assert!(matches!(
+                owner.observe_all(true).await,
+                Reading::Unavailable
+            ));
+            assert!(owner.set_picture(picture(b"from another device")).await);
+            assert!(
+                matches!(owner.observe_all(true).await, Reading::Unavailable),
+                "what this device put there is not sent back, counts: {counts}"
+            );
+            board.copy(Some("a text"), None, Signal::Text);
+            assert!(is_changed(&owner.observe_all(true).await, "a text"));
+            board.copy(None, Some(picture(b"from another device")), Signal::Text);
+            assert!(is_picture(
+                &owner.observe_all(true).await,
+                &picture(b"from another device")
+            ));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_picture_that_could_not_be_read_is_tried_again_a_few_times_and_the_same_one_after_nothing_is_new()
+     {
+        for counts in [false, true] {
+            let (mut owner, board) = Pictured::start(counts);
+            assert!(owner.reset_observation().await);
+            owner.observe_all(true).await;
+            board.copy(Some("start"), None, Signal::Text);
+            owner.observe_all(true).await;
+
+            board.0.lock().unwrap().locked = 1;
+            board.copy(None, Some(picture(b"a")), Signal::Picture);
+            assert!(matches!(
+                owner.observe_all(true).await,
+                Reading::Unavailable
+            ));
+            assert!(is_picture(&owner.observe_all(true).await, &picture(b"a")));
+
+            // Emptied, and the same picture copied again.
+            board.copy(None, None, Signal::Text);
+            owner.observe_all(true).await;
+            board.copy(None, Some(picture(b"a")), Signal::Text);
+            assert!(is_picture(&owner.observe_all(true).await, &picture(b"a")));
+
+            board.copy(Some("between"), None, Signal::Text);
+            owner.observe_all(true).await;
+            let read = {
+                let mut held = board.0.lock().unwrap();
+                held.locked = 1000;
+                held.pictures_read
+            };
+            board.copy(None, Some(picture(b"never")), Signal::Picture);
+            for _ in 0..10 {
+                owner.observe_all(true).await;
+            }
+            let read = board.0.lock().unwrap().pictures_read - read;
+            assert_eq!(read, usize::from(PICTURE_TRIES), "counts: {counts}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_picture_is_not_read_for_who_did_not_ask_and_text_comes_before_it() {
+        let (mut owner, board) = Pictured::start(false);
+        assert!(owner.reset_observation().await);
+        owner.observe().await;
+        board.copy(None, Some(picture(b"private")), Signal::Text);
+        assert!(matches!(owner.observe().await, Reading::Unavailable));
+        assert_eq!(board.0.lock().unwrap().pictures_read, 0);
+        board.copy(Some("words"), Some(picture(b"of the words")), Signal::Text);
+        assert!(is_changed(&owner.observe_all(true).await, "words"));
+        assert_eq!(board.0.lock().unwrap().pictures_read, 0);
+        assert!(!owner.set_picture(b"not a picture".to_vec()).await);
+        assert_eq!(owner.picture().await, Some(picture(b"of the words")));
     }
 }

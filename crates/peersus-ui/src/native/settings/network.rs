@@ -238,13 +238,17 @@ impl Network {
         self.filter(fields);
     }
 
-    pub(super) fn prepare(&mut self, link: Option<&Link>) {
+    /// The group came into sight: the relays are asked once for each visit.
+    pub(super) fn seen(&mut self, link: Option<&Link>) {
         if !self.shown {
             self.shown = true;
             if let Some(link) = link {
                 link.send(Command::ProbeRelays { only: None });
             }
         }
+    }
+
+    pub(super) fn prepare(&mut self) {
         if let Some(answer) = self.reply.take() {
             match answer {
                 Ok(done) => {

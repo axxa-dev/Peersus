@@ -1,6 +1,6 @@
 # Documentation
 
-Peersus is development-stage software for consent-based transfers between devices. Linux and Android have device-level evidence; a successful cross-build is not a promise of desktop or mobile runtime support on another platform.
+Peersus sends files and text between devices, and only when the receiving side says yes. It is in open beta. Linux and Android have been tried on real devices; a build for another platform is not a promise that it runs well there.
 
 ## Start here
 

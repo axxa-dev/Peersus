@@ -84,17 +84,18 @@ Alt set de comenzi nu se ține. Un fișier salvat, un APK vechi sau altă țint�
 <!-- common to all projects: changed in site-kit/agents/common.md, copied by kit.js -->
 ## În toate proiectele proprietarului
 
-1. **Ce există este adevărul.** Unde fișierul acesta și codul spun altceva, codul are dreptate, iar fișierul se corectează în aceeași schimbare. Versiunile, datele, numerele și stările stau unde sunt ținute, nu aici.
+1. **Ce există este adevărul.** Unde fișierul acesta spune altceva decât codul, se corectează în aceeași schimbare. Versiunile, numerele și stările stau unde sunt ținute.
 2. **Numai la cuvântul proprietarului** se face commit, push, lansare, deploy sau publicare, ori se schimbă alt proiect. Fiecare se cere separat.
-3. **Agnostic.** Nucleul nu numește niciun plugin, furnizor sau produs. Ce îi trebuie unuia este o capabilitate pe care o poate folosi oricare altul. Ce ar putea vrea altfel un om este o setare cu o valoare implicită, și fiecare setare are un efect.
+3. **Agnostic.** Nucleul nu numește niciun plugin, furnizor sau produs. Ce îi trebuie unuia este o capabilitate pe care o poate folosi oricine. Ce ar putea vrea altfel un om este o setare cu o valoare implicită și cu un efect.
 4. **Nimic nu se simulează.** Ce s-a cerut pe nume se dă, sau se refuză cu motivul; nu se înlocuiește pe tăcute. Ce nu poate merge undeva spune asta acolo.
-5. **În repaus nu rulează nimic.** Lucrul pornește de la un eveniment sau de la un singur termen, nu dintr-o întrebare repetată.
-6. **Numai cifre măsurate,** cu locul în care au fost măsurate. Un buget se numește buget.
+5. **În repaus nu rulează nimic.** Lucrul pornește de la un eveniment sau un singur termen, nu din întrebări repetate.
+6. **Numai cifre măsurate,** cu locul măsurării. Un buget se numește buget.
 7. **Un secret rămâne unde este păstrat:** nu ajunge în jurnal, eroare, diagnostic, clipboard, argument sau test. Numele, adresa și mașina unui om real nu stau într-un depozit.
-8. **Un program testat nu atinge ce este al omului:** fișiere, setări, chei, desktopul, programul care îi rulează. Are foldere de unică folosință în `target/` și un desktop izolat (`scripts/places`); pe telefon (NX) este alt pachet, în profilul de lucru al agenților, pe un ecran virtual, cu al lui stins. Herdr, în care rulează toți agenții, nu se oprește, nu se mută, nu se înlocuiește, iar socketurile lui nu se ating.
-9. **Făcut o singură dată.** Ce îi trebuie unei interfețe se face în Xen, pentru toți: scrie ce vrea să facă un om, sau un test care pică, în `~/Projects/Xen/docs/todo/`. Nu se repară și nu se ocolește în altă parte. Pachetele Xen au toate aceeași versiune exactă și se mută împreună, după notele din `docs/user/migrations/` de acolo. Codul și scripturile comune se schimbă în `~/Projects/site-kit`; proiectele au copii.
-10. **O singură versiune a unei biblioteci.** Dependențele se declară o dată, în `Cargo.toml` din rădăcină. `cargo common` oprește un build cu o versiune mai veche decât a altui proiect; `cargo common update` o aduce pe cea nouă. Verificarea nu se oprește.
+8. **Un program testat nu atinge ce este al omului:** fișiere, setări, chei, desktopul, programul care îi rulează. Scrie numai în `target/`, are un desktop izolat (`scripts/places`); pe telefon (NX) este alt pachet, în profilul de lucru al agenților, pe un ecran virtual, cu al lui stins. Herdr, în care rulează toți agenții, nu se oprește și nu se atinge, nici socketurile lui.
+9. **Făcut o singură dată.** Ce îi trebuie unei interfețe se face în Xen, pentru toți: scrie ce vrea să facă un om, sau un test care pică, în `~/Projects/Xen/docs/todo/`. Nu se ocolește în altă parte. Pachetele Xen au aceeași versiune exactă și se mută împreună, după notele din `docs/user/migrations/`. Codul comun se schimbă în `~/Projects/site-kit`.
+10. **O singură versiune a unei biblioteci.** Dependențele se declară o dată, în `Cargo.toml` din rădăcină. `cargo common` oprește un build mai vechi decât alt proiect; `cargo common update` îl aduce la zi. Ea nu se oprește.
 11. **`unsafe`** stă numai în crate-uri mici, fiecare pentru o platformă, cu motivul la fiecare bloc.
 12. **Scris în aceeași zi:** o regulă care leagă mai mult de un fișier, în `docs/decisions/NNNN-nume.md` (o schimbare împotriva uneia începe prin a o schimba pe ea, și numai proprietarul face una `Accepted`); ce s-a întâmplat, și ce n-a mers, în jurnal, ca `E-NNN`. `VERIFIED` înseamnă văzut prin intrarea reală. Un pas pe care îl vede un om îl închide proprietarul.
-13. **Limba.** Codul și documentele sunt în engleză, fișierul acesta în română. `docs/todo/` și `docs/user/` pot fi în română.
+13. **Limba.** Codul și documentele sunt în engleză, fișierul acesta în română; `docs/todo/` și `docs/user/` pot fi și ele.
+14. **Nu rămân gunoaie.** `/tmp` este RAM: plin, oprește calculatorul. Ce a făcut o probă șterge cine a făcut-o, în aceeași sesiune; la fel o copie din `.backup/`, odată schimbarea în git. Pe GitHub rămâne cel mult un `backup/main-<sha7>`.
 <!-- /common -->

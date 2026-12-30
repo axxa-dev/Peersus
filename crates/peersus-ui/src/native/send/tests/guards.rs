@@ -317,3 +317,45 @@ fn portal_uses_the_host_contact_clock_and_round_hit_area_at_every_zoom() {
         }
     }
 }
+
+#[test]
+fn the_bird_of_a_picked_card_moves_inside_it_and_rests_behind_another_window() {
+    let mut snapshot = snapshot_with(vec![peer("Atlas", true), peer("Basil", true)], vec![]);
+    snapshot.settings.reduced_motion = false;
+    let mut host = open(&snapshot, DESK);
+    page_end(&mut host);
+    let card = host.find(Role::Button, "Atlas").unwrap().bounds;
+    let shapes = |host: &Window| -> Vec<Rect> {
+        let primitives = host.scene().primitives.iter();
+        primitives
+            .filter_map(|primitive| match primitive {
+                Primitive::Shape { rect, .. }
+                    if rect.x > card.x + card.w / 2.
+                        && rect.x < card.x + card.w
+                        && rect.y > card.y - 40. =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(shapes(&host).is_empty());
+    press(&mut host, "Atlas");
+    for at in 0..24 {
+        host.advance(Duration::from_millis(100));
+        host.frame();
+        capture(&mut host, &format!("send-bird-{at:02}"), DESK);
+        let bird = shapes(&host);
+        assert!(at < 3 || !bird.is_empty(), "the bird has come and stays");
+        for rect in bird {
+            assert!(rect.x + rect.w <= card.x + card.w + birds::PERCH && rect.y >= card.y - 12.);
+        }
+    }
+    host.focus(false);
+    host.frame();
+    let rests = shapes(&host);
+    host.advance(Duration::from_millis(700));
+    host.frame();
+    assert_eq!(shapes(&host), rests);
+}

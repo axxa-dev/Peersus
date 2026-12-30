@@ -117,6 +117,13 @@ impl Portal {
         CircleAct::Nothing
     }
 
+    /// How long the circle has been held to send, while it still is.
+    pub(super) fn held(&self, now: Instant) -> Option<Duration> {
+        let contact = self.contact.as_ref()?;
+        (contact.does == CircleDoes::HoldToSend && contact.touch.is_down())
+            .then(|| now.saturating_duration_since(contact.first_frame.unwrap_or(now)))
+    }
+
     fn fill(&self, now: Instant) -> f32 {
         self.contact.as_ref().map_or(0., |contact| {
             contact.touch.fill(

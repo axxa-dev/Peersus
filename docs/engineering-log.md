@@ -2,7 +2,7 @@
 
 **Stage: public source, active development, no supported public release.** The application and non-Test extensions remain at 0.1.0. A version number alone does not identify a development build: use the source revision and artifact digest.
 
-**Historical record: E-151–E-173, 2026-11-19 to 2026-12-29.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
+**Historical record: E-151–E-177, 2026-11-19 to 2026-12-30.** This is not the verdict or the instructions for the current development prerelease; see [Development](development.md), [Architecture](architecture.md), and the [Extension Store](extension-store.md). [E-001–E-150: full historical log, measurements and unresolved items](engineering-log-through-E150.md). The archive preserves the working copy, including entries not yet published at rotation. Old results apply to their named builds, not automatically to this tree.
 
 ## E-151 — 2026-11-19 · Application UI and PR evidence
 
@@ -282,6 +282,69 @@ The whole window (desktop and Android) moved from Freya 0.6 to the Xen engine; F
 - **Cause:** the screen had gone off and on 18 minutes before, and the system's log shows both announcements delivered. On each, the service did not take the announcement's word but asked the system again whether the screen is on. It ended on "asleep", so that second answer was from before the change. That the answer was stale is inferred from those two facts, not seen. Nothing comes after the announcement to correct it.
 - **Since when:** the service asked that way before; the window depends on it since pull request 46, which saves a sleeping phone its battery. In development build 74 the window goes on being told; only the pages of extensions, which already stopped while the phone sleeps, could be left standing. The icon has nothing to do with it, nor has the engine.
 - **It ended when the owner closed the application and opened it again.**
-- **Beside it:** the deployment can put a build on Google Play's open testing, by a box of its own that is off unless ticked. Not tried yet.
+- **Beside it:** the deployment can put a build on Google Play's open testing, by a box of its own that is off unless ticked. **Tried with build 77 and refused by Google:** `400 FAILED_PRECONDITION`, "Precondition check failed.", with no reason given. Internal and closed testing took the same build.
 - **Mended:** the announcement itself is what counts, and a window that gets the person's focus on a lit screen says "awake" whatever was heard or missed before.
 - **Found by the review of the same pull request, and mended:** two devices that hold the same button or key of the shared mouse and keyboard: the first to let go let go for both. Leaving already waited for the last one; an ordinary release did not.
+- **Out as development build 77:** the GitHub prerelease, Google Play's internal and closed testing, and the website. Both PCs took it by the application's own update, and what they run, like the package on both telephones, has the sums of the published files.
+
+## E-174 — 2026-12-29 · The pointer on neither computer for twenty seconds: a location service that hung
+
+- **Reported by the owner:** after a while without crossing, the pointer moved from one PC to the other sticks for more than twenty seconds, neither computer can be used, then it comes back and all is well. He suspected a computer that sleeps and wakes.
+- **What it was not:** neither PC had been suspended since it started, and after twenty idle minutes an input sent to the other PC was admitted there in about 20 ms.
+- **Cause, seen as it happened:** the Location extension asks where the computer is every five minutes. On that PC the system's GeoClue (running for 35 hours) leaves `GetClient` unanswered; the desktop's portal (xdg-desktop-portal 1.22.1) makes that call and does nothing else meanwhile. Timed from outside, the portal was silent for 24.5 s, from this application's own `Location.Start` at 14:32:26 to "Failed to get GeoClue client: Timeout was reached" at 14:32:51, one of 74 such lines that day, five and a half minutes apart. The word that the desktop took the pointer comes through the same portal. In the reported case the pointer was given back 0.3 s after such a line. That the crossing fell inside that wait is read from those times; the crossing itself was not in the log any more.
+- **Mended:** the application asks GeoClue itself first and gives it two seconds; a service that hangs is said as "no location" and the portal is not asked. What made GeoClue hang there is not known.
+- **Mended beside it:** a device that does not answer the crossing, or falls silent during a visit, gives the pointer back after 2 s. With the other computer frozen in a test it was 4.8 s and 4.6 s, and the handshake alone was allowed fifteen.
+- **Open:** another application that blocks the portal still holds the pointer until the portal is back. The connection that carries the input is direct and would show it, but dropping it at the wrong moment has ended GNOME's desktop before (see `desktop_capture/connection.rs`).
+- **Seen beside it:** the development trace of a mounted folder that is read all the time fills the 16 MB log in under two minutes, so the log of the reported moment was gone.
+- **`VERIFIED` on that PC, with GeoClue still hanging:** the mended build, installed at 14:47, needed the location at 14:47:58 and 14:53:29, said both times that the service does not answer, and the portal, asked every second, never took two seconds. No new GeoClue timeout in the system's log. Format, clippy, metadata and all tests passed. Not tried: a crossing by hand at the very second of a request.
+
+## E-175 — 2026-12-29 · The clipboard did nothing on one PC: started with the key of a session that was gone
+
+- **Reported by the owner:** the clipboard does not work at all; "A plugin could not complete the action", three times.
+- **Found in the running process:** the thread that listens for copies was missing, not stuck. The application had `XAUTHORITY` of an earlier GNOME session, whose file is still there; the X server of the present session, which mirrors the clipboard, has another key and refuses that one.
+- **Cause, ours twice:** `scripts/desktop-session.py` gave the application the environment of the terminal it was run from, and the terminal was older than the session. And a clipboard that could not be opened once was never tried again, so every use failed until the application started again.
+- **Mended:** the script lets the user's systemd manager give the environment, which the present session keeps right, and uses its own only when the manager knows no display. A clipboard that found nothing to open is opened again at the next use, at most every five seconds.
+- **After a restart with the right key:** the listener is there and no error is said. A copy between two devices was not tried by us; the owner's clipboard was not read or changed.
+- **Open, not reproduced:** the login service starts with the user's manager (`WantedBy=default.target`), which can be before the session has told it its display. Trying again does not help there, because the process keeps the environment it began with.
+
+## E-176 — 2026-12-29 · A picture copied on one device is on the clipboard of the other
+
+- **Asked by the owner:** Ctrl+C on a computer, a text or a picture, and it is there on the phone or on the other computer.
+- **Text did this already.** For pictures the application's clipboard service had no way to carry one: its handles were text in pieces of 8 KiB inside control messages. Now a handle can be a PNG, and its bytes cross on a data connection opened with a claim that works once ([the calls](api/service-messages.md)). Any extension can use it; the Clipboard extension does, 32 KiB at a time, without holding the picture.
+- **No shared file system.** A picture is a few megabytes sent once; FUSE exists on Linux only and would have made the other systems the exception.
+- **`arboard` still does not decode pictures.** Its feature for that decodes without a limit whatever another program offers. The PNG passes as it is on Linux: through the compositor's data control, or on X11 (which is GNOME) by our own reader and holder of the selection (`x11.rs`). Windows and macOS convert their own bitmap or TIFF within our limits.
+- **Found by the test with two real owners:** a program can hand its picture over for any question, also when asked for text (`xclip` does). The text library then waited for pieces and the clipboard stood still. On X11 what is offered is asked first.
+- **A picture placed by us is never sent back:** the owner thread knows it by its bytes, or by the system's count of changes on Windows and macOS; Android by the address, which is ours.
+- **Android** gives the received picture an address of its own (`ClipboardPictures`), opened by the system to who pastes it. A copied one is read in the foreground, or in the background through the worker of Athena or Shizuku, which reads the address as the shell.
+- **The incoming call of an extension has 30 s instead of 15,** because a picture over a slow connection needs them.
+- **Found on the phone:** a copy made in another application, a text as well, was not sent when Peersus came back to the front. The application looks at the clipboard only when something says it changed, and nothing did. Now coming back to the front says it, and only a copy newer than the last one is read.
+- **`VERIFIED`** on Linux: two owners on isolated X displays, text and pictures up to 5.9 MB, both ways; against `xclip` on Xvfb and on GNOME's compositor.
+- **`VERIFIED`** on NX (Android 16, the agents' own profile) with an isolated owner on HP: a picture of 4.3 MB copied on the computer was on the phone's clipboard in 2.3 s and came back unchanged; a photograph copied on the phone by another program was on the computer's in about 2 s, turned the way its camera held it; one copied while another application was in front was sent on coming back.
+- **Memory 48 min after the installation,** with the old Clipboard extension still running: the owner on MSI 36.2 MB (PSS and swap; 36.4 on 2026-12-28 after 25 h), on HP 37.8 (no comparable earlier number), NX 73.7 MB PSS. The clipboard's processes took no processor time at rest. Not measured yet: with the new extension, after pictures went through.
+- **`UNVERIFIED`:** Windows and macOS were compiled and never run. The background read on Android was tried only as the command its worker runs, not through Athena or Shizuku.
+
+## E-177 — 2026-12-30 · After the desktop restarted, the clipboard and the pointer stayed with the session that was gone
+
+- **Reported by the owner:** on Linux neither control nor the clipboard worked; it happens when gnome-shell or the session restarts.
+- **Seen on MSI:** the application had run since the evening before, Xwayland since a later hour, and the key the application was started with was not the key of the display there was. On HP, whose session had not restarted, the two were the same. E-175 tried again, but with the key it was started with, so it did not cover this.
+- **Cause, clipboard:** each connection was made by the environment of the process, which never changes, and a listener that ended was not started again.
+- **Cause, pointer (read in the source, then reproduced against a stand-in portal):** a lost capture was tried once more after 5 seconds. With no desktop there yet it then waited for the layout to change; and a portal that went away while it was asked left the question waiting for good.
+- **Done:** the search for the session's own display, which the drawn pointer already had, is `peersus_clipboard_platform::display`, and the clipboard, the panel of an offer and the desktop's opener use it too. The display the process was told of still comes first while it lets it in. On Linux text goes the way pictures do, without `arboard`, which knows only the environment. The clipboard's thread listens again, at most every 5 seconds and only when it is asked. The capture notices that its portal went, tries four times, each after twice as long, and then waits for the next portal to appear on the bus. A person who said no is still asked again only when the layout changes.
+- **Verified** in a desktop of its own on HP (own bus, network, `/tmp` and runtime folder): one process through two Mutter sessions with different keys reads, hears of copies and copies in both; the capture asks a second portal 6 seconds after it comes, 100 seconds after the first went. The capture against GNOME's own portal across a real login: not tried there.
+- **Dependency:** `zbus` 6.10, RUSTSEC-2026-0740.
+
+## E-178 — 2026-12-30 · The Clipboard extension keeps a history
+
+- **Asked by the owner:** see what was sent, to which device and whether it arrived; search it, pin it, and be told, as the volume does, when it has grown.
+- **Done in the extension, not in the application:** a page (`clipboard.page`), its records in `peersus.storage`, small pictures by `peersus.pictures`, the notice by `peersus.notify`. The application has no word of it. It lists what went through the extension; what is only copied here is not listed. Not encrypted beyond the device's own protection, which its notice says.
+- **Seen:** two real owners on displays of their own on HP, texts and pictures up to 5.6 MB both ways (`desktop_clipboard_wasm`), then the page in a real window: the list, small pictures, pinning, the question before clearing.
+- **Did not work at first:** the extension never started in that test. One that decodes pictures runs in `peersus-wasm-canvas-host`, which the test had not built; the application says only "A plugin stopped working". The test now names the right program.
+- **Memory:** each page picture was read whole into a buffer that grew as it went, and a guest never gives memory back: 26 MB for the worker. Room taken once, and nothing over 4 MiB shown small: 3.9 MB, against about 2 MB for the extension without a history.
+- **Not seen in a window:** the notice at 1000 copies or 25 MiB, sending again and searching (their tests pass), Android, Windows and macOS.
+
+## E-179 — 2026-12-30 · Settings is one page on the desktop, and paper birds on Send
+
+- **Settings:** every group stands on one page, as on the phone; a tab goes to its group and lights as the page passes it. A group above the one being read may grow without moving it. The relays are asked, and the diagnostics read, only when their group comes into sight. 0.16 ms to compose one frame on HP (release, without drawing it).
+- **Found by the tests:** a newly installed extension moved who was reading Permissions; closing the search went to the top of the page instead of back to the group.
+- **Send, first try:** a flat bird flew from the circle to the card and then stood. The owner: "movement robot, then static"; he meant a bird alive inside the card.
+- **Send, now:** folded in three dimensions, 128 poses of one beat (24 at 30 frames a second looked like lag to the owner; then a glide in which the wings almost stopped showed each pose by itself, so there is none), the tips following the roots. It comes in from the edge of its card, hurries while the files are held or going, and leaves when they arrived. A frame every 8 ms at most, as the screen takes them, while a device is picked and the window is in front; none otherwise, nor with reduced motion.

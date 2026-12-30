@@ -75,6 +75,28 @@ where
     }
 }
 
+/// How long the system's location service may take to answer at all before it is taken for one that hangs.
+#[cfg(target_os = "linux")]
+const ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Whether the location service named `service` hangs: it is there and leaves a call unanswered. The portal makes this very call
+/// and does nothing else until it is answered or given up on (25 seconds), for any application: while it waits, nobody is told
+/// that the pointer was taken at an edge, and the person can use neither computer. So a service that hangs is found out here,
+/// where only this call waits. One that is absent or refuses, or a bus that cannot be reached (a sandbox), is the portal's to judge.
+#[cfg(target_os = "linux")]
+async fn hangs(bus: zbus::Result<zbus::Connection>, service: &str) -> bool {
+    let Ok(bus) = bus else { return false };
+    // What it makes for this caller goes with the connection.
+    let asked = bus.call_method(
+        Some(service),
+        "/org/freedesktop/GeoClue2/Manager",
+        Some("org.freedesktop.GeoClue2.Manager"),
+        "GetClient",
+        &(),
+    );
+    tokio::time::timeout(ANSWERS_WITHIN, asked).await.is_err()
+}
+
 /// Where this computer is, as the desktop's location portal finds it: the portal applies the person's own setting for location
 /// and for this application, so a desktop with location turned off answers [`REFUSED`].
 #[cfg(target_os = "linux")]
@@ -89,6 +111,10 @@ pub async fn find() -> Result<Position, &'static str> {
         ashpd::Error::Response(_) => "The desktop location service could not start a session",
         _ => UNAVAILABLE,
     };
+    if hangs(zbus::Connection::system().await, "org.freedesktop.GeoClue2").await {
+        tracing::warn!("The system's location service does not answer; the desktop is not asked");
+        return Err(UNAVAILABLE);
+    }
     let proxy = LocationProxy::new().await.map_err(|_| UNAVAILABLE)?;
     // Subscribe before starting: a position already known is said at once.
     let mut updated = proxy
@@ -173,6 +199,51 @@ mod tests {
         }
         // A fix stamped after now (a clock set back) is new, never of a huge age.
         assert_eq!(Position::new(0.0, 0.0, None, now() + 3600).unwrap().age, 0);
+    }
+
+    /// A location service that answers its one call after `after`.
+    #[cfg(target_os = "linux")]
+    struct Manager {
+        after: std::time::Duration,
+    }
+
+    #[cfg(target_os = "linux")]
+    #[zbus::interface(name = "org.freedesktop.GeoClue2.Manager")]
+    impl Manager {
+        async fn get_client(&self) -> zbus::OwnedObjectPath {
+            tokio::time::sleep(self.after).await;
+            zbus::ObjectPath::from_static_str_unchecked("/client").into()
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn only_a_location_service_that_leaves_a_call_unanswered_keeps_the_desktop_from_being_asked()
+     {
+        for (after, hung) in [(0, false), (60, true)] {
+            let name = format!(
+                "ro.peersus.LocationTest.p{}n{}",
+                std::process::id(),
+                rand::random::<u32>()
+            );
+            let _service = zbus::connection::Builder::session()
+                .name(name.as_str())
+                .serve_at(
+                    "/org/freedesktop/GeoClue2/Manager",
+                    Manager {
+                        after: std::time::Duration::from_secs(after),
+                    },
+                )
+                .build()
+                .await
+                .unwrap();
+            let started = std::time::Instant::now();
+            assert_eq!(hangs(zbus::Connection::session().await, &name).await, hung);
+            assert!(started.elapsed() < ANSWERS_WITHIN * 2);
+        }
+        // Nobody of that name, and no bus at all: the portal is asked, and says so itself.
+        assert!(!hangs(zbus::Connection::session().await, "ro.peersus.Nobody").await);
+        assert!(!hangs(Err(zbus::Error::InvalidReply), "ro.peersus.Nobody").await);
     }
 
     #[tokio::test]

@@ -741,6 +741,18 @@ mod tests {
                 "the clipboard plugin's own access to the system clipboard",
             ),
             (
+                "clipboard-win",
+                "the clipboard's pictures on Windows, by the copy arboard brings",
+            ),
+            (
+                "objc2-app-kit",
+                "the clipboard's pictures on macOS, by the copy arboard brings",
+            ),
+            (
+                "objc2-foundation",
+                "the clipboard's pictures on macOS, by the copy arboard brings",
+            ),
+            (
                 "wl-clipboard-rs",
                 "the clipboard plugin hears that something was copied, on desktops that tell it",
             ),

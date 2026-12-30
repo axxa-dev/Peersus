@@ -1,7 +1,9 @@
 //! Reuse the contributed-page and private-action fixtures as declarations, not UI
 //! snapshots. The guest publishes its own trees over the owner's actual control link.
 use super::{Device, Registry, devices};
-use crate::native::{contributed::tests as fixture, manage::tests::action_plugin, tests::named};
+use crate::native::{
+    contributed::tests as fixture, manage::tests::action_plugin, settings::group_edge, tests::named,
+};
 use peersus_api::{
     contributions::{ActionInput, Kind, Scope, Setting},
     elements::{self, Event},
@@ -24,7 +26,7 @@ use std::{
     sync::{Arc, mpsc},
     time::Duration,
 };
-use xen::{KeyValue, Keystroke, NamedKey, Role, Scroll, Value};
+use xen::{KeyValue, Keystroke, NamedKey, Role, Value};
 
 const PAGES: &str = "peersus.pages";
 const MAIN: &str = "panel-main";
@@ -264,7 +266,7 @@ fn the_real_guest_answers_window_input_and_bad_replies_do_not_replace_its_page()
         seen.recv_timeout(Duration::from_secs(10)),
         Ok(Observed::Connected)
     ));
-    device.wheel((Role::Switch, OPTION), Scroll::End);
+    group_edge(&mut device.window, true);
     device.wait("page control after option change", |d| {
         d.has(Role::Button, PLACE)
     });
@@ -352,7 +354,7 @@ fn private_text_cannot_escape_through_descriptions_copy_or_cut() {
     device.wait("guest controls", |d| d.has(Role::Button, PLACE));
     let private = "Run operation";
     if !device.has(Role::TextField, private) {
-        device.wheel((Role::Switch, OPTION), Scroll::End);
+        group_edge(&mut device.window, true);
     }
     device.press(Role::TextField, private);
     let draft = "synthetic private draft";

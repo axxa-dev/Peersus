@@ -10,6 +10,9 @@ mod network;
 mod overview;
 mod search;
 
+#[cfg(test)]
+pub(super) use about::testing::group_edge;
+
 #[cfg(not(target_os = "android"))]
 pub(crate) fn run_renderer_sample(args: &[String]) -> Option<std::process::ExitCode> {
     appearance::run_renderer_sample(args)
@@ -238,7 +241,7 @@ pub(crate) enum Act {
 /// What this part of the window keeps from one frame to the next.
 #[derive(Default)]
 pub(crate) struct State {
-    /// The tab that is open.
+    /// The group that is read now: the one gone to, then the one the page was scrolled to.
     pub(crate) tab: SettingsTab,
     /// Held only while the person tries a palette or a size; no owner setting changes on preview.
     pub(crate) preview_theme: Option<CustomTheme>,
@@ -259,8 +262,13 @@ pub(crate) struct State {
     /// The phone shell still paints a departing sheet. It cannot start a second visit or a new watcher.
     away: bool,
     last: Option<SettingsTab>,
-    enter: Option<Instant>,
     jump: bool,
+    /// Where the last jump ended. The group gone to stays the current one until the page is scrolled from there, also when the
+    /// page ends before that group can reach its top.
+    landed: Option<f32>,
+    /// Where the current group began when it was last drawn. A group above it that grows (a list that arrived) does not move what
+    /// is read.
+    began: Option<(SettingsTab, f32)>,
     selected: Option<SettingsTab>,
     search: search::Search,
     hint: search::Hint,
@@ -284,12 +292,8 @@ impl State {
         self.visible && self.search.bounds.contains(x, y)
     }
 
-    /// Open a tab even when the Settings page is already on screen.
+    /// Go to a group, also when the Settings page is already on screen.
     pub(crate) fn open(&mut self, tab: SettingsTab) {
-        if self.visible && !self.compact && self.tab != tab {
-            self.preview_theme = None;
-            self.preview_sizes = None;
-        }
         self.tab = tab;
         self.search.close(&mut self.fields);
         self.fields.active = None;
@@ -344,6 +348,33 @@ impl State {
 
     pub(super) fn key_up(&mut self, key: &Keystroke<'_>) -> bool {
         self.binds.key_up(key)
+    }
+
+    /// The group that is read now, by how far the page is scrolled.
+    fn follow_scroll(&mut self) {
+        let offset = self.scroll.offset();
+        if self
+            .landed
+            .is_some_and(|landed| (landed - offset).abs() < 1.)
+        {
+            return;
+        }
+        self.landed = None;
+        let shown = SettingsTab::shown();
+        let tops = self.groups.map(|(_, top)| top);
+        let end = offset + 1. >= self.scroll.limit();
+        let current = crate::view::current_group(&tops[..shown.len()], offset, 80., end);
+        self.tab = shown[current.unwrap_or(0)];
+        self.last = Some(self.tab);
+    }
+
+    /// Whether any part of a group stands within `part` of the page.
+    fn group_within(&self, group: SettingsTab, part: std::ops::Range<f32>) -> bool {
+        let shown = &self.groups[..SettingsTab::shown().len()];
+        let Some(at) = shown.iter().position(|(tab, _)| *tab == group) else {
+            return false;
+        };
+        shown[at].1 < part.end && shown.get(at + 1).is_none_or(|(_, next)| *next > part.start)
     }
 
     fn leave(&mut self) {
@@ -561,11 +592,6 @@ impl Frame<'_> {
         let changed = state.last != Some(state.tab) || compact != state.compact;
         let now = self.scene.now();
         if changed {
-            if !first && !compact {
-                state.fields.active = None;
-                state.leave();
-            }
-            state.enter = (!first && !compact && state.selected.is_none()).then_some(now);
             state.jump = true;
             state.last = Some(state.tab);
             state.compact = compact;
@@ -601,34 +627,17 @@ impl Frame<'_> {
             }
             state.scroll = Viewport::default();
             state.search.showing = searching;
+            // The group that was read before the search is read again after it.
+            state.jump = !searching;
         }
         if !searching && state.visible {
-            if compact || state.tab == SettingsTab::Device {
-                state.prepare_device(view, self);
-            }
-            if compact || matches!(state.tab, SettingsTab::Appearance | SettingsTab::Themes) {
-                state.prepare_appearance(view);
-            }
-            if compact || state.tab == SettingsTab::Network {
-                state.network.prepare(state.link.as_ref());
-            }
+            state.prepare_device(view, self);
+            state.prepare_appearance(view);
+            state.network.prepare();
         }
-        let entrance = state.enter.map_or(1., |start| {
-            if view.settings.reduced_motion {
-                1.
-            } else {
-                self.scene.entrance(start, Duration::from_millis(200))
-            }
-        });
-        if entrance >= 1. {
-            state.enter = None;
-        }
-        let offset = 8. * (1. - entrance);
         let padding = self.form.page_vertical_padding();
-        let top = padding + offset;
-        // The sidebar names the desktop tab; only the continuous sheet has
-        // group headings. In both forms, the search control floats over the
-        // document and its clearance scrolls with the last row.
+        // One document in both forms, each group under its heading; the sidebar and the phone's rail go to a group and show
+        // which one is read. The search control floats over the document and its clearance scrolls with the last row.
         let foot = SearchPill::CLEAR + padding;
         if searching {
             state
@@ -637,21 +646,13 @@ impl Frame<'_> {
         }
         let document = PageArea {
             viewport: body.band(-page.top, body.h + page.top + page.bottom),
-            top: page.top + top,
+            top: page.top + padding,
             bottom: page.bottom,
             pinned: false,
         };
         self.settings_sheet(view, document, foot, state, manage);
         if body.h > 0. {
             state.jump = false;
-        }
-        if entrance < 1. {
-            self.scene.veil(
-                body,
-                0.,
-                ink(self.palette.background),
-                0.35 * (1. - entrance),
-            );
         }
         self.search_pill(rect, body, state, view.settings.reduced_motion);
         if compact && state.visible && state.platform.back.is_some() {
@@ -678,6 +679,8 @@ impl Frame<'_> {
         self.settings_groups(view, &mut measured, state, manage);
         let height = measured.y + foot;
         let extent = document.top + height + document.bottom;
+        // A page that became shorter moves what is read by itself when it is fitted.
+        let held = state.scroll.offset();
         if !state
             .scroll
             .fit(document.viewport.h, extent, self.wheel_step())
@@ -686,20 +689,47 @@ impl Frame<'_> {
         }
         if !state.search.showing {
             let groups = &state.groups[..SettingsTab::shown().len()];
-            if state.compact {
-                if let Some(anchor) = manage.take_anchor()
-                    && let Some((_, top)) = groups.iter().find(|(tab, _)| *tab == state.tab)
-                {
-                    state
-                        .scroll
-                        .scroll_to(top + self.group_title_height(state.tab) + GROUP_GAP + anchor);
-                } else if state.jump {
-                    state.scroll.scroll_to_anchor(groups, &state.tab);
-                }
-            } else if let Some(anchor) = manage.take_anchor() {
-                state.scroll.scroll_to(anchor);
+            // What an extension's list asks to show moves only who reads that list.
+            if let Some((_, anchor)) = manage.take_anchor().filter(|(tab, _)| *tab == state.tab)
+                && let Some((_, top)) = groups.iter().find(|(tab, _)| *tab == state.tab)
+            {
+                state
+                    .scroll
+                    .scroll_to(top + self.group_title_height(state.tab) + GROUP_GAP + anchor);
+                state.landed = Some(state.scroll.offset());
             } else if state.jump {
-                state.scroll.scroll_to(0.);
+                state.scroll.scroll_to_anchor(groups, &state.tab);
+                state.landed = Some(state.scroll.offset());
+            } else if let Some((tab, before)) = state.began
+                && let Some((_, top)) = groups.iter().find(|(which, _)| *which == tab)
+                && (top - before).abs() >= 0.5
+            {
+                let still = state
+                    .landed
+                    .is_some_and(|landed| (landed - held).abs() < 1.);
+                state.scroll.scroll_to(held + top - before);
+                state.landed = still.then(|| state.scroll.offset());
+            }
+            let read = state.tab;
+            state.follow_scroll();
+            if state.tab != read && !state.compact {
+                // The sidebar of this frame is painted already.
+                self.scene.request_frame_in(Duration::ZERO);
+            }
+            state.began = state
+                .groups
+                .iter()
+                .find(|(tab, _)| *tab == state.tab)
+                .copied();
+            let offset = state.scroll.offset();
+            let shown = offset..offset + document.viewport.h;
+            // The relays are asked only for somebody who sees them.
+            if state.group_within(SettingsTab::Network, shown.clone()) {
+                state.network.seen(state.link.as_ref());
+            }
+            // A binding being recorded out of sight would take the keys meant for what is in sight.
+            if state.recording() && !state.group_within(SettingsTab::Binds, shown) {
+                state.binds.stop();
             }
         }
         // A field that is written in stands above the search control, which floats over the foot of the page.
@@ -766,26 +796,24 @@ impl Frame<'_> {
             return self.settings_hits(flow, &state.search);
         }
         for (index, &which) in SettingsTab::shown().iter().enumerate() {
-            if !state.compact && which != state.tab {
-                continue;
+            if !flow.draw {
+                state.groups[index] = (which, flow.y);
             }
-            let top = flow.y;
-            if state.compact {
-                if !flow.draw {
-                    state.groups[index] = (which, top);
+            let title = flow.take(self.group_title_height(which));
+            if flow.draw {
+                self.label(self.tr(which.title()), 26., self.palette.text, true)
+                    .align(if state.compact {
+                        Align::Center
+                    } else {
+                        Align::Start
+                    })
+                    .shrink_to_fit(12.)
+                    .paint(self.scene, title);
+                if state.selected == Some(which) {
+                    icons::ring(self.scene, title, 12., self.palette.receive);
                 }
-                let title = flow.take(self.group_title_height(which));
-                if flow.draw {
-                    self.label(self.tr(which.title()), 26., self.palette.text, true)
-                        .align(Align::Center)
-                        .shrink_to_fit(12.)
-                        .paint(self.scene, title);
-                    if state.selected == Some(which) {
-                        icons::ring(self.scene, title, 12., self.palette.receive);
-                    }
-                }
-                flow.gap(GROUP_GAP);
             }
+            flow.gap(GROUP_GAP);
             match which {
                 SettingsTab::Overview => self.overview(view, flow, &mut state.facts),
                 SettingsTab::Device => self.settings_device(view, flow, state),
@@ -811,7 +839,7 @@ impl Frame<'_> {
                     }
                 }
             }
-            if state.compact && index + 1 < SettingsTab::shown().len() {
+            if index + 1 < SettingsTab::shown().len() {
                 flow.gap(GROUP_GAP);
             }
         }
@@ -991,7 +1019,7 @@ impl Frame<'_> {
         self.settings_binds_over(view, &mut state.binds);
         self.settings_diagnostics_over(view, &mut state.diagnostics);
         self.settings_about_over(view, state);
-        if state.visible && (state.compact || state.tab == SettingsTab::Device) {
+        if state.visible {
             self.settings_language_menu(view, state);
         }
     }
@@ -1530,8 +1558,7 @@ mod tests {
             matches!(take(&host,&mut inbox),Command::PatchSettings{patch} if patch.scale==Some(1.5) && patch.text_scale.is_none())
         );
         // The viewport has just zoomed to 150%; use a point inside it at both scales.
-        host.wheel(480., 300., Scroll::End);
-        host.frame();
+        scroll(&mut host, Scroll::End);
         assert!(
             host.find(Role::Button, "Copy").is_some()
                 && host.find(Role::Button, "Save as…").is_some()
@@ -1651,8 +1678,7 @@ mod tests {
         assert!(
             matches!(take(&host,&mut inbox),Command::PatchSettings{patch} if patch.renderer==Some(peersus_core::config::Renderer::Software))
         );
-        host.wheel(370., 350., Scroll::End);
-        host.frame();
+        scroll(&mut host, Scroll::End);
         assert!(host.click_on(Role::Switch, "Each extension on its own page"));
         host.frame();
         assert!(
@@ -1784,8 +1810,7 @@ mod tests {
             ..Default::default()
         });
         host.frame();
-        host.wheel(620., 450., Scroll::End);
-        host.frame();
+        scroll(&mut host, Scroll::End);
         assert!(shows(&host, "Build 42 is available from the store."));
         assert!(host.find(Role::Tab, "Pre-release").is_none());
         assert!(host.click_on(Role::Button, "Testing program"));
@@ -1954,8 +1979,7 @@ mod tests {
             "not a valid server",
         );
         click_action(&mut host, Act::Network(network::Act::Add));
-        host.wheel(550., 500., Scroll::End);
-        host.frame();
+        scroll(&mut host, Scroll::End);
         assert!(shows(
             &host,
             "Enter the relay server, for example relay.example.org"
@@ -2034,8 +2058,7 @@ mod tests {
         update.offered = Some("99.0.0-demo".into());
         update.channel = Some(UpdateChannel::Stable);
         host.frame();
-        host.wheel(640., 400., Scroll::End);
-        host.frame();
+        scroll(&mut host, Scroll::End);
         assert!(shows(&host, "Version 99.0.0-demo is available."));
         assert!(host.click_on(Role::Tab, "Pre-release"));
         host.frame();
@@ -2085,8 +2108,7 @@ mod tests {
             }
             if host.needs_frame() {
                 host.frame();
-                host.wheel(540., 430., Scroll::End);
-                host.frame();
+                scroll(host, Scroll::End);
             }
         }
     }
@@ -2095,8 +2117,7 @@ mod tests {
     fn portable_import_requires_explicit_consent_and_rejects_an_oversized_file() {
         let mut host = showing(SettingsTab::Device, (1200, 780));
         let mut inbox = commands(&mut host);
-        host.wheel(540., 430., Scroll::End);
-        host.frame();
+        scroll(&mut host, Scroll::End);
         assert!(host.click_on(Role::Tab, "Import"));
         host.frame();
         pick(
@@ -2233,6 +2254,9 @@ mod tests {
 
     /// A step in the Settings document, away from inner lists (theme elements, relay list).
     fn scroll(host: &mut Headless<App>, by: Scroll) {
+        if matches!(by, Scroll::Home | Scroll::End) && !host.app().settings.compact {
+            return super::about::testing::group_edge(host, matches!(by, Scroll::End));
+        }
         let x = if host.app().settings.compact {
             24.
         } else {
@@ -2321,8 +2345,7 @@ mod tests {
                 let (lane, _, _) = bar(&host, action(Act::Scroll));
                 assert!(thumb(&host, lane).is_some());
                 shot_at(&mut host, "scroll-settings", size);
-                host.wheel(650., 330., Scroll::Home);
-                host.frame();
+                scroll(&mut host, Scroll::Home);
             }
             let outer = host.app().settings.scroll.offset();
             assert!(host.click_on(Role::Button, "English"));

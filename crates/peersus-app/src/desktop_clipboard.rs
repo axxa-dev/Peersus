@@ -3,7 +3,7 @@
 //! time an extension asks; bounded handles, ownership and UTF-8 chunking use the same rules as
 //! Android.
 use crate::{
-    clipboard_handles::{Board, Handles, Method, Reading},
+    clipboard_handles::{self, Board, Content, Handles, Method, Reading},
     platform_services::{CLIPBOARD_SERVICE, Call, PlatformServices, Response, SelectedInput},
 };
 use peersus_api::message::Outcome;
@@ -52,9 +52,16 @@ type Open = Arc<
         + Sync,
 >;
 
+/// A clipboard that could not be opened (a display that is not there yet, or refuses) is tried again when an extension next asks
+/// for it, but not sooner than this: an extension that asks at every tick does not make a thread and a connection at every tick.
+const OPEN_AGAIN_AFTER: Duration = Duration::from_secs(5);
+
 /// Everything guarded while an operation runs on the owner thread.
 struct Owners {
     current: Option<Owner>,
+    /// When `current` was opened, and how long one that found no clipboard stays before another is tried.
+    opened: Option<Instant>,
+    again_after: Duration,
     /// Threads a timeout let go of. Each is counted only while it is still inside the system's
     /// clipboard: that live count, not the number of timeouts, is what [`MOST_HUNG`] bounds.
     retired: Vec<Retired>,
@@ -72,6 +79,16 @@ impl DesktopBoard {
     /// The owner thread, made on first use together with its copy listener.
     fn owner<'a>(&self, owners: &'a mut Owners) -> &'a mut Owner {
         let open = owners.open.clone();
+        if owners.current.as_ref().is_some_and(Owner::ended)
+            && owners
+                .opened
+                .is_none_or(|opened| opened.elapsed() >= owners.again_after)
+        {
+            owners.current = None;
+        }
+        if owners.current.is_none() {
+            owners.opened = Some(Instant::now());
+        }
         owners.current.get_or_insert_with(|| {
             let notices = self.notices.clone();
             let mut current = 0;
@@ -157,48 +174,51 @@ impl DesktopBoard {
 }
 
 impl Board for DesktopBoard {
-    async fn read(&self, observe: bool) -> Reading {
-        let unavailable = Reading {
-            text: None,
+    async fn read(&self, observe: bool, pictures: bool) -> Reading {
+        use peersus_clipboard_platform::Reading as Seen;
+        let copied = |content| Reading {
+            content: Some(content),
+            changed: true,
+        };
+        let there = |content| Reading {
+            content: Some(content),
             changed: false,
         };
         self.with_owner(
             async |owner: &mut Owner| {
-                let reading = if observe {
-                    owner.observe().await
+                if observe {
+                    return match owner.observe_all(pictures).await {
+                        Seen::Unavailable => Reading::NOTHING,
+                        Seen::Snapshot(text) => there(Content::Text(text)),
+                        Seen::Changed(text) => copied(Content::Text(text)),
+                        Seen::Picture(png) => copied(Content::Picture(Arc::new(png))),
+                    };
+                }
+                if let Some(text) = owner.text().await.filter(|text| !text.is_empty()) {
+                    return there(Content::Text(text));
+                }
+                match if pictures {
+                    owner.picture().await
                 } else {
-                    owner
-                        .text()
-                        .await
-                        .map_or(peersus_clipboard_platform::Reading::Unavailable, |text| {
-                            peersus_clipboard_platform::Reading::Snapshot(text)
-                        })
-                };
-                match reading {
-                    peersus_clipboard_platform::Reading::Unavailable => Reading {
-                        text: None,
-                        changed: false,
-                    },
-                    peersus_clipboard_platform::Reading::Snapshot(text) => Reading {
-                        text: Some(text),
-                        changed: false,
-                    },
-                    peersus_clipboard_platform::Reading::Changed(text) => Reading {
-                        text: Some(text),
-                        changed: true,
-                    },
+                    None
+                } {
+                    Some(png) => there(Content::Picture(Arc::new(png))),
+                    None => Reading::NOTHING,
                 }
             },
-            unavailable,
+            Reading::NOTHING,
         )
         .await
     }
-    async fn write(&self, text: String) -> bool {
-        if text.len() > peersus_clipboard_platform::MAX_TEXT {
-            return false;
-        }
-        self.with_owner(async |owner: &mut Owner| owner.set_text(&text).await, false)
-            .await
+    async fn write(&self, content: Content) -> bool {
+        self.with_owner(
+            async |owner: &mut Owner| match content {
+                Content::Text(text) => owner.set_text(&text).await,
+                Content::Picture(png) => owner.set_picture(Arc::unwrap_or_clone(png)).await,
+            },
+            false,
+        )
+        .await
     }
     async fn reset(&self) -> bool {
         self.with_owner(
@@ -235,6 +255,8 @@ impl DesktopClipboard {
             board: Arc::new(DesktopBoard {
                 owners: tokio::sync::Mutex::new(Owners {
                     current: None,
+                    opened: None,
+                    again_after: OPEN_AGAIN_AFTER,
                     retired: Vec::new(),
                     deadline: DEADLINE,
                     open: Arc::new(peersus_clipboard_platform::desktop::open_watched),
@@ -252,7 +274,7 @@ impl DesktopClipboard {
     }
 
     pub(crate) async fn copy_result(&self, text: String) -> Result<(), &'static str> {
-        if self.board.write(text).await {
+        if self.board.write(Content::Text(text)).await {
             Ok(())
         } else {
             Err("The result link could not be copied")
@@ -292,7 +314,13 @@ impl DesktopClipboard {
                     state.handles.may_capture(&call.caller)?;
                     *state.generations.get(&call.caller).unwrap_or(&0)
                 };
-                let reading = self.board.read(matches!(method, Method::Observe)).await;
+                let reading = self
+                    .board
+                    .read(
+                        matches!(method, Method::Observe),
+                        clipboard_handles::pictures(&call.args),
+                    )
+                    .await;
                 let mut state = self.state()?;
                 if *state.generations.get(&call.caller).unwrap_or(&0) != generation {
                     return Err("Clipboard request was revoked");
@@ -305,6 +333,11 @@ impl DesktopClipboard {
                 state.handles.held(&call.caller, handle, reading)
             }
             Method::Chunk => self.state()?.handles.chunk(&call.caller, &call.args),
+            Method::OpenRead | Method::OpenWrite => self.state()?.handles.open(
+                &call.caller,
+                &call.args,
+                matches!(method, Method::OpenWrite),
+            ),
             Method::Write => {
                 let mut state = self.state()?;
                 state.next = state
@@ -316,11 +349,11 @@ impl DesktopClipboard {
             }
             Method::Append => self.state()?.handles.append(&call.caller, &call.args),
             Method::Commit => {
-                let text = self.state()?.handles.finish(&call.caller, &call.args)?;
-                crate::clipboard_handles::commit(self.board.as_ref(), text).await
+                let content = self.state()?.handles.finish(&call.caller, &call.args)?;
+                clipboard_handles::commit(self.board.as_ref(), content).await
             }
             Method::Abort => self.state()?.handles.abort(&call.caller, &call.args),
-            Method::Reset => Ok(crate::clipboard_handles::reset(self.board.as_ref()).await),
+            Method::Reset => Ok(clipboard_handles::reset(self.board.as_ref()).await),
             Method::Release => {
                 self.state()?.handles.release(&call.caller);
                 Ok(json!({"released":true}))
@@ -338,6 +371,26 @@ impl PlatformServices for DesktopClipboard {
                 Err(reason) => Outcome::error("platform", reason),
             }
         })
+    }
+
+    fn accept(&self, caller: &PluginId, claim: u64, stream: peersus_plugin::transport::Stream) {
+        let transfer = self
+            .state()
+            .ok()
+            .and_then(|mut state| state.handles.redeem(caller, claim));
+        if let Some(transfer) = transfer {
+            let service = self.clone();
+            tokio::spawn(clipboard_handles::carry(
+                transfer,
+                caller.clone(),
+                stream,
+                move |run| {
+                    if let Ok(mut state) = service.state() {
+                        run(&mut state.handles);
+                    }
+                },
+            ));
+        }
     }
 
     fn select(&self, caller: &PluginId, input: SelectedInput) -> Result<u64, &'static str> {
@@ -432,6 +485,99 @@ mod tests {
     use peersus_clipboard_platform::{owner::Store, watch::Notifier};
     use std::sync::Condvar;
 
+    fn text(reading: Reading) -> Option<String> {
+        match reading.content? {
+            Content::Text(text) => Some(text),
+            Content::Picture(_) => None,
+        }
+    }
+
+    /// The calls an extension makes to take a picture and to place one, over the connections it is given.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picture_goes_from_the_clipboard_to_an_extension_and_back_and_never_to_one_that_did_not_ask()
+     {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        #[derive(Clone, Default)]
+        struct Album(Arc<Mutex<Vec<u8>>>);
+        impl Store for Album {
+            fn get(&mut self) -> Option<String> {
+                None
+            }
+            fn set(&mut self, _text: &str) -> bool {
+                false
+            }
+            fn picture(&mut self) -> Option<Vec<u8>> {
+                Some(self.0.lock().unwrap().clone())
+            }
+            fn set_picture(&mut self, png: &[u8]) -> bool {
+                *self.0.lock().unwrap() = png.to_vec();
+                true
+            }
+        }
+        let album = Album::default();
+        let shelf = album.clone();
+        let (service, _) = service_with(move || Some(shelf.clone()), Duration::from_secs(5)).await;
+        let caller = PluginId::new("one").unwrap();
+        let ask = async |method: &str, args: Value| {
+            service
+                .execute(Call {
+                    caller: caller.clone(),
+                    service: CLIPBOARD_SERVICE.to_owned(),
+                    method: method.to_owned(),
+                    args,
+                })
+                .await
+        };
+        let mut large = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_fn(400, 300, |x, y| {
+            image::Rgba([(x * y) as u8, (x ^ y) as u8, (x + 3 * y) as u8, 255])
+        })
+        .write_to(&mut large, image::ImageFormat::Png)
+        .unwrap();
+        let large = large.into_inner();
+        *album.0.lock().unwrap() = large.clone();
+
+        assert_eq!(
+            ask("read", json!({})).await.unwrap(),
+            json!({"available":false})
+        );
+        let shown = ask("read", json!({"pictures":true})).await.unwrap();
+        assert_eq!(shown["type"], "image/png");
+        let promised = ask("open-read", shown).await.unwrap();
+        let (mine, theirs) = tokio::net::UnixStream::pair().unwrap();
+        service.accept(&caller, promised["claim"].as_u64().unwrap(), theirs);
+        let mut got = Vec::new();
+        let mut mine = mine;
+        mine.read_to_end(&mut got).await.unwrap();
+        assert!(got == large);
+        ask("release", json!({})).await.unwrap();
+
+        album.0.lock().unwrap().clear();
+        let begun = ask("write", json!({"bytes":large.len(),"type":"image/png"}))
+            .await
+            .unwrap();
+        let promised = ask("open-write", begun.clone()).await.unwrap();
+        let claim = promised["claim"].as_u64().unwrap();
+        // Another extension that guesses the number gets nothing and uses nothing up.
+        let (mut guess, theirs) = tokio::net::UnixStream::pair().unwrap();
+        service.accept(&PluginId::new("two").unwrap(), claim, theirs);
+        assert_eq!(guess.read(&mut [0]).await.unwrap(), 0);
+        let (mut mine, theirs) = tokio::net::UnixStream::pair().unwrap();
+        service.accept(&caller, claim, theirs);
+        mine.write_all(&large).await.unwrap();
+        mine.shutdown().await.unwrap();
+        let mut answer = Vec::new();
+        mine.read_to_end(&mut answer).await.unwrap();
+        assert_eq!(answer, [1]);
+        assert!(
+            album.0.lock().unwrap().is_empty(),
+            "not before it is committed"
+        );
+        assert_eq!(ask("commit", begun).await.unwrap(), json!({"written":true}));
+        assert!(*album.0.lock().unwrap() == large);
+    }
+
     #[tokio::test]
     async fn watching_without_any_use_opens_nothing_and_wakes_nobody() {
         let service = DesktopClipboard::new();
@@ -522,6 +668,50 @@ mod tests {
         (service, callbacks)
     }
 
+    /// The person's session gives the clipboard only later (it refused this process, or was not there yet): the next use finds it,
+    /// and an extension that asks again and again meanwhile does not make a thread each time.
+    #[tokio::test]
+    async fn a_clipboard_that_could_not_be_opened_is_tried_again_but_not_at_every_question() {
+        struct Text;
+        impl Store for Text {
+            fn get(&mut self) -> Option<String> {
+                Some("there".to_owned())
+            }
+            fn set(&mut self, _text: &str) -> bool {
+                true
+            }
+        }
+        let there = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let session = there.clone();
+        let (service, opened) = service_with(
+            move || {
+                session
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                    .then_some(Text)
+            },
+            Duration::from_secs(5),
+        )
+        .await;
+        service.board.owners.lock().await.again_after = Duration::from_secs(3600);
+        for _ in 0..5 {
+            assert!(service.board.read(true, false).await.content.is_none());
+            assert!(!service.board.write(Content::Text("lost".to_owned())).await);
+        }
+        assert_eq!(opened.lock().unwrap().len(), 1);
+        there.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Its calls are refused a moment before the thread itself is gone.
+        while !(service.board.owners.lock().await.current.as_ref()).is_some_and(Owner::ended) {
+            tokio::task::yield_now().await;
+        }
+        service.board.owners.lock().await.again_after = Duration::ZERO;
+        assert_eq!(
+            text(service.board.read(false, false).await).as_deref(),
+            Some("there")
+        );
+        assert!(service.board.write(Content::Text("kept".to_owned())).await);
+        assert_eq!(opened.lock().unwrap().len(), 2);
+    }
+
     /// Wait until this many retired owner threads are still inside the system's clipboard. The
     /// loop is on real thread state (`is_finished`), and the timeout only turns "never happens"
     /// into a failure instead of a hung suite.
@@ -548,7 +738,7 @@ mod tests {
             let mut owners = 0;
             loop {
                 let (inside, stuck) = (gate.entered(), service.board.stuck().await);
-                assert!(service.board.read(false).await.text.is_none());
+                assert!(service.board.read(false, false).await.content.is_none());
                 owners += 1;
                 loop {
                     if gate.entered() > inside {
@@ -600,8 +790,8 @@ mod tests {
         );
         gate.free();
         until_stuck(&service, 0).await;
-        let reading = service.board.read(false).await;
-        assert_eq!(reading.text.as_deref(), Some("released"));
+        let reading = service.board.read(false, false).await;
+        assert_eq!(text(reading).as_deref(), Some("released"));
         assert_eq!(
             callbacks.lock().unwrap().len(),
             owners + 1,
@@ -628,7 +818,7 @@ mod tests {
             time_out_inside(&service, &gate).await + time_out_inside(&service, &gate).await;
         assert_eq!(service.board.stuck().await, MOST_HUNG);
         // Refused before any deadline: while two threads are held inside, no third is made.
-        assert!(service.board.read(false).await.text.is_none());
+        assert!(service.board.read(false, false).await.content.is_none());
         assert_eq!(
             callbacks.lock().unwrap().len(),
             owners,
@@ -636,8 +826,8 @@ mod tests {
         );
         gate.free();
         until_stuck(&service, 0).await;
-        let reading = service.board.read(false).await;
-        assert_eq!(reading.text.as_deref(), Some("released"));
+        let reading = service.board.read(false, false).await;
+        assert_eq!(text(reading).as_deref(), Some("released"));
         join_owners(&service).await;
     }
 
@@ -654,7 +844,7 @@ mod tests {
             Duration::from_millis(20),
         )
         .await;
-        assert!(service.board.read(false).await.text.is_none());
+        assert!(service.board.read(false, false).await.content.is_none());
         let (old_notifier, old_ready) = callbacks.lock().unwrap()[0].clone();
         // The timeout bumped the owner number: answers arriving now are already too late.
         old_ready(true);
@@ -662,7 +852,7 @@ mod tests {
         assert!(!service.board.notices.borrow().supported);
         gate.free();
         until_stuck(&service, 0).await;
-        assert!(service.board.read(false).await.text.is_some());
+        assert!(service.board.read(false, false).await.content.is_some());
         let (_new_notifier, new_ready) = callbacks.lock().unwrap()[1].clone();
         new_ready(true);
         assert!(service.board.notices.borrow().supported);

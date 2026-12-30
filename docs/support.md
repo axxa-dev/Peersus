@@ -19,14 +19,13 @@ Review names for impersonation, personal-data leakage and abuse before publicati
 
 ## Static preview and delivery
 
-From the project root, stage into a new, nonexistent directory:
+From the project root, stage and serve a preview, with the addresses the website has (`/install`, not `/install.html`):
 
 ```sh
-python3 site/build.py --output /tmp/peersus-site-preview
-python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/peersus-site-preview
+./website.sh
 ```
 
-Use a different nonexistent output path on repeat runs. The script performs only local validation and copying; it does not delete/overwrite an old output, fetch dependencies, publish, or invoke a provider. Serve over HTTP rather than opening index.html as a file, because acknowledgements load via same-origin fetch. The staging artifact excludes build.py and all private project files.
+Every run stages into a new folder of its own under `target/site-preview/` and prints the address it serves, on this computer only. It performs only local validation and copying; it does not delete/overwrite an old output, fetch dependencies, publish, or invoke a provider. Serve over HTTP rather than opening index.html as a file, because acknowledgements load via same-origin fetch. The staging artifact excludes build.py and all private project files.
 
 `.github/workflows/pages.yml` is manual `workflow_dispatch`, contents-read only, validates/stages and uploads a reviewable artifact with 14-day retention. It has no `deploy-pages`, `configure-pages`, Pages enablement, deployment environment, Pages-write or identity-token permission. It cannot publish a site. The site is hosted by the project relay under its own name (`https://peersus.axxa.dev`, [website.md](website.md#where-the-site-is-served)); copying a staged folder there is a separate, owner-authorized step.
 

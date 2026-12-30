@@ -1469,7 +1469,7 @@ async fn a_device_forgotten_before_the_plugin_collects_its_stream_delivers_nothi
     task.await.unwrap();
 }
 
-/// A transfer is announced to the plugin under a call with a 15 second deadline. The copy
+/// A transfer is announced to the plugin under a call with a 30 second deadline. The copy
 /// itself only gives up after 30 seconds of silence, renewed by every byte, so a peer that
 /// keeps trickling would keep the plugin inside that one call indefinitely, and with it
 /// everything queued behind it. Once the call's deadline has passed, the transfer is cut.
@@ -1502,14 +1502,14 @@ async fn a_transfer_that_keeps_trickling_is_cut_when_the_call_that_announced_it_
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
 
-    // Keep sending a little, often, for well beyond the 15 seconds the call was given. Every
+    // Keep sending a little, often, for well beyond the 30 seconds the call was given. Every
     // gap is far shorter than the idle limit, so only the deadline can end this. Bytes sent
     // before the deadline are 0xAA, and from a second past it 0xCC, so what got through is
     // told apart. Once the transfer is cut the writes start to fail, and that is the result
     // wanted here, not an error of the test, so the loop just ends.
     let mut trickled_for = Duration::ZERO;
-    while began.elapsed() < Duration::from_secs(21) {
-        let late = began.elapsed() > Duration::from_secs(16);
+    while began.elapsed() < Duration::from_secs(36) {
+        let late = began.elapsed() > Duration::from_secs(31);
         let byte = if late { 0xCC } else { 0xAA };
         if send.write_all(&[byte; 100]).await.is_err() {
             break;
@@ -1521,7 +1521,7 @@ async fn a_transfer_that_keeps_trickling_is_cut_when_the_call_that_announced_it_
     // is what makes a cut at the deadline a result of the deadline and of nothing else. A
     // stream that merely stalled or broke early would end sooner than this.
     assert!(
-        trickled_for > Duration::from_secs(10),
+        trickled_for > Duration::from_secs(25),
         "the trickle ended after {trickled_for:?}: it measured the wrong thing"
     );
     let _ = send.finish();

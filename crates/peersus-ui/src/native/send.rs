@@ -1,4 +1,5 @@
 //! The Send page: what is chosen to be sent, to whom, and how the sending goes.
+mod birds;
 mod destinations;
 mod fuse;
 mod owner;
@@ -122,6 +123,7 @@ pub(crate) struct State {
     dirty: bool,
     display: Option<Display>,
     portal: portal::Portal,
+    birds: birds::Birds,
     scroll: Viewport,
     files_scroll: Viewport,
     file_layout: page::FileLayout,
@@ -201,8 +203,9 @@ impl State {
     }
 
     pub(super) fn focus(&mut self, focused: bool, _cx: &mut Cx<'_>) -> bool {
+        self.birds.focus(focused);
         if focused {
-            return false;
+            return self.visible && !self.chosen.is_empty();
         }
         self.portal.cancel();
         self.menu.blur();

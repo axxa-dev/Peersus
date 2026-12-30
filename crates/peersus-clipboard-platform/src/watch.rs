@@ -36,7 +36,9 @@ use std::thread;
 pub enum Signal {
     /// Something was copied that offers text.
     Text,
-    /// A picture, a file list, or a cleared selection: announced, but not text.
+    /// Something was copied that offers a picture and no text.
+    Picture,
+    /// A file list, another format, or a cleared selection: announced, but neither.
     Other,
 }
 
@@ -87,6 +89,11 @@ fn wayland(events: SyncSender<Signal>, notifier: Option<Notifier>) -> bool {
                     Ok(Some(ClipboardEvent::Changed { mime_types, .. })) => {
                         if offers_text(&mime_types) {
                             Signal::Text
+                        } else if mime_types
+                            .iter()
+                            .any(|kind| kind.eq_ignore_ascii_case("image/png"))
+                        {
+                            Signal::Picture
                         } else {
                             Signal::Other
                         }
@@ -109,19 +116,18 @@ fn wayland(events: SyncSender<Signal>, notifier: Option<Notifier>) -> bool {
 ///
 /// Whether the new owner offers text is not asked here: asking means talking to the owner, which
 /// is reading. Every announcement is `Signal::Text`, and the owner thread's read, which only
-/// happens when the session asks, returns text, or nothing if what was copied is not text.
+/// happens when the session asks, returns text, a picture, or nothing if what was copied is neither.
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn x11(events: SyncSender<Signal>, notifier: Option<Notifier>) -> bool {
     use x11rb::{
-        COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT,
         connection::Connection,
         protocol::{
             Event,
             xfixes::{ConnectionExt as _, SelectionEventMask},
-            xproto::{ConnectionExt as _, CreateWindowAux, WindowClass},
+            xproto::ConnectionExt as _,
         },
     };
-    let Ok((conn, screen)) = x11rb::connect(None) else {
+    let Some((conn, window)) = crate::x11::window() else {
         return false;
     };
     // Absent on a server too old or too restricted to say: then there is nothing to listen to.
@@ -133,30 +139,6 @@ fn x11(events: SyncSender<Signal>, notifier: Option<Notifier>) -> bool {
     {
         return false;
     }
-    let (Ok(window), Some(root)) = (
-        conn.generate_id(),
-        conn.setup().roots.get(screen).map(|s| s.root),
-    ) else {
-        return false;
-    };
-    // Each request is confirmed by the server before going on: an INPUT_ONLY window that was not
-    // made, or a selection that was refused, would otherwise listen to nothing and say nothing.
-    let created = conn
-        .create_window(
-            COPY_DEPTH_FROM_PARENT,
-            window,
-            root,
-            0,
-            0,
-            1,
-            1,
-            0,
-            WindowClass::INPUT_ONLY,
-            COPY_FROM_PARENT,
-            &CreateWindowAux::new(),
-        )
-        .ok()
-        .and_then(|cookie| cookie.check().ok());
     let Some(clipboard) = conn
         .intern_atom(false, b"CLIPBOARD")
         .ok()
@@ -164,6 +146,8 @@ fn x11(events: SyncSender<Signal>, notifier: Option<Notifier>) -> bool {
     else {
         return false;
     };
+    // Confirmed by the server before going on: a selection that was refused would otherwise listen to nothing and say
+    // nothing.
     let selected = conn
         .xfixes_select_selection_input(
             window,
@@ -174,7 +158,7 @@ fn x11(events: SyncSender<Signal>, notifier: Option<Notifier>) -> bool {
         )
         .ok()
         .and_then(|cookie| cookie.check().ok());
-    if created.is_none() || selected.is_none() {
+    if selected.is_none() {
         return false;
     }
     thread::Builder::new()

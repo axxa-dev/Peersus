@@ -81,6 +81,20 @@ One serialized control message is limited to **48 KiB** (`MAX_PAYLOAD`), includi
 
 Clipboard read chunks contain at most 8 KiB of decoded UTF-8, and may be shorter so the whole reply, including JSON escapes, fits the broker's limit. Use the returned `next` byte offset for the next chunk.
 
+`peersus.clipboard` also carries one picture, always as PNG, for an extension that asks for it: `read` and `observe` take `"pictures": true`, and without it a picture is only `{"available": false}`. Text comes first when both are offered. Every handle names what it is in `type` (`text/plain` or `image/png`).
+
+| Call | Arguments | Answer |
+|---|---|---|
+| `read`, `observe` | `{"pictures": true}` | `{"available": true, "clip": "…", "bytes": 48213, "changed": true, "type": "image/png"}` |
+| `open-read` | `{"clip": "…"}` | `{"claim": …, "bytes": 48213}`: open the claim as a data connection and read the picture until it ends |
+| `write` | `{"bytes": 48213, "type": "image/png"}` | `{"put": "…"}` |
+| `open-write` | `{"put": "…"}` | `{"claim": …, "bytes": 48213}`: write the picture, close the writing side, and read one byte, `1`, which says it arrived whole and is a PNG. Without that byte it is not known whether it was kept: `abort` the replacement before trying again. One replacement has one connection at a time, also while a picture is being carried, and an extension at most four; giving the handles back (`release`, `abort`) or losing the permission ends them |
+| `commit` | `{"put": "…"}` | `{"written": true}`: only now is it on the clipboard |
+
+- `observe` answers with a picture only when it was copied since the last question. One that was there before, or that this device put there for an extension, is never answered; `read` answers with whatever is there.
+- A picture has at most 32 MiB and 8192 × 6144 pixels. A larger one is not available, and a `write` of one is refused.
+- A claim works once, for five seconds, and only for the extension it was given to. A captured picture is held until `release`, at most five minutes; `chunk` and `append` are for text alone.
+
 The hub admits each extension's work at its own rate: about six hundred work-starting operations a second (calls, subscriptions, publications), with a burst of three hundred. Replies, cancellations and unsubscriptions spend nothing. The application itself is never limited.
 
 An extension that keeps asking past its rate is refused with `rate-limited`; each refusal is answered at once so nothing waits on its deadline. Refusals without a quiet second between them add up: after six hundred in a row the extension is suspended for thirty seconds — not restarted, not stopped, just not listened to or called. While it is suspended, a call to it is refused at once with `unavailable`, and its own transport is told how long to leave it unread. The application tells the person once, in fixed words. After the suspension the extension is an ordinary participant again. A removal (`forget`) clears everything held against it, so a different package under the same name starts clean.
@@ -536,7 +550,7 @@ Arguments and successful `Outcome.value` objects:
 | `peersus.http.request` | `authorization`, `method`, `path`, and the bounded options below | For 2xx: `status` and parsed `json` by default, or `text` when explicitly requested; otherwise only `status` |
 | `peersus.http.present` | `authorization`: this caller's authorization handle; `link`: provider-validated, result URL at `result_origin` if supplied, otherwise at the request origin | `{"presented":true}` after native presentation succeeds |
 | `peersus.http.release` | `authorization`: this caller's authorization handle | `{"released":true}` |
-| `peersus.location.current` | none | `{latitude, longitude, accuracy, age}`: degrees, metres (`null` when the system does not say how sure it is) and seconds since the system found it. Refused as `unavailable` when the system says nothing (no location service, location off, no fix within 20 seconds) or the person's setting refuses (location turned off on the device, or not allowed to the application by the desktop's location portal); on Android the system asks the person for its own permission the first time, when the window is open. The position is the system's, found its own way (it may ask an online service of its own with the wireless networks it sees); the application keeps none |
+| `peersus.location.current` | none | `{latitude, longitude, accuracy, age}`: degrees, metres (`null` when the system does not say how sure it is) and seconds since the system found it. Refused as `unavailable` when the system says nothing (no location service or, on Linux, one that does not answer within 2 seconds, location off, no fix within 20 seconds) or the person's setting refuses (location turned off on the device, or not allowed to the application by the desktop's location portal); on Android the system asks the person for its own permission the first time, when the window is open. The position is the system's, found its own way (it may ask an online service of its own with the wireless networks it sees); the application keeps none |
 
 ### Public binary HTTPS resources (`network.public`)
 

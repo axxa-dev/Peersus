@@ -10,11 +10,28 @@ publish.workspace = true
 [dependencies]
 tokio.workspace = true
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# On Linux text goes the way pictures do (`x11`, `picture/linux.rs`): the library knows only the display it was started with.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 arboard.workspace = true
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))'.dependencies]
+rustix.workspace = true
+zeroize.workspace = true
 wl-clipboard-rs.workspace = true
 x11rb.workspace = true
+
+# Formats of the systems themselves, for a picture they do not hold as PNG (`picture`). The library arboard has for it decodes
+# without a limit, so its own support for pictures stays off.
+[target.'cfg(windows)'.dependencies]
+clipboard-win.workspace = true
+image = { workspace = true, features = ["bmp"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+image = { workspace = true, features = ["tiff"] }
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSPasteboard"] }
+objc2-foundation = { workspace = true, features = ["NSData", "NSString"] }
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))'.dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
