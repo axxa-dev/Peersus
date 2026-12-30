@@ -111,9 +111,12 @@ fn ask(kind: impl FnOnce(&Atoms) -> Atom, limit: Duration, most: usize) -> Optio
     let mut bytes = Vec::new();
     let mut in_pieces = false;
     loop {
+        // Looked at each time round: news that never ends must not hold this either.
+        if Instant::now() >= deadline {
+            return None;
+        }
         let event = match conn.poll_for_event().ok()? {
             Some(event) => event,
-            None if Instant::now() >= deadline => return None,
             None => {
                 thread::sleep(Duration::from_millis(1));
                 continue;
@@ -158,6 +161,24 @@ fn ask(kind: impl FnOnce(&Atoms) -> Atom, limit: Duration, most: usize) -> Optio
 /// The picture on the clipboard as PNG, unless it is above `most` bytes.
 pub(crate) fn read_png(most: usize) -> Option<Vec<u8>> {
     ask(|atoms| atoms.PNG, READ_LIMIT, most).map(|(_, answer)| answer.bytes)
+}
+
+/// Whether what was copied last has a PNG. `None` when whoever copied it did not answer.
+pub(crate) fn offers_png() -> Option<bool> {
+    let (conn, _) = window()?;
+    let clipboard = Atoms::new(&conn).ok()?.reply().ok()?.CLIPBOARD;
+    if conn
+        .get_selection_owner(clipboard)
+        .ok()?
+        .reply()
+        .ok()?
+        .owner
+        == NONE
+    {
+        return Some(false);
+    }
+    let (atoms, offered) = ask(|atoms| atoms.TARGETS, LIST_LIMIT, 64 * 1024)?;
+    Some(offered.numbers.contains(&atoms.PNG))
 }
 
 /// The text on the clipboard, unless it is above `most` bytes. What is offered is asked first: some programs hand over what they
@@ -218,8 +239,14 @@ impl Offer {
                 return;
             }
             match event {
-                // Asked, because the news can be older than an offer made since.
-                Event::SelectionClear(_) if !self.owns() => *self.held() = None,
+                // Asked, because the news can be older than an offer made since; and asked while nothing can be offered, so
+                // that it is not taken for news of an offer that is just being made.
+                Event::SelectionClear(_) => {
+                    let mut held = self.held();
+                    if !self.owns() {
+                        *held = None;
+                    }
+                }
                 Event::SelectionRequest(request) => self.hand_over(&request, &mut takers),
                 Event::PropertyNotify(news) if news.state == Property::DELETE => {
                     if let Some(at) = takers.iter().position(|taker| {
@@ -385,15 +412,22 @@ impl Holder {
 
     /// Put text, or a picture as PNG, on the clipboard. `false` also when the server this was made for is gone.
     pub(crate) fn offer(&self, contents: &[u8], text: bool) -> bool {
-        *self.0.held() = Some(Held {
+        // Held until the clipboard is ours: news of an older one does not take away what is being offered.
+        let mut held = self.0.held();
+        *held = Some(Held {
             text,
             bytes: Arc::new(contents.to_vec()),
         });
-        self.0
+        let offered = self
+            .0
             .conn
             .set_selection_owner(self.0.window, self.0.atoms.CLIPBOARD, CURRENT_TIME)
             .is_ok_and(|asked| asked.check().is_ok())
-            && self.0.owns()
+            && self.0.owns();
+        if !offered {
+            *held = None;
+        }
+        offered
     }
 }
 

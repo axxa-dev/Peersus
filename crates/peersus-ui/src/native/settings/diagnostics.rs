@@ -23,7 +23,7 @@ use peersus_core::{
     model::{CaptureState, Command, TimelineEntry},
 };
 use peersus_diagnostics::trail;
-use xen::{Align, Backend, Editor, Element, Event, Keystroke, Redraw, RendererStatus};
+use xen::{Align, Backend, Editor, Element, Event, Keystroke, Rect, Redraw, RendererStatus};
 use xen_kit::{GlideState, OverflowLine};
 
 const CAPTURE: &str = "Crash capture";
@@ -97,6 +97,7 @@ pub(crate) struct State {
     wanted: bool,
     renderer: Option<RendererStatus>,
     drawn: bool,
+    asked: bool,
     open: bool,
     background: bool,
     shown: Option<i18n::Shown>,
@@ -412,14 +413,7 @@ impl Frame<'_> {
             return;
         }
         state.prepare(view, self.tab_language(view));
-        if flow.draw && !state.open {
-            if let Some(link) = &state.link
-                && !state.read_only()
-            {
-                link.send(Command::RefreshDiagnostics {});
-            }
-            state.open = true;
-        }
+        let top = flow.y;
         state.drawn |= flow.draw;
         let palette = self.palette;
         let diagnostics = &view.diagnostics;
@@ -561,6 +555,16 @@ impl Frame<'_> {
                 }
             }
         });
+        // Asked once for each visit, when the group first comes into sight.
+        let group = Rect::new(flow.x, top, flow.w, flow.y - top);
+        if flow.draw && !state.asked && self.scene.visible(group).h > 0. {
+            state.asked = true;
+            if let Some(link) = &state.link
+                && !state.read_only()
+            {
+                link.send(Command::RefreshDiagnostics {});
+            }
+        }
     }
 
     fn capture_status(&mut self, flow: &mut Flow, name: &str, state: CaptureState) {
@@ -596,6 +600,7 @@ impl Frame<'_> {
         }
         state.open = std::mem::take(&mut state.drawn);
         if !state.open {
+            state.asked = false;
             state.shown = None;
         }
         for report in &mut state.reports {

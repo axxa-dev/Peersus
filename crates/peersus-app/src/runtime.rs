@@ -113,7 +113,7 @@ struct OutboundVisit {
     grant: Option<Permission>,
     ready: watch::Receiver<VisitStatus>,
     /// Told of each input that goes out, after which the other device has [`VISIT_SILENCE`] to be heard from.
-    said: std::sync::Arc<tokio::sync::Notify>,
+    said: std::sync::Arc<Unanswered>,
     // Dropping this asks the task to reset the retained forward half.
     _hold: oneshot::Sender<()>,
 }
@@ -157,20 +157,51 @@ pub(crate) const OPEN_LIMIT: Duration = Duration::from_secs(15);
 /// person's pointer and keyboard are held all that time, on neither computer, so this is a moment and not [`OPEN_LIMIT`].
 pub(crate) const VISIT_SILENCE: Duration = Duration::from_secs(2);
 
-/// Returns once nothing at all was heard on `connection` for [`VISIT_SILENCE`] after an input went out. At rest nothing goes out
-/// and nothing is measured.
-async fn silent(connection: &iroh::endpoint::Connection, said: &tokio::sync::Notify) {
-    let heard = || connection.stats().udp_rx.datagrams;
-    loop {
-        said.notified().await;
-        let (before, since) = (heard(), tokio::time::Instant::now());
-        while heard() == before {
-            if since.elapsed() >= VISIT_SILENCE {
+/// The oldest input of a visit after which nothing was heard yet: how much had been heard when it was handed over, and when.
+struct Unanswered(watch::Sender<Option<(u64, tokio::time::Instant)>>);
+
+impl Unanswered {
+    fn new() -> Self {
+        Self(watch::channel(None).0)
+    }
+
+    /// An input is handed over, with this much heard so far. One that still waits for an answer keeps its own time.
+    fn say(&self, heard: u64) {
+        self.0.send_if_modified(|oldest| {
+            let answered = oldest.is_none_or(|(before, _)| before != heard);
+            if answered {
+                *oldest = Some((heard, tokio::time::Instant::now()));
+            }
+            answered
+        });
+    }
+
+    /// Returns once nothing at all was heard for [`VISIT_SILENCE`] after an input. At rest nothing goes out and nothing is
+    /// measured.
+    async fn silent(&self, heard: impl Fn() -> u64) {
+        let mut said = self.0.subscribe();
+        loop {
+            loop {
+                let oldest = *said.borrow_and_update();
+                match oldest {
+                    Some((before, since)) if heard() == before => {
+                        if since.elapsed() >= VISIT_SILENCE {
+                            return;
+                        }
+                        tokio::time::sleep(VISIT_SILENCE / 8).await;
+                    }
+                    _ => break,
+                }
+            }
+            if said.changed().await.is_err() {
                 return;
             }
-            tokio::time::sleep(VISIT_SILENCE / 8).await;
         }
     }
+}
+
+fn heard(connection: &iroh::endpoint::Connection) -> u64 {
+    connection.stats().udp_rx.datagrams
 }
 
 /// Wait for `step`, but no longer than `limit`: `None` if it did not finish in time.
@@ -2981,6 +3012,52 @@ mod cancelled_action_regression {
                 "ignored"
             )),
             peersus_core::model::ActionState::Cancelled
+        );
+    }
+}
+
+#[cfg(test)]
+mod visit_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[tokio::test(start_paused = true)]
+    async fn silence_is_measured_only_after_an_input_nobody_answered() {
+        let said = Unanswered::new();
+        let count = AtomicU64::new(7);
+        let heard = || count.load(Ordering::Relaxed);
+        let hear = || count.fetch_add(1, Ordering::Relaxed);
+        let mut silent = std::pin::pin!(said.silent(heard));
+        let quiet = |time| tokio::time::sleep(time);
+
+        // Several inputs, all answered while the first is being watched: then an hour at rest is no silence.
+        said.say(heard());
+        tokio::select! {
+            () = &mut silent => panic!("the first input had its answer to come"),
+            () = quiet(VISIT_SILENCE / 16) => {}
+        }
+        hear();
+        said.say(heard());
+        said.say(heard());
+        hear();
+        tokio::select! {
+            () = &mut silent => panic!("every input was answered"),
+            () = quiet(Duration::from_secs(3600)) => {}
+        }
+
+        // Inputs that go on without an answer do not put the end off.
+        let begun = tokio::time::Instant::now();
+        loop {
+            said.say(heard());
+            tokio::select! {
+                () = &mut silent => break,
+                () = quiet(Duration::from_millis(100)) => {}
+            }
+        }
+        let waited = begun.elapsed();
+        assert!(
+            waited >= VISIT_SILENCE && waited < VISIT_SILENCE * 2,
+            "{waited:?}"
         );
     }
 }

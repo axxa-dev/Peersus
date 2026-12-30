@@ -57,7 +57,7 @@ final class ClipboardProvider {
         context = owner.getApplicationContext();
         enabled = context.getSharedPreferences("clipboard-provider", 0).getBoolean("enabled", false);
         arguments = new Shizuku.UserServiceArgs(new ComponentName(context, ClipboardUserService.class))
-            .tag("clipboard-source-v1").version(2).daemon(false).debuggable(false).processNameSuffix("clipboard_source");
+            .tag("clipboard-source-v1").version(3).daemon(false).debuggable(false).processNameSuffix("clipboard_source");
         // A compatibility Binder arriving (or dying) says nothing about an active Athena subscription.
         Shizuku.addBinderReceivedListenerSticky(ClipboardProvider::look);
         Shizuku.addBinderDeadListener(ClipboardProvider::look);
@@ -269,14 +269,8 @@ final class ClipboardProvider {
         }
     }
 
-    static android.os.ParcelFileDescriptor picture() {
-        if (!active()) return null;
-        try { return remote.picture(); }
-        catch (RemoteException | RuntimeException unavailable) {
-            workerLost();
-            return null;
-        }
-    }
+    /** The worker as it is now, to be asked for a picture off the main thread; null when there is none. */
+    static IClipboardSource source() { return active() ? remote : null; }
 
     /** A worker can die without a provider change. Retry once, never on a failed bind or an explicit stop. */
     private static void workerLost() {

@@ -9,6 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,6 +17,8 @@ WRANGLER = ROOT / "packaging/cloudflare/wrangler.jsonc"
 REQUIRED = ("index.html", "install.sh", "app/SHA256SUMS", "store/index.json", "privacy.html")
 # The relay's own limits (packaging/relay/README.md); a stage over them is not served whole.
 MAX_FILES, MAX_BYTES = 512, 32 << 20
+# What the Worker answers for an address that is not there: from its own copy, and with that status.
+NOT_FOUND = "404.html"
 # Zone routes send these prefixes to the server without the Worker (packaging/cloudflare/README.md): no source header there.
 RELAY_PREFIXES = ("relay", "ping", "generate_204", "healthz")
 
@@ -114,15 +117,27 @@ def public_digest(stage, path):
     return hashlib.sha256(data.replace(b"<!--email_off-->", b"").replace(b"<!--/email_off-->", b"")).hexdigest()
 
 
+def answer_of(request, status):
+    """The answer when it has the `status` it should have: the page for an address that is not there is itself answered so."""
+    try:
+        answer = urllib.request.urlopen(request, timeout=20)
+    except urllib.error.HTTPError as error:
+        answer = error
+    if answer.status != status:
+        answer.close()
+        raise OSError(f"HTTP {answer.status}")
+    return answer
+
+
 def check_public(name, stage, files):
     bad = []
     for path in files:
         request = urllib.request.Request(f"https://{name}/{path}", headers={"User-Agent": "peersus-deploy-site"})
         try:
-            with urllib.request.urlopen(request, timeout=20) as r:
+            with answer_of(request, 404 if path == NOT_FOUND else 200) as r:
                 source = r.headers.get("X-Peersus-Source")
                 expected = None if path.startswith(RELAY_PREFIXES) else "server"
-                if path == "llms.txt":
+                if path in ("llms.txt", NOT_FOUND):
                     expected = "cloudflare"
                 if hashlib.sha256(r.read()).hexdigest() != public_digest(stage, path) or source != expected:
                     bad.append(f"/{path} source={source}")

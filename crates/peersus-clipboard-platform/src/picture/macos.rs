@@ -35,6 +35,12 @@ impl Pictures {
         })
     }
 
+    /// Whether what is on the clipboard now has a picture. `None` when nobody could say.
+    pub(crate) fn offered(&mut self) -> Option<bool> {
+        // Asking reads it without waiting for anybody: one that was not read is not there.
+        Some(false)
+    }
+
     /// Text and pictures are asked for by kind here, and only what was asked for comes.
     pub(crate) fn alone(&self) -> bool {
         false

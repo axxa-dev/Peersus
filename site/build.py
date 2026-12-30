@@ -74,7 +74,7 @@ PAGES = {
     "architecture.html": ("/architecture", "Explore the parts of Peersus, the extension broker and what happens from file selection to arrival."),
     "support.html": ("/support", "Voluntary support for Peersus: what a tip is and is not, how the payment provider handles it, and who chose to be thanked in public."),
     BRAND_PAGE: ("/brand/", "The Peersus sign and how the name is written with it, the pictures to download, and the offline Brand Studio V5."),
-    "relay.html": ("/relay.html", "The Peersus relay: what it forwards between devices that cannot reach each other directly, and what what it cannot read."),
+    "relay.html": ("/relay.html", "The Peersus relay: what it forwards between devices that cannot reach each other directly, and what it cannot read."),
     LOST: ("/404", "There is nothing at this address."),
     **DOCS.PAGES,
 }

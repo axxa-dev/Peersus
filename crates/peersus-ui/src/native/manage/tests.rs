@@ -117,7 +117,7 @@ fn catalog(ids: &[&str]) -> Snapshot {
 fn host(snapshot: &Snapshot, tab: SettingsTab, (w, h): (u32, u32)) -> Headless<App> {
     let mut host = Headless::new(App::showing(View::of(snapshot)), w, h);
     host.app_mut().page = Page::Settings;
-    host.app_mut().settings.tab = tab;
+    host.app_mut().settings.open(tab);
     host.frame();
     host
 }
@@ -153,6 +153,12 @@ fn paragraph(host: &Headless<App>, expected: &str) -> bool {
             .is_some_and(|text| text.lines().collect::<Vec<_>>().join(" ") == expected),
         _ => false,
     })
+}
+
+fn written(host: &Headless<App>, words: &str) -> usize {
+    let scene = host.scene();
+    let same = |p: &&xen::Primitive| matches!(p, xen::Primitive::Text { range, .. } if scene.text.get(range.clone()) == Some(words));
+    scene.primitives.iter().filter(same).count()
 }
 
 fn shot_size(host: &mut Headless<App>, size: (u32, u32), name: &str) {
@@ -591,7 +597,11 @@ fn store_rows_keep_their_column_and_place_from_listing_through_staging_and_insta
     host.frame();
     host.type_text("WeSt");
     host.frame();
-    assert!(shows(&host, "west") && !shows(&host, "north") && !shows(&host, "central"));
+    // The permissions of what is installed stand further down the same page.
+    assert_eq!(
+        ["west", "north", "central"].map(|name| written(&host, name)),
+        [2, 1, 1]
+    );
     host.type_text("!");
     host.frame();
     assert!(shows(&host, "No extension matches your search."));
@@ -1227,7 +1237,7 @@ fn clipping_a_card_keeps_its_draft_but_losing_access_discards_it() {
     snapshot.page_views[0].view = node(json!({"k":"column", "children":[field,
         {"k":"button", "id":"new", "label":"Fresh item"}]}));
     update(&mut host, &snapshot);
-    host.wheel(list.0, list.1, Scroll::Home);
+    host.app_mut().settings.open(SettingsTab::Extensions);
     host.frame();
     assert!(host.find(Role::TextField, "Draft").is_some());
     assert!(host.find(Role::Button, "Fresh item").is_some());
@@ -1712,7 +1722,7 @@ fn a_file_drop_is_offered_only_to_the_particular_embedded_page_hit() {
     let mut app = App::showing(View::of(&snapshot));
     app.local = Some(link.clone());
     app.page = Page::Settings;
-    app.settings.tab = SettingsTab::Extensions;
+    app.settings.open(SettingsTab::Extensions);
     let mut host = Headless::new(app, DESKTOP.0, DESKTOP.1);
     host.frame();
     let rect = host.find(Role::Button, "Embedded files").unwrap().bounds;
@@ -1746,7 +1756,9 @@ fn a_file_drop_is_offered_only_to_the_particular_embedded_page_hit() {
                                     delivered = true;
                                 }
                                 Command::WindowOpened {} | Command::PageEvent { .. } => (),
-                                _ => panic!("a page drop must not stage a package or a Send draft"),
+                                other => panic!(
+                                    "a page drop must not stage a package or a Send draft: {other:?}"
+                                ),
                             }
                             Some(Ok(Reply::Applied))
                         })
@@ -1770,7 +1782,7 @@ fn an_empty_manager_has_no_guest_controls_and_only_offers_real_permissions() {
     assert!(shows(&host, "No plugins installed."));
     assert!(!host.click_on(Role::Button, "Refresh"));
     assert!(!host.click_on(Role::Button, "Install"));
-    host.app_mut().settings.tab = SettingsTab::Permissions;
+    host.app_mut().settings.open(SettingsTab::Permissions);
     host.frame();
     assert!(shows(&host, "No plugins installed, so nothing to allow."));
     let mut info = plugin("permissions");

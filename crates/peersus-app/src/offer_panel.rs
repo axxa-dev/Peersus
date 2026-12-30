@@ -138,7 +138,11 @@ pub async fn follow(client: Client, presence: Presence, owner: std::path::PathBu
         }
         match (show, panel.is_some()) {
             (true, false) if may_start(last_start.map(|at| at.elapsed()), ended_by_itself) => {
-                let session = peersus_clipboard_platform::display::environment();
+                // It asks a server that may not answer at once.
+                let session =
+                    tokio::task::spawn_blocking(peersus_clipboard_platform::display::environment)
+                        .await
+                        .unwrap_or_default();
                 let display = session
                     .as_ref()
                     .map(|(display, _)| display.into())

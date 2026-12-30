@@ -93,7 +93,9 @@ def inline(file, text):
     def link(match):
         place = destination(file, match.group(2))
         outside = ' rel="external noopener noreferrer"' if place.startswith("https:") else ""
-        return keep(f'<a href="{html.escape(place)}"{outside}>') + match.group(1) + keep("</a>")
+        # Pages with styles and programs of their own are loaded whole, as from the header (site/build.py).
+        whole = " data-document-nav" if urlsplit(place).path in ("../architecture.html", "../brand/") else ""
+        return keep(f'<a href="{html.escape(place)}"{outside}{whole}>') + match.group(1) + keep("</a>")
     text = re.sub(r"(`+)(.+?)(?<!`)\1(?!`)", lambda code: keep(f"<code>{html.escape(code.group(2).strip())}</code>"), text)
     text = re.sub(r"\\([\\`*_{}\[\]()#+.!|<>-])", lambda mark: keep(html.escape(mark.group(1))), text)
     text = re.sub(r"\[([^\]]+)\]\(([^()\s]+)\)", link, text)

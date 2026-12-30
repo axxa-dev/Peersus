@@ -297,13 +297,10 @@ impl Frame<'_> {
     ) {
         let shown = SettingsTab::shown();
         let offsets = state.groups.map(|(_, top)| top);
-        let end = state.scroll.offset() + 1. >= state.scroll.limit();
-        let current = view::current_group(&offsets[..shown.len()], state.scroll.offset(), 80., end)
+        let current = shown
+            .iter()
+            .position(|which| *which == state.tab)
             .unwrap_or(0);
-        if !state.jump {
-            state.tab = shown[current];
-            state.last = Some(state.tab);
-        }
         let p = self.palette;
         let track = bar.track.h;
         let span = (track - 32.).max(0.);

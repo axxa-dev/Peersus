@@ -125,12 +125,12 @@ public final class ClipboardUserService extends IClipboardSource.Stub {
      * The clipboard opened the picture's address to the shell when it was read. This process is no app, so it cannot open one
      * through a resolver: the system's own `content` command does, as the shell, on every version alike.
      */
-    @Override public synchronized ParcelFileDescriptor picture() {
+    @Override public synchronized ParcelFileDescriptor picture(Uri accepted) {
         enforceOwner();
         if (callback == null || !callback.asBinder().isBinderAlive()) return null;
         try {
             Uri uri = ClipboardPictures.of((ClipData) call("getPrimaryClip", false));
-            if (uri == null) return null;
+            if (uri == null || !uri.equals(accepted)) return null;
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             Process reader;
             try {
@@ -144,9 +144,19 @@ public final class ClipboardUserService extends IClipboardSource.Stub {
             Thread carrying = new Thread(() -> carry(reader, pipe[1]), "clipboard-picture");
             carrying.setDaemon(true);
             carrying.start();
+            // An app that never answers holds the command, and with it the thread above: neither outlives the request.
+            Thread ending = new Thread(() -> {
+                try { if (!reader.waitFor(CARRYING_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) reader.destroyForcibly(); }
+                catch (InterruptedException stopped) { reader.destroyForcibly(); }
+            }, "clipboard-picture-end");
+            ending.setDaemon(true);
+            ending.start();
             return pipe[0];
         } catch (ReflectiveOperationException | RuntimeException | IOException unavailable) { return null; }
     }
+
+    /** Longer than the application waits for a picture. */
+    private static final int CARRYING_SECONDS = 10;
 
     /** Ends with the picture, with the limit, or when the application lets go of its end. */
     private static void carry(Process reader, ParcelFileDescriptor to) {

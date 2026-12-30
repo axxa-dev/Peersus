@@ -27,6 +27,10 @@ pub trait Store {
     fn picture(&mut self) -> Option<Vec<u8>> {
         None
     }
+    /// Whether there is a picture to read, asked when reading it gave none. `None`: it could not be told, so it may still come.
+    fn offers_picture(&mut self) -> Option<bool> {
+        Some(false)
+    }
     fn set_picture(&mut self, _png: &[u8]) -> bool {
         false
     }
@@ -99,7 +103,7 @@ impl Retired {
 /// What the owner thread knows about the clipboard between questions. It never leaves the thread.
 struct Watching {
     signals: Option<Receiver<Signal>>,
-    /// When signals that had been there were last found gone.
+    /// When signals were last found gone, or could not be had.
     lost: Option<Instant>,
     /// False until one signal has been taken as the starting point. That first one is whatever
     /// was already there, and must never be sent as if it were just copied.
@@ -112,7 +116,12 @@ struct Watching {
     based: bool,
     /// The system's count at the last look, where it counts.
     revision: Option<u64>,
+    /// A picture that was announced and could not be read yet: how often it was tried, and whether it is the starting point.
+    unread: Option<(u8, bool)>,
 }
+
+/// How often an announced picture that cannot be read is tried, each time somebody looks.
+const PICTURE_TRIES: u8 = 3;
 
 impl Watching {
     fn listen<S: Store>(&mut self, store: &mut S) {
@@ -120,6 +129,9 @@ impl Watching {
         if store.listen(sender) {
             self.signals = Some(signals);
             self.lost = None;
+        } else {
+            // There may be a session that announces copies later, on a system where there is one at all.
+            self.lost = Some(Instant::now());
         }
     }
 
@@ -158,7 +170,14 @@ impl Watching {
 
     /// A picture was announced: it, unless it was there before or was put there by this device.
     fn observe_picture<S: Store>(&mut self, store: &mut Option<S>, first: bool) -> Reading {
+        let tried = self.unread.take().map_or(0, |(tried, _)| tried);
         let Some(png) = Self::read_picture(store) else {
+            match store.as_mut().and_then(Store::offers_picture) {
+                // Something else is there: the same picture copied after it is a new copy.
+                Some(false) => self.picture = None,
+                _ if tried + 1 < PICTURE_TRIES => self.unread = Some((tried + 1, first)),
+                _ => {}
+            }
             return Reading::Unavailable;
         };
         let now = Some(picture::identity(&png));
@@ -210,6 +229,9 @@ impl Watching {
             self.revised(store)
         };
         let Some(signal) = announced else {
+            if pictures && let Some((_, first)) = self.unread {
+                return self.observe_picture(store, first);
+            }
             let text = Self::read(store);
             // The picture that is there when somebody starts to ask is looked at once, so that the first one copied after
             // it is known to be new. A picture is never read again and again only to find it is still the same.
@@ -219,6 +241,7 @@ impl Watching {
             return snapshot(text);
         };
         let first = !std::mem::replace(&mut self.primed, true);
+        self.unread = None;
         match signal {
             Signal::Other => {
                 self.picture = None;
@@ -266,6 +289,7 @@ impl Owner {
                 picture: None,
                 based: false,
                 revision: None,
+                unread: None,
             };
             if let Some(store) = store.as_mut() {
                 watching.listen(store);
@@ -287,6 +311,7 @@ impl Owner {
                             let done = store.as_mut().is_some_and(|s| s.set(&text));
                             if done {
                                 watching.written = Some(text);
+                                watching.unread = None;
                                 watching.picture = None;
                                 watching.revision = store.as_mut().and_then(Store::revision);
                             }
@@ -303,6 +328,7 @@ impl Owner {
                             let done = store.as_mut().is_some_and(|s| s.set_picture(&png));
                             if done {
                                 watching.written = None;
+                                watching.unread = None;
                                 watching.picture = Some(picture::identity(&png));
                                 watching.based = true;
                                 // A system that converts what it is given may hand back other bytes, but it has counted
@@ -326,6 +352,7 @@ impl Owner {
                         watching.drain();
                         watching.primed = false;
                         watching.written = None;
+                        watching.unread = None;
                         watching.picture = None;
                         watching.based = false;
                         watching.revision = store.as_mut().and_then(Store::revision);
@@ -627,6 +654,7 @@ mod tests {
             picture: None,
             based: true,
             revision: None,
+            unread: None,
         };
         watching.listen(store.as_mut().unwrap());
         // The session ends: its listener goes, and with it the only sender.
@@ -849,6 +877,8 @@ mod tests {
         revision: Option<u64>,
         feed: Option<SyncSender<Signal>>,
         pictures_read: usize,
+        /// How many reads more another program keeps from succeeding.
+        locked: usize,
     }
     impl Pictured {
         fn copy(&self, text: Option<&str>, picture: Option<Vec<u8>>, signal: Signal) {
@@ -878,7 +908,14 @@ mod tests {
         fn picture(&mut self) -> Option<Vec<u8>> {
             let mut held = self.0.lock().unwrap();
             held.pictures_read += 1;
+            if held.locked > 0 {
+                held.locked -= 1;
+                return None;
+            }
             held.picture.clone()
+        }
+        fn offers_picture(&mut self) -> Option<bool> {
+            Some(self.0.lock().unwrap().picture.is_some())
         }
         fn set_picture(&mut self, png: &[u8]) -> bool {
             // A system that counts may keep it in another form.
@@ -949,6 +986,46 @@ mod tests {
                 &owner.observe_all(true).await,
                 &picture(b"from another device")
             ));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_picture_that_could_not_be_read_is_tried_again_a_few_times_and_the_same_one_after_nothing_is_new()
+     {
+        for counts in [false, true] {
+            let (mut owner, board) = Pictured::start(counts);
+            assert!(owner.reset_observation().await);
+            owner.observe_all(true).await;
+            board.copy(Some("start"), None, Signal::Text);
+            owner.observe_all(true).await;
+
+            board.0.lock().unwrap().locked = 1;
+            board.copy(None, Some(picture(b"a")), Signal::Picture);
+            assert!(matches!(
+                owner.observe_all(true).await,
+                Reading::Unavailable
+            ));
+            assert!(is_picture(&owner.observe_all(true).await, &picture(b"a")));
+
+            // Emptied, and the same picture copied again.
+            board.copy(None, None, Signal::Text);
+            owner.observe_all(true).await;
+            board.copy(None, Some(picture(b"a")), Signal::Text);
+            assert!(is_picture(&owner.observe_all(true).await, &picture(b"a")));
+
+            board.copy(Some("between"), None, Signal::Text);
+            owner.observe_all(true).await;
+            let read = {
+                let mut held = board.0.lock().unwrap();
+                held.locked = 1000;
+                held.pictures_read
+            };
+            board.copy(None, Some(picture(b"never")), Signal::Picture);
+            for _ in 0..10 {
+                owner.observe_all(true).await;
+            }
+            let read = board.0.lock().unwrap().pictures_read - read;
+            assert_eq!(read, usize::from(PICTURE_TRIES), "counts: {counts}");
         }
     }
 

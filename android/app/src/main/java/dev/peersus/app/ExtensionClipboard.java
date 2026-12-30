@@ -15,11 +15,13 @@ final class ExtensionClipboard {
     static final int READ = 1, OBSERVE = 2, WRITE = 3, RESET = 4, READ_ALL = 5, OBSERVE_ALL = 6, WRITE_PICTURE = 7;
     /** A picture is opened, read and converted within it; text takes a moment. */
     private static final long MAXIMUM_WAIT = 8000;
+    /** Pictures waiting for the one before them. More are refused: nothing piles up behind an app that does not answer. */
+    private static final int MAXIMUM_PICTURES = 4;
     /** One picture at a time, off the activity thread. The thread ends when there has been none for a while. */
     private static final java.util.concurrent.ThreadPoolExecutor PICTURES = pictures();
     private static java.util.concurrent.ThreadPoolExecutor pictures() {
         java.util.concurrent.ThreadPoolExecutor one = new java.util.concurrent.ThreadPoolExecutor(1, 1, 10,
-            java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), task -> {
+            java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(MAXIMUM_PICTURES), task -> {
                 Thread thread = new Thread(task, "clipboard-pictures");
                 thread.setDaemon(true);
                 return thread;
@@ -37,7 +39,26 @@ final class ExtensionClipboard {
     private static final class Request {
         final long deadline;
         final AtomicBoolean live = new AtomicBoolean(true);
+        /** Ends the reading of a picture that waits for another app. */
+        final android.os.CancellationSignal reading = new android.os.CancellationSignal();
+        /** The picture's work while it waits for its turn: nothing is held for a request that is over. */
+        volatile Runnable waiting;
         Request(long deadline) { this.deadline = deadline; }
+        void end() {
+            live.set(false);
+            Runnable task = waiting;
+            if (task != null) PICTURES.remove(task);
+            // The app that is asked may take its time to hear it.
+            Thread telling = new Thread(reading::cancel, "clipboard-cancel");
+            telling.setDaemon(true);
+            telling.start();
+        }
+        /** Off the activity thread, when its turn comes. False: too many wait already. */
+        boolean later(Runnable task) {
+            waiting = task;
+            try { PICTURES.execute(task); return true; }
+            catch (java.util.concurrent.RejectedExecutionException full) { waiting = null; return false; }
+        }
         boolean allowed() { return live.get() && SystemClock.elapsedRealtime() < deadline; }
     }
 
@@ -88,35 +109,45 @@ final class ExtensionClipboard {
 
     /** False when the read that was just made found no picture; otherwise the answer comes from the pictures' thread. */
     private boolean readPicture(long id, Request request, int operation, boolean changed) {
-        java.util.concurrent.Callable<java.io.InputStream> source = ClipboardAccess.takePicture();
+        ClipboardAccess.Source source = ClipboardAccess.takePicture();
         if (source == null) return false;
-        PICTURES.execute(() -> {
-            byte[] png = ClipboardPictures.read(source);
-            // Whoever took it out of the table answers for it.
-            if (pending.remove(id) == null) return;
+        long stamp = ClipboardAccess.pictureStamp();
+        boolean taken = request.later(() -> {
+            request.waiting = null;
+            byte[] png = request.allowed() ? ClipboardPictures.read(source, request.reading) : null;
             boolean given = png != null && request.allowed();
-            pictureAnswered(id, given, given ? png : null, changed);
+            // Said before the answer: whoever is told that it failed may look again at once.
+            if (!given) activity.runOnUiThread(() -> ClipboardAccess.pictureFailed(stamp));
+            // Whoever took it out of the table answers for it.
+            if (pending.remove(id) != null) pictureAnswered(id, given, given ? png : null, changed);
         });
+        if (!taken) { ClipboardAccess.pictureFailed(stamp); return false; }
+        // Nobody waits past the deadline, and neither does the thread the next picture needs.
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (pending.remove(id) == request) { request.end(); pictureAnswered(id, false, null, false); }
+        }, Math.max(0, request.deadline - SystemClock.elapsedRealtime()));
         return true;
     }
 
     private void writePicture(long id, Request request, byte[] png) {
-        PICTURES.execute(() -> {
+        boolean taken = request != null && request.later(() -> {
+            request.waiting = null;
             android.content.Context context = ClipboardAccess.context();
             android.net.Uri uri = null;
             try {
-                if (context != null && png != null && request != null && request.allowed()) uri = ClipboardPictures.keep(context, png);
+                if (context != null && png != null && request.allowed()) uri = ClipboardPictures.keep(context, png);
             } catch (java.io.IOException | RuntimeException full) { uri = null; }
             android.net.Uri kept = uri;
             activity.runOnUiThread(() -> {
                 boolean written = kept != null && ClipboardAccess.writePicture(kept, request::allowed);
                 // The picture before is let go only once it is off the clipboard.
-                if (kept != null) PICTURES.execute(() -> {
+                if (kept != null) new Thread(() -> {
                     if (written) ClipboardPictures.settle(context, kept); else ClipboardPictures.discard(context, kept);
-                });
+                }, "clipboard-settle").start();
                 if (pending.remove(id) != null) answered(id, WRITE_PICTURE, written, null, false);
             });
         });
+        if (!taken && pending.remove(id) != null) answered(id, WRITE_PICTURE, false, null, false);
     }
 
     /** The activity is going away: answer every waiting request so none hangs until its deadline. */
@@ -124,7 +155,7 @@ final class ExtensionClipboard {
         for (Long id : pending.keySet()) {
             Request request = pending.remove(id);
             if (request != null) {
-                request.live.set(false);
+                request.end();
                 answered(id, 0, false, null, false);
             }
         }
@@ -132,7 +163,7 @@ final class ExtensionClipboard {
 
     void cancel(long id) {
         Request request = pending.remove(id);
-        if (request != null) request.live.set(false);
+        if (request != null) request.end();
     }
 
     private static native void pictureAnswered(long id, boolean ok, byte[] png, boolean changed);

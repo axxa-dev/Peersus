@@ -296,13 +296,13 @@ impl PlatformServices for AndroidServices {
     }
     fn accept(&self, caller: &PluginId, claim: u64, stream: peersus_plugin::transport::Stream) {
         use peersus_app::clipboard_handles::carry;
-        let flow = self
+        let transfer = self
             .state()
             .ok()
             .and_then(|mut state| state.clipboard.redeem(caller, claim));
-        if let Some(flow) = flow {
+        if let Some(transfer) = transfer {
             let services = self.clone();
-            tokio::spawn(carry(flow, caller.clone(), stream, move |run| {
+            tokio::spawn(carry(transfer, caller.clone(), stream, move |run| {
                 if let Ok(mut state) = services.state() {
                     run(&mut state.clipboard);
                 }

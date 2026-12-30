@@ -342,7 +342,7 @@ impl Frame<'_> {
                 .selected
                 .as_ref()
                 .is_some_and(|t| t.tab() == tab)
-            && let Some(top) = state.take_anchor()
+            && let Some((_, top)) = state.take_anchor()
         {
             scroll.scroll_to(top);
         }

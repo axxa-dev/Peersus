@@ -332,3 +332,19 @@ The whole window (desktop and Android) moved from Freya 0.6 to the Xen engine; F
 - **Done:** the search for the session's own display, which the drawn pointer already had, is `peersus_clipboard_platform::display`, and the clipboard, the panel of an offer and the desktop's opener use it too. The display the process was told of still comes first while it lets it in. On Linux text goes the way pictures do, without `arboard`, which knows only the environment. The clipboard's thread listens again, at most every 5 seconds and only when it is asked. The capture notices that its portal went, tries four times, each after twice as long, and then waits for the next portal to appear on the bus. A person who said no is still asked again only when the layout changes.
 - **Verified** in a desktop of its own on HP (own bus, network, `/tmp` and runtime folder): one process through two Mutter sessions with different keys reads, hears of copies and copies in both; the capture asks a second portal 6 seconds after it comes, 100 seconds after the first went. The capture against GNOME's own portal across a real login: not tried there.
 - **Dependency:** `zbus` 6.10, RUSTSEC-2026-0740.
+
+## E-178 — 2026-12-30 · The Clipboard extension keeps a history
+
+- **Asked by the owner:** see what was sent, to which device and whether it arrived; search it, pin it, and be told, as the volume does, when it has grown.
+- **Done in the extension, not in the application:** a page (`clipboard.page`), its records in `peersus.storage`, small pictures by `peersus.pictures`, the notice by `peersus.notify`. The application has no word of it. It lists what went through the extension; what is only copied here is not listed. Not encrypted beyond the device's own protection, which its notice says.
+- **Seen:** two real owners on displays of their own on HP, texts and pictures up to 5.6 MB both ways (`desktop_clipboard_wasm`), then the page in a real window: the list, small pictures, pinning, the question before clearing.
+- **Did not work at first:** the extension never started in that test. One that decodes pictures runs in `peersus-wasm-canvas-host`, which the test had not built; the application says only "A plugin stopped working". The test now names the right program.
+- **Memory:** each page picture was read whole into a buffer that grew as it went, and a guest never gives memory back: 26 MB for the worker. Room taken once, and nothing over 4 MiB shown small: 3.9 MB, against about 2 MB for the extension without a history.
+- **Not seen in a window:** the notice at 1000 copies or 25 MiB, sending again and searching (their tests pass), Android, Windows and macOS.
+
+## E-179 — 2026-12-30 · Settings is one page on the desktop, and paper birds on Send
+
+- **Settings:** every group stands on one page, as on the phone; a tab goes to its group and lights as the page passes it. A group above the one being read may grow without moving it. The relays are asked, and the diagnostics read, only when their group comes into sight. 0.16 ms to compose one frame on HP (release, without drawing it).
+- **Found by the tests:** a newly installed extension moved who was reading Permissions; closing the search went to the top of the page instead of back to the group.
+- **Send, first try:** a flat bird flew from the circle to the card and then stood. The owner: "movement robot, then static"; he meant a bird alive inside the card.
+- **Send, now:** folded in three dimensions, 24 poses of one beat, the tips following the roots, two beats and a glide. It comes in from the edge of its card, hurries while the files are held or going, and leaves when they arrived. About 30 frames a second while a device is picked and the window is in front; none otherwise, nor with reduced motion.

@@ -278,7 +278,7 @@ impl Runtime {
         };
         let (hold, mut ended) = oneshot::channel();
         let (phase, ready) = watch::channel(VisitStatus::Opening);
-        let said = Arc::new(tokio::sync::Notify::new());
+        let said = Arc::new(Unanswered::new());
         self.outbound_visit = Some(OutboundVisit {
             connection: connection.stable_id(),
             service,
@@ -340,7 +340,7 @@ impl Runtime {
                 }
                 result = stopped => matches!(result,
                     Ok(Some(code)) if code == crate::receive::PERMISSION_REVOKED.into()),
-                () = silent(&connection, &said) => {
+                () = said.silent(|| heard(&connection)) => {
                     step = "silent";
                     false
                 }

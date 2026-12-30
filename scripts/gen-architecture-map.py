@@ -2439,6 +2439,7 @@ return {ready,save:()=>({guide:state.guide,panel:!panel.hidden,flow:state.flow?.
 '''
 
 
+IN_WORDS = '  <p class="fine">The same in words: <a href="docs/architecture.html">Architecture in the docs</a>.</p>\n'
 PAGE = r'''<!doctype html>
 <html lang="en">
 <head>
@@ -2480,8 +2481,7 @@ __ASSETS__
       <aside id="panel" aria-label="Map details" tabindex="-1"></aside>
     </div>
   </div>
-  <p class="fine">The same in words: <a href="docs/architecture.html">Architecture in the docs</a>.</p>
-</main><footer></footer>
+__IN_WORDS__</main><footer></footer>
 <dialog id="palette" class="store" aria-label="Search the architecture"><div class="prompt"><label class="store-search"><span class="visually-hidden">Search by name, service or source path</span><input id="search" type="search" placeholder="Name, service or source path…" autocomplete="off" spellcheck="false"></label><button type="button" class="button secondary" id="close-search">Close</button></div><div id="results" aria-live="polite"></div></dialog>
 __OFFLINE_SCRIPTS__
 </body>
@@ -2571,7 +2571,7 @@ def stage_assets(site_root, policy):
     head = ('<link rel="icon" href="brand/peersus-mark.svg" type="image/svg+xml">\n'
             '<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="architecture.css">\n'
             '<script src="app.js" defer></script>\n<script src="architecture.js" defer></script>')
-    page = (PAGE.replace('__TITLE__', 'Architecture — Peersus').replace('__CSP__', html.escape(policy, quote=True))
+    page = (PAGE.replace('__IN_WORDS__', IN_WORDS).replace('__TITLE__', 'Architecture — Peersus').replace('__CSP__', html.escape(policy, quote=True))
             .replace('__ASSETS__', head).replace('__FP_ZOOM__', zoom)
             .replace('__DATA_FALLBACK__', '<a href="architecture/map.json">the machine-readable snapshot</a>')
             .replace('__OFFLINE_SCRIPTS__', ''))
@@ -2606,7 +2606,8 @@ def render_floorplan(inventory, graph):
     head = (f'<link rel="icon" href="{data_uri("image/svg+xml", app_mark.encode())}" type="image/svg+xml">\n'
             f'<style id="site-style">{site_style}</style>\n<style>{SKIN}</style>\n'
             f'<script data-license="{FONT_NOTICE}">{initialise_font}</script>')
-    page = (offline_chrome(PAGE).replace('__TITLE__', 'Peersus').replace('__CSP__', html.escape(csp, quote=True))
+    # The page in words is not beside this one.
+    page = (offline_chrome(PAGE.replace('__IN_WORDS__', '')).replace('__TITLE__', 'Peersus').replace('__CSP__', html.escape(csp, quote=True))
             .replace('__FP_ZOOM__', zoom).replace('__ASSETS__', head)
             .replace('__DATA_FALLBACK__', 'the companion graph in <code>graph.json</code>'))
     graph_text = json_text(graph)

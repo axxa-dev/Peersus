@@ -13,6 +13,12 @@ use std::{
     io::{self, Read},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
+    },
+    time::Duration,
 };
 use x11rb::{
     reexports::x11rb_protocol::parse_display::{self, ConnectAddress},
@@ -80,6 +86,65 @@ fn candidates(told: Option<(u16, u16)>, sockets: &Path) -> Vec<(u16, u16)> {
         .collect()
 }
 
+/// How long a display server may take to let somebody in. One that was stopped, or hangs, takes the connection and says nothing.
+const ANSWERED: Duration = Duration::from_secs(3);
+/// Most servers that said nothing waited for at once: nobody asks one more until one of them answers or ends.
+const MOST_SILENT: usize = 2;
+
+/// Run `ask` within [`ANSWERED`]: the display library itself waits for ever. `None` when there was no answer in time.
+fn bounded<T: Send + 'static>(ask: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    static ASKING: AtomicUsize = AtomicUsize::new(0);
+    static SILENT: AtomicUsize = AtomicUsize::new(0);
+    if SILENT.load(Ordering::Acquire) >= MOST_SILENT {
+        return None;
+    }
+    let (answer, answered) = mpsc::sync_channel(1);
+    let number = ASKING.fetch_add(1, Ordering::Relaxed);
+    let given_up = Arc::new(AtomicBool::new(false));
+    let late = given_up.clone();
+    std::thread::Builder::new()
+        .name(format!("display-{number}"))
+        .spawn(move || {
+            let result = ask();
+            let _ = answer.send(result);
+            if late.swap(true, Ordering::AcqRel) {
+                SILENT.fetch_sub(1, Ordering::AcqRel);
+            }
+        })
+        .ok()?;
+    if let Ok(result) = answered.recv_timeout(ANSWERED) {
+        return Some(result);
+    }
+    SILENT.fetch_add(1, Ordering::AcqRel);
+    if given_up.swap(true, Ordering::AcqRel) {
+        // It answered just now: nobody is waited for.
+        SILENT.fetch_sub(1, Ordering::AcqRel);
+    }
+    None
+}
+
+/// The local display this process was told of, with its screen. One of another computer, or behind a port of this one, is not
+/// a number to look for here.
+fn told() -> Option<(u16, u16)> {
+    let display = parse_display::parse_display(None).ok()?;
+    let local = display.host.is_empty() || display.host == "unix" || display.host.starts_with('/');
+    let local = local
+        && display
+            .protocol
+            .as_deref()
+            .is_none_or(|name| name == "unix");
+    (local && display.display <= MAX_DISPLAY).then_some((display.display, display.screen))
+}
+
+/// Connect as any program does, by what this process was started with. The library adds the display's number to a port without
+/// looking, so one no display can have never reaches it.
+fn inherited() -> Option<(RustConnection, usize)> {
+    parse_display::parse_display(None)
+        .ok()
+        .filter(|display| display.display <= MAX_DISPLAY)?;
+    x11rb::connect(None).ok()
+}
+
 /// Connect to the display server of this person's session.
 ///
 /// First the session's own server, proved to be one: a local socket whose other end is this
@@ -90,62 +155,42 @@ fn candidates(told: Option<(u16, u16)>, sockets: &Path) -> Vec<(u16, u16)> {
 /// server that names no authority file is reached that way.
 /// Never scan authority filenames, change the environment, or change the server's access policy.
 pub fn connect() -> io::Result<(RustConnection, usize)> {
-    let told = parse_display::parse_display(None)
-        .ok()
-        .map(|display| (display.display, display.screen));
-    // The library reads the same number again when it connects as any program does.
-    let sound = told.is_none_or(|(display, _)| display <= MAX_DISPLAY);
-    candidates(told, Path::new("/tmp/.X11-unix"))
+    bounded(session).flatten().ok_or_else(unavailable)
+}
+
+fn session() -> Option<(RustConnection, usize)> {
+    candidates(told(), Path::new("/tmp/.X11-unix"))
         .into_iter()
         .find_map(|(display, screen)| connect_to(display, screen).ok())
-        .map_or_else(
-            || {
-                if sound {
-                    x11rb::connect(None).map_err(|_| unavailable())
-                } else {
-                    Err(unavailable())
-                }
-            },
-            Ok,
-        )
+        .or_else(inherited)
 }
 
 /// Connect for the clipboard: to the display this process was told of while that one lets it in, and otherwise to the session
 /// there is now ([`connect`]). The owner outlives a session, and the next one has another key and may have another number.
 pub fn connect_as_told() -> io::Result<(RustConnection, usize)> {
-    let told = parse_display::parse_display(None)
-        .ok()
-        .map(|display| (display.display, display.screen))
-        .filter(|(display, _)| *display <= MAX_DISPLAY);
-    if let Some((display, screen)) = told {
-        if let Ok(connected) = connect_to(display, screen) {
-            return Ok(connected);
-        }
-        if let Ok(connected) = x11rb::connect(None) {
-            return Ok(connected);
-        }
-    }
-    connect()
+    bounded(|| {
+        told()
+            .and_then(|(display, screen)| connect_to(display, screen).ok())
+            .or_else(inherited)
+            .or_else(session)
+    })
+    .flatten()
+    .ok_or_else(unavailable)
 }
 
 /// What a program started now needs in order to reach the display of this session: `DISPLAY` and `XAUTHORITY`. `None` when no
 /// server here names its authority file, or the display this process was told of lets it in as it is: such a program is then left
-/// with what this process was started with.
+/// with what this process was started with. It can wait for a server for a moment ([`ANSWERED`]), so never on a thread others need.
 pub fn environment() -> Option<(String, PathBuf)> {
-    let told = parse_display::parse_display(None)
-        .ok()
-        .map(|display| (display.display, display.screen))
-        .filter(|(display, _)| *display <= MAX_DISPLAY);
+    let told = told();
     let named = |(display, screen): (u16, u16)| {
         Some((format!(":{display}.{screen}"), authority_file(display)?))
     };
-    if let Some(told) = told {
-        if let Some(found) = named(told) {
-            return Some(found);
-        }
-        if x11rb::connect(None).is_ok() {
-            return None;
-        }
+    if let Some(found) = told.and_then(named) {
+        return Some(found);
+    }
+    if bounded(|| inherited().is_some()) == Some(true) {
+        return None;
     }
     candidates(told, Path::new("/tmp/.X11-unix"))
         .into_iter()

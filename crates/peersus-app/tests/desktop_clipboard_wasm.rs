@@ -187,20 +187,18 @@ impl Side {
         });
     }
 
-    /// Copy a picture as another program does.
-    async fn copy_picture(&self, png: &[u8]) {
+    /// Copy a picture as another program does. The program stays for as long as what it copied is on the clipboard.
+    fn copy_picture(&self, png: &[u8]) -> tokio::process::Child {
         let file = self.data.join("copied.png");
         std::fs::write(&file, png).unwrap();
-        let copied = self
-            .xclip()
-            .args(["-t", "image/png", "-i"])
+        self.xclip()
+            .args(["-quiet", "-t", "image/png", "-i"])
             .arg(&file)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .status()
-            .await
-            .unwrap();
-        assert!(copied.success());
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap()
     }
 
     /// Whether another program can paste exactly this picture within 15 s.
@@ -286,11 +284,11 @@ async fn wasm_clipboard_synchronizes_both_directions_between_real_isolated_deskt
         guest.is_file(),
         "build the real clipboard WASM guest before running this test"
     );
-    // The application runs a WASM guest in its own host program, which it looks for beside itself.
-    let host = Path::new(PROGRAM).with_file_name("peersus-wasm-host");
+    // The application runs a WASM guest that shows pictures in the host program with the decoder, beside itself.
+    let host = Path::new(PROGRAM).with_file_name("peersus-wasm-canvas-host");
     assert!(
         host.is_file(),
-        "build the WASM host beside the program first: cargo build -p peersus-plugin-runtime --bin peersus-wasm-host \
+        "build the WASM host beside the program first: cargo build -p peersus-plugin-canvas --bin peersus-wasm-canvas-host \
          (same target directory)"
     );
     let root = tempfile::tempdir().unwrap();
@@ -384,7 +382,7 @@ async fn wasm_clipboard_synchronizes_both_directions_between_real_isolated_deskt
     for (seed, side) in [(1_u32, 24_u32), (2, 1400)] {
         for (from, to, seed) in [(&left, &right, seed), (&right, &left, seed + 10)] {
             let png = noise(side, seed);
-            from.copy_picture(&png).await;
+            let mut copied = from.copy_picture(&png);
             assert!(
                 to.shows(&png).await,
                 "a picture of {} bytes must reach the other display\n--- sender ---\n{}\n--- receiver ---\n{}",
@@ -395,10 +393,29 @@ async fn wasm_clipboard_synchronizes_both_directions_between_real_isolated_deskt
             // What came from the other device is not a copy made here: who made it still owns its own clipboard.
             tokio::time::sleep(Duration::from_secs(1)).await;
             assert!(from.shows(&png).await);
+            assert!(
+                copied.try_wait().unwrap().is_none(),
+                "the picture came back and took the place of the copy it was made from"
+            );
         }
     }
     left.copy("text after a picture").await;
     assert!(right.reaches("text after a picture").await);
+    // Both keep what went through, and say with which device: the page is what the person sees of it.
+    for (side, other) in [(&left, "b"), (&right, "a")] {
+        let page = side
+            .program()
+            .args(["page", "clipboard", "history"])
+            .output()
+            .await
+            .unwrap();
+        let page = String::from_utf8_lossy(&page.stdout).into_owned();
+        assert!(
+            page.contains("text after a picture") && page.contains("left to right 0"),
+            "{page}"
+        );
+        assert!(page.contains(&format!(" {other}")), "{page}");
+    }
     left.stop().await;
     right.stop().await;
 }

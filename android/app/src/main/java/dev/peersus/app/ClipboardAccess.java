@@ -216,11 +216,14 @@ final class ClipboardAccess {
             return null;
         }
         String text = plainText(clip);
+        long before = consumedTimestamp;
         if (!explicit) consumedTimestamp = description.getTimestamp();
         if (text == null) {
             Uri found = pictures ? ClipboardPictures.of(clip) : null;
             clear();
             dirty = false;
+            pictureStamp = explicit ? 0 : description.getTimestamp();
+            pictureBefore = before;
             // What this device received is not a copy made here, but may be sent when asked to.
             if (found != null && (explicit || !ClipboardPictures.ours(context, found))) {
                 picture = found;
@@ -236,14 +239,38 @@ final class ClipboardAccess {
         return text;
     }
 
-    /** How to open the picture the last read found, once, or null. Another app answers for it, so never on the main thread. */
-    static java.util.concurrent.Callable<java.io.InputStream> takePicture() {
+    /** Opens a picture. Another app answers for it, in its own time: never on the main thread, and `cancel` asks it to stop. */
+    interface Source { java.io.InputStream open(android.os.CancellationSignal cancel) throws Exception; }
+
+    /** The picture an automatic read took for a new copy, and what was taken before it. */
+    private static long pictureStamp, pictureBefore, pictureRetried;
+
+    /** How to open the picture the last read found, once, or null. */
+    static Source takePicture() {
         Uri found = picture;
         picture = null;
         if (found == null) return null;
-        if (!pictureElevated) return () -> context.getContentResolver().openInputStream(found);
-        android.os.ParcelFileDescriptor source = ClipboardProvider.picture();
-        return source == null ? null : () -> new android.os.ParcelFileDescriptor.AutoCloseInputStream(source);
+        if (!pictureElevated) return cancel -> {
+            android.content.res.AssetFileDescriptor opened = context.getContentResolver().openAssetFileDescriptor(found, "r", cancel);
+            return opened == null ? null : opened.createInputStream();
+        };
+        IClipboardSource worker = ClipboardProvider.source();
+        return worker == null ? null : cancel -> {
+            android.os.ParcelFileDescriptor opened = worker.picture(found);
+            return opened == null ? null : new android.os.ParcelFileDescriptor.AutoCloseInputStream(opened);
+        };
+    }
+
+    /** The mark of the picture just taken, for {@link #pictureFailed}; zero when a person asked for it. */
+    static long pictureStamp() { return pictureStamp; }
+
+    /** It could not be read: once more it counts as a new copy the next time somebody looks, if nothing newer was seen. */
+    static void pictureFailed(long stamp) {
+        if (stamp == 0 || stamp != consumedTimestamp || stamp == pictureRetried) return;
+        pictureRetried = stamp;
+        consumedTimestamp = pictureBefore;
+        dirty = true;
+        cached = null;
     }
 
     /** Puts a picture already kept under `uri` on the clipboard. Shown like any other: only text can be a password. */

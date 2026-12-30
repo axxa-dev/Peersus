@@ -17,7 +17,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    sync::oneshot,
+};
 
 /// A captured text or an unfinished replacement is dropped after this long, so an abandoned handle holds nothing.
 pub const LIFETIME: Duration = Duration::from_secs(8);
@@ -31,7 +34,9 @@ pub(crate) const CLAIM_BIT: u64 = 1 << 60;
 /// A claim not used by then is gone, and so is a data connection over which nothing moves for as long.
 const CLAIM_TTL: Duration = Duration::from_secs(5);
 const STALLED: Duration = Duration::from_secs(30);
+/// Connections promised or being carried at once, in all and for one caller.
 const MOST_CLAIMS: usize = 8;
+const MOST_OWN_CLAIMS: usize = 4;
 /// Handles alive at once across all callers, and per caller. A bound on what is held, not on what is allowed.
 const MOST_HANDLES: usize = 4;
 
@@ -127,12 +132,27 @@ pub enum Flow {
     Into { put: String, bytes: usize },
 }
 
+/// One redeemed connection. It ends when its handles let go of it.
+pub struct Transfer {
+    flow: Flow,
+    held: oneshot::Receiver<()>,
+}
+
+/// A transfer still running, as its handles know it: dropping `held` ends it, and `held` is closed once it has ended.
+struct Active {
+    caller: PluginId,
+    /// The replacement it writes, if it writes one.
+    put: Option<String>,
+    held: oneshot::Sender<()>,
+}
+
 /// Every handle of every caller, with the rules that hold them. The owner supplies identifiers, so one counter
 /// serves every facility and a handle of one kind can never be mistaken for another.
 pub struct Handles {
     captures: HashMap<String, Capture>,
     replacements: HashMap<String, Replacement>,
     claims: HashMap<u64, Claim>,
+    active: Vec<Active>,
     /// The most text one handle may carry on this platform. Never above the application's own bound, and a platform
     /// that can carry less says so here, so a request over it is refused when it begins and not after it was all sent.
     largest: usize,
@@ -152,6 +172,7 @@ impl Handles {
             captures: HashMap::new(),
             replacements: HashMap::new(),
             claims: HashMap::new(),
+            active: Vec::new(),
             largest: largest.min(MAX_CLIPBOARD_BYTES),
         }
     }
@@ -392,8 +413,23 @@ impl Handles {
         arguments: &Value,
         writing: bool,
     ) -> Result<Value, Refusal> {
+        self.claims
+            .retain(|_, claim| claim.issued.elapsed() <= CLAIM_TTL);
+        self.active.retain(|active| !active.held.is_closed());
         let (flow, bytes) = if writing {
             let put = name(arguments, "put")?;
+            let promised = self
+                .claims
+                .values()
+                .any(|claim| matches!(&claim.flow, Flow::Into { put: other, .. } if *other == put));
+            if promised
+                || self
+                    .active
+                    .iter()
+                    .any(|active| active.put.as_ref() == Some(&put))
+            {
+                return Err("This replacement already has its data connection");
+            }
             let replacement = self
                 .replacements
                 .get(&put)
@@ -417,10 +453,16 @@ impl Handles {
             };
             (Flow::Out(png.clone()), png.len())
         };
-        self.claims
-            .retain(|_, claim| claim.issued.elapsed() <= CLAIM_TTL);
-        let own = |claim: &&Claim| claim.caller == *caller;
-        if self.claims.len() >= MOST_CLAIMS || self.claims.values().filter(own).count() >= 2 {
+        let callers = || {
+            let active = self.active.iter().map(|active| &active.caller);
+            self.claims
+                .values()
+                .map(|claim| &claim.caller)
+                .chain(active)
+        };
+        if callers().count() >= MOST_CLAIMS
+            || callers().filter(|other| *other == caller).count() >= MOST_OWN_CLAIMS
+        {
             return Err("Use the data connections already promised first");
         }
         let id = rand::random::<u64>() & (CLAIM_BIT - 1) | CLAIM_BIT;
@@ -439,12 +481,28 @@ impl Handles {
     }
 
     /// What the connection `caller` opened with `id` is for. A claim works once, in time, and only for who it was given to.
-    pub fn redeem(&mut self, caller: &PluginId, id: u64) -> Option<Flow> {
+    /// It keeps its place among the connections until it has been carried.
+    pub fn redeem(&mut self, caller: &PluginId, id: u64) -> Option<Transfer> {
         if self.claims.get(&id)?.caller != *caller {
             return None;
         }
         let claim = self.claims.remove(&id)?;
-        (claim.issued.elapsed() <= CLAIM_TTL).then_some(claim.flow)
+        if claim.issued.elapsed() > CLAIM_TTL {
+            return None;
+        }
+        let (held, watched) = oneshot::channel();
+        self.active.push(Active {
+            caller: claim.caller,
+            put: match &claim.flow {
+                Flow::Into { put, .. } => Some(put.clone()),
+                Flow::Out(_) => None,
+            },
+            held,
+        });
+        Some(Transfer {
+            flow: claim.flow,
+            held: watched,
+        })
     }
 
     /// A picture that arrived whole becomes the content of the replacement it was sent for, if that still waits for it.
@@ -465,9 +523,12 @@ impl Handles {
 
     /// Discard one pending write without touching captures or the platform clipboard.
     pub fn abort(&mut self, caller: &PluginId, arguments: &Value) -> Result<Value, Refusal> {
-        let aborted = match self.replacements.entry(name(arguments, "put")?) {
+        let put = name(arguments, "put")?;
+        let aborted = match self.replacements.entry(put.clone()) {
             std::collections::hash_map::Entry::Occupied(entry) if entry.get().caller == *caller => {
                 entry.remove();
+                self.active
+                    .retain(|active| active.put.as_ref() != Some(&put));
                 true
             }
             _ => false,
@@ -481,6 +542,7 @@ impl Handles {
         self.replacements
             .retain(|_, replacement| replacement.caller != *caller);
         self.claims.retain(|_, claim| claim.caller != *caller);
+        self.active.retain(|active| active.caller != *caller);
     }
 }
 
@@ -534,8 +596,22 @@ pub fn pictures(arguments: &Value) -> bool {
 }
 
 /// Carry one picture over the data connection it was promised. Writing, the extension hears one byte once the picture is whole
-/// and accepted, and nothing otherwise; `handles` lends the platform's table for that moment.
+/// and accepted, and nothing otherwise; `handles` lends the platform's table for that moment. It ends early when the
+/// caller gives its handles back or loses a permission, and never lasts longer than a picture is held.
 pub async fn carry<S: AsyncRead + AsyncWrite + Unpin>(
+    transfer: Transfer,
+    caller: PluginId,
+    stream: S,
+    handles: impl FnOnce(&mut dyn FnMut(&mut Handles)),
+) {
+    let Transfer { flow, held } = transfer;
+    tokio::select! {
+        _ = held => {}
+        _ = tokio::time::timeout(PICTURE_LIFETIME, pour(flow, caller, stream, handles)) => {}
+    }
+}
+
+async fn pour<S: AsyncRead + AsyncWrite + Unpin>(
     flow: Flow,
     caller: PluginId,
     mut stream: S,
@@ -1279,9 +1355,42 @@ mod tests {
         let first = handles.open(&one, &shown, false).unwrap()["claim"]
             .as_u64()
             .unwrap();
-        handles.open(&one, &shown, false).unwrap();
+        for _ in 1..MOST_OWN_CLAIMS {
+            handles.open(&one, &shown, false).unwrap();
+        }
         assert!(handles.open(&one, &shown, false).is_err());
         handles.release(&one);
         assert!(handles.redeem(&one, first).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_connection_being_carried_keeps_its_place_and_ends_with_the_handles_of_its_caller() {
+        let handles = Arc::new(Mutex::new(Handles::default()));
+        let one = who("one");
+        let begun = handles
+            .lock()
+            .unwrap()
+            .begin(
+                &one,
+                "put".into(),
+                &json!({"bytes":1000,"type":"image/png"}),
+            )
+            .unwrap();
+        let open = || handles.lock().unwrap().open(&one, &begun, true);
+        let id = open().unwrap()["claim"].as_u64().unwrap();
+        assert!(open().is_err(), "one connection writes one picture");
+        let transfer = handles.lock().unwrap().redeem(&one, id).unwrap();
+        assert!(open().is_err(), "also while it is being carried");
+        let (ours, theirs) = tokio::io::duplex(64);
+        let table = handles.clone();
+        let carrying = tokio::spawn(carry(transfer, one.clone(), ours, move |run| {
+            run(&mut table.lock().unwrap());
+        }));
+        handles.lock().unwrap().release(&one);
+        tokio::time::timeout(Duration::from_secs(5), carrying)
+            .await
+            .expect("what was given back is carried no further")
+            .unwrap();
+        drop(theirs);
     }
 }

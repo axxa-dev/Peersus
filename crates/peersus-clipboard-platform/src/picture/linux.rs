@@ -5,13 +5,45 @@ use crate::{
     MAX_TEXT,
     x11::{self, Holder},
 };
-use std::io::Read;
+use std::{
+    io::Read,
+    os::fd::AsFd,
+    time::{Duration, Instant},
+};
 use wl_clipboard_rs::{
     copy,
     paste::{self, ClipboardType, Seat},
 };
 
 const PNG: &str = "image/png";
+/// A program that copied something hands it over within it, or not at all: whoever asked waits no longer than this either.
+const HANDED_OVER: Duration = Duration::from_secs(6);
+
+/// What a program writes into `pipe` until it closes it: at most `most` bytes and one more, and nothing when it stands still.
+fn drain(mut pipe: impl Read + AsFd, most: usize, limit: Duration) -> Option<Vec<u8>> {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    let deadline = Instant::now() + limit;
+    let mut held = Vec::new();
+    let mut piece = vec![0; 64 * 1024];
+    while held.len() <= most {
+        let left = deadline.checked_duration_since(Instant::now())?;
+        let left = Timespec::try_from(left).ok()?;
+        match poll(&mut [PollFd::new(&pipe, PollFlags::IN)], Some(&left)) {
+            Ok(0) => return None,
+            Ok(_) => {}
+            Err(rustix::io::Errno::INTR) => continue,
+            Err(_) => return None,
+        }
+        // Something is there, or the end is: this read does not wait.
+        match pipe.read(&mut piece) {
+            Ok(0) => return Some(held),
+            Ok(count) => held.extend_from_slice(&piece[..count]),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some(held)
+}
 
 pub(crate) enum Pictures {
     Wayland,
@@ -54,15 +86,24 @@ impl Pictures {
                     paste::MimeType::Specific(PNG),
                 )
                 .ok()?;
-                let mut picture = Vec::new();
-                pipe.take(MAX_PICTURE as u64 + 1)
-                    .read_to_end(&mut picture)
-                    .ok()?;
-                picture
+                drain(pipe, MAX_PICTURE, HANDED_OVER)?
             }
         };
         picture.truncate(super::png_length(&picture)?);
         Some(picture)
+    }
+
+    /// Whether what is on the clipboard now has a picture. `None` when nobody could say.
+    pub(crate) fn offered(&mut self) -> Option<bool> {
+        match self {
+            Self::X11(_) => x11::offers_png(),
+            Self::Wayland => match paste::get_mime_types(ClipboardType::Regular, Seat::Unspecified)
+            {
+                Ok(kinds) => Some(kinds.contains(PNG)),
+                Err(paste::Error::ClipboardEmpty | paste::Error::NoMimeType) => Some(false),
+                Err(_) => None,
+            },
+        }
     }
 
     /// Whether there is a clipboard here to reach at all.
@@ -80,9 +121,7 @@ impl Pictures {
                     paste::MimeType::Text,
                 )
                 .ok()?;
-                let mut text = Vec::new();
-                pipe.take(MAX_TEXT as u64 + 1).read_to_end(&mut text).ok()?;
-                String::from_utf8(text).ok()
+                String::from_utf8(drain(pipe, MAX_TEXT, HANDED_OVER)?).ok()
             }
         }
     }
@@ -114,5 +153,36 @@ impl Pictures {
     /// Both ways announce each copy as it is made (`watch`), so nothing is counted.
     pub(crate) fn revision(&mut self) -> Option<u64> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn a_program_that_stops_handing_over_holds_nobody() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"half").unwrap();
+        let begun = Instant::now();
+        assert_eq!(drain(reader, 100, Duration::from_millis(100)), None);
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        drop(writer);
+    }
+
+    #[test]
+    fn what_is_handed_over_whole_is_taken_and_what_is_too_large_is_seen_to_be() {
+        let hand = |bytes: usize| {
+            let (reader, mut writer) = std::io::pipe().unwrap();
+            let writing = std::thread::spawn(move || {
+                let _ = writer.write_all(&vec![7; bytes]);
+            });
+            let taken = drain(reader, 100_000, Duration::from_secs(5)).unwrap();
+            writing.join().unwrap();
+            taken.len()
+        };
+        assert_eq!(hand(100_000), 100_000);
+        assert!(hand(400_000) > 100_000);
     }
 }

@@ -38,6 +38,14 @@ impl Pictures {
         to_png(image::codecs::bmp::BmpDecoder::new_without_file_header(Cursor::new(&bitmap)).ok()?)
     }
 
+    /// Whether what is on the clipboard now has a picture. `None` when nobody could say.
+    pub(crate) fn offered(&mut self) -> Option<bool> {
+        Some(
+            raw::is_format_avail(BITMAP)
+                || raw::register_format("PNG").is_some_and(|png| raw::is_format_avail(png.get())),
+        )
+    }
+
     /// Text and pictures are asked for by kind here, and only what was asked for comes.
     pub(crate) fn alone(&self) -> bool {
         false

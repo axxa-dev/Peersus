@@ -62,6 +62,9 @@ impl Store for Desktop {
     fn picture(&mut self) -> Option<Vec<u8>> {
         self.pictures.read()
     }
+    fn offers_picture(&mut self) -> Option<bool> {
+        self.pictures.offered()
+    }
     fn set_picture(&mut self, png: &[u8]) -> bool {
         self.pictures.write(png)
     }

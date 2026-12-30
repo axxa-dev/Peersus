@@ -327,7 +327,13 @@ async fn run(
                 None => return,
             }
         }
-        let ended = session(&barriers, &mut orders, &events, &token).await;
+        // The attempt after which the next portal is waited for: one that comes while it still fails is heard too.
+        let mut next = if failed >= TRIES {
+            Some(Portals::watch().await)
+        } else {
+            None
+        };
+        let ended = session(&barriers, &mut orders, &events, &token, &mut next).await;
         failed = if ended.is_ok() { 0 } else { failed + 1 };
         match ended {
             Ok(Ended::Barriers(next)) => barriers = next,
@@ -365,7 +371,10 @@ async fn run(
                         std::future::pending::<()>().await;
                     }
                     if failed > TRIES {
-                        Portals::watch().await.appeared().await;
+                        match &mut next {
+                            Some(portals) => portals.appeared().await,
+                            None => Portals::watch().await.appeared().await,
+                        }
                         failed = 0;
                     }
                     tokio::time::sleep(AGAIN_AFTER * 2_u32.pow(failed.saturating_sub(1))).await;
@@ -416,12 +425,14 @@ async fn open(
 }
 
 /// One session from its opening to its end. Whatever ends it, the desktop is told to close it: a session left open keeps its
-/// barriers, and a pointer that reaches one of them is held there with nobody to let it go.
+/// barriers, and a pointer that reaches one of them is held there with nobody to let it go. `next` is let go once it is open:
+/// nothing is waited for then.
 async fn session(
     barriers: &[Barrier],
     orders: &mut mpsc::UnboundedReceiver<Order>,
     events: &mpsc::UnboundedSender<Sample>,
     token: &PathBuf,
+    next: &mut Option<Portals>,
 ) -> Result<Ended, Box<dyn std::error::Error>> {
     peersus_diagnostics::dev_trace!(
         stage = "capture-open",
@@ -440,6 +451,7 @@ async fn session(
         stage = "capture-session",
         "Desktop input capture session opened"
     );
+    *next = None;
     let mut enabled = false;
     let mut connection = None;
     let ended = tokio::select! {

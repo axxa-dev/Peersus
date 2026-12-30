@@ -346,9 +346,10 @@ impl Runtime {
                 .ok_or("Invalid input permission")?;
             return Ok(self.missing_reply(&plugin, Some(peer.id), permission));
         }
-        if self.network.connection(&peer.id).is_none() {
+        let Some(connection) = self.network.connection(&peer.id) else {
             return Err("Device is offline");
-        }
+        };
+        let heard = heard(&connection);
         self.opened_by_person(&peer.id, Some(&plugin));
         if began {
             self.capture = Some(key.clone());
@@ -357,7 +358,7 @@ impl Runtime {
             && !events.is_empty()
             && let Some(visit) = &self.outbound_visit
         {
-            visit.said.notify_one();
+            visit.said.say(heard);
         }
         use crate::surfaces::Ending;
         let ending = end.then_some(match visit {

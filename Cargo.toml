@@ -87,7 +87,7 @@ objc2 = "0.6"
 windows-service = "0.8.1"
 winreg = "0.56"
 fs2 = "0.4"
-rustix = { version = "1", features = ["process", "fs", "net", "time"] }
+rustix = { version = "1", features = ["event", "process", "fs", "net", "time"] }
 # Pure Rust Linux FUSE, using the system fusermount3; no libfuse linking.
 fuser = { version = "=0.23.0", default-features = false }
 # Windows has no `openat`: received files and walked folders are reached RELATIVE to an open

@@ -51,13 +51,15 @@ public final class ClipboardPictures extends ContentProvider {
     static boolean ours(Context context, Uri uri) { return authority(context).equals(uri.getAuthority()); }
 
     /** Off the main thread: all of it as PNG, or null when it is not a picture within the limits. */
-    static byte[] read(java.util.concurrent.Callable<InputStream> source) {
-        try (InputStream input = source.call()) {
+    static byte[] read(ClipboardAccess.Source source, android.os.CancellationSignal cancel) {
+        try (InputStream input = source.open(cancel)) {
             if (input == null) return null;
+            // Whoever stands still is let go of by closing what is read from it.
+            cancel.setOnCancelListener(() -> { try { input.close(); } catch (IOException closed) { } });
             ByteArrayOutputStream held = new ByteArrayOutputStream();
             byte[] piece = new byte[64 * 1024];
             for (int count; (count = input.read(piece)) >= 0; ) {
-                if (held.size() + count > MAX_BYTES) return null;
+                if (cancel.isCanceled() || held.size() + count > MAX_BYTES) return null;
                 held.write(piece, 0, count);
             }
             byte[] picture = held.toByteArray();
@@ -76,24 +78,32 @@ public final class ClipboardPictures extends ContentProvider {
 
     private static File folder(Context context) { return new File(context.getCacheDir(), "clipboard"); }
 
+    /** Kept and not on the clipboard yet: another one that got there first must not take it away. */
+    private static final java.util.Set<String> STAGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     /** Off the main thread: keeps `png` under a new address. The one before stays until {@link #settle}. */
     static Uri keep(Context context, byte[] png) throws IOException {
         File folder = folder(context);
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException();
         File file = new File(folder, UUID.randomUUID() + SUFFIX);
+        STAGED.add(file.getName());
         try (FileOutputStream output = new FileOutputStream(file)) { output.write(png); }
-        catch (IOException full) { file.delete(); throw full; }
+        catch (IOException full) { STAGED.remove(file.getName()); file.delete(); throw full; }
         return new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(authority(context)).path(file.getName()).build();
     }
 
     /** One that did not get there. */
-    static void discard(Context context, Uri uri) { new File(folder(context), uri.getLastPathSegment()).delete(); }
+    static void discard(Context context, Uri uri) {
+        STAGED.remove(uri.getLastPathSegment());
+        new File(folder(context), uri.getLastPathSegment()).delete();
+    }
 
-    /** Only what is on the clipboard is kept: everything but `kept` goes. */
+    /** Only what is on the clipboard, or on its way there, is kept: everything else goes. */
     static void settle(Context context, Uri kept) {
+        if (kept != null) STAGED.remove(kept.getLastPathSegment());
         File[] files = folder(context).listFiles();
         if (files != null) for (File file : files)
-            if (kept == null || !file.getName().equals(kept.getLastPathSegment())) file.delete();
+            if (!STAGED.contains(file.getName()) && (kept == null || !file.getName().equals(kept.getLastPathSegment()))) file.delete();
     }
 
     private File file(Uri uri) throws FileNotFoundException {
