@@ -1,4 +1,4 @@
-//! A paper bird in the card of each device that is picked. It comes in from the edge of its card, beats its wings and glides for as
+//! A paper bird in the card of each device that is picked. It comes in from the edge of its card, beats its wings for as
 //! long as somebody can see it, hurries while the files are held or going, and leaves when they have arrived. It never leaves the
 //! card. With reduced motion, or while the window is not in front, it stands still and no frame is asked for.
 use super::Frame;
@@ -15,17 +15,17 @@ use xen::{Fill, Outline, Rect, Scene, Shape};
 
 /// The room a bird takes at the end of a card.
 pub(super) const PERCH: f32 = 64.;
-/// Drawings of one beat of the wings, and tones of the paper between shade and light.
-const POSES: usize = 24;
+/// Drawings of one beat of the wings, enough that the tip moves about a pixel from one to the next, and tones of the paper between shade and light.
+const POSES: usize = 128;
 const TONES: usize = 6;
-/// Two beats and the glide after them.
-const ROUND: Duration = Duration::from_millis(2800);
+/// Two beats.
+const ROUND: Duration = Duration::from_millis(2600);
 /// How much faster the wings go while the files are held or on their way, and while the bird comes or goes.
-const HURRY: f32 = 2.2;
+const HURRY: f32 = 1.9;
 const COMES: Duration = Duration::from_millis(900);
 const GOES: Duration = Duration::from_millis(520);
 /// The pose with the wings up, for a bird that stands still.
-const STILL: usize = 6;
+const STILL: usize = 32;
 
 type Point = (f32, f32, f32);
 
@@ -76,8 +76,12 @@ fn leaves(turn: f32) -> Vec<Vec<Point>> {
 /// A leaf as the eye sees it: how near it is, its tone and its corners.
 type Flat = (f32, usize, Vec<(f32, f32)>);
 
-/// One pose as flat shapes from the far side to the near one, each with its tone.
-fn fold(pose: usize) -> Vec<(Shape, usize)> {
+/// A part of a drawing: its shape, where it stands in the bird's square in pixels of the screen, and its tone.
+type Part = (Shape, Rect, usize);
+
+/// One pose as flat shapes from the far side to the near one, for a bird of `side` pixels. Each is cut to its own whole pixels: the
+/// engine keeps every one it has drawn, and most of the square is empty.
+fn fold(pose: usize, side: f32) -> Vec<Part> {
     let (yaw, pitch) = (38_f32.to_radians(), 24_f32.to_radians());
     const LIGHT: Point = (-0.348, 0.795, 0.497);
     let mut flat: Vec<Flat> = leaves(pose as f32 / POSES as f32 * TAU)
@@ -106,8 +110,8 @@ fn fold(pose: usize) -> Vec<(Shape, usize)> {
                     let near = z * yaw.cos() - x * yaw.sin();
                     depth += (y * pitch.sin() + near * pitch.cos()) / leaf.len() as f32;
                     (
-                        50. + 36. * (x * yaw.cos() + z * yaw.sin()),
-                        56. - 36. * (y * pitch.cos() - near * pitch.sin()),
+                        side * (0.5 + 0.36 * (x * yaw.cos() + z * yaw.sin())),
+                        side * (0.56 - 0.36 * (y * pitch.cos() - near * pitch.sin())),
                     )
                 })
                 .collect();
@@ -138,33 +142,59 @@ fn fold(pose: usize) -> Vec<(Shape, usize)> {
                 }
                 outline = outline.close();
             }
-            let shape = Shape::builder(Rect::new(0., 0., 100., 100.))
-                .fill(&outline, Fill::NonZero)
-                .build();
-            (shape, leaves[0].1)
+            let corners = || leaves.iter().flat_map(|leaf| &leaf.2);
+            let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
+            let (mut right, mut foot) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+            for &(x, y) in corners() {
+                (left, top) = (left.min(x.floor()), top.min(y.floor()));
+                (right, foot) = (right.max(x.ceil()), foot.max(y.ceil()));
+            }
+            let bounds = Rect::new(left, top, right - left, foot - top);
+            let shape = Shape::builder(bounds).fill(&outline, Fill::NonZero).build();
+            (shape, bounds, leaves[0].1)
         })
         .collect()
 }
 
-fn paint<A: Copy>(scene: &mut Scene<A>, place: Rect, pose: usize, tones: &[Rgb; TONES]) {
+/// Paint a pose with its square at `place`; `pixels` are what one unit is on the screen.
+fn paint<A: Copy>(
+    scene: &mut Scene<A>,
+    place: Rect,
+    pixels: f32,
+    pose: usize,
+    tones: &[Rgb; TONES],
+) {
     thread_local! {
-        static FOLDED: RefCell<[Vec<(Shape, usize)>; POSES]> = RefCell::default();
+        static FOLDED: RefCell<(f32, Vec<Vec<Part>>)> = const { RefCell::new((0., Vec::new())) };
     }
-    FOLDED.with_borrow_mut(|folded| {
+    let side = (place.w * pixels).round();
+    FOLDED.with_borrow_mut(|(drawn_for, folded)| {
+        if *drawn_for != side {
+            (*drawn_for, *folded) = (side, vec![Vec::new(); POSES]);
+        }
         let drawn = &mut folded[pose];
         if drawn.is_empty() {
-            *drawn = fold(pose);
+            *drawn = fold(pose, side);
         }
-        for (shape, tone) in drawn {
+        // The parts share one corner on a whole pixel, so that they always meet.
+        let corner = ((place.x * pixels).round(), (place.y * pixels).round());
+        for (shape, part, tone) in drawn {
+            let place = Rect::new(
+                (corner.0 + part.x) / pixels,
+                (corner.1 + part.y) / pixels,
+                part.w / pixels,
+                part.h / pixels,
+            );
             scene.shape(place, shape, ink(tones[*tone]));
         }
     });
 }
 
-/// The pose at a part of the round, from 0 to 1: two beats that swell and die away into a glide on spread wings.
+/// The pose at a part of the round, from 0 to 1: two beats, one a little quicker than the other. The wings never come near a stop: moved
+/// slowly, they would go from drawing to drawing for the eye to count.
 fn pose(round: f32) -> usize {
     let part = round.rem_euclid(1.);
-    let beats = 2. * (part - (TAU * part).sin() / TAU);
+    let beats = 2. * (part - 0.3 * (TAU * part).sin() / TAU);
     ((beats.fract() * POSES as f32) as usize).min(POSES - 1)
 }
 
@@ -195,7 +225,7 @@ impl Birds {
     }
 
     /// Follow what is picked, and let the wings go on by the time since the last frame.
-    fn follow(&mut self, picked: &[u64], arrived: bool, hurry: bool, now: Instant) {
+    fn follow(&mut self, picked: &[u64], arrived: bool, hurry: bool, still: bool, now: Instant) {
         let since = self
             .last
             .replace(now)
@@ -227,7 +257,7 @@ impl Birds {
         }
         self.here.retain(|bird| {
             bird.left
-                .is_none_or(|left| now.saturating_duration_since(left) < GOES)
+                .is_none_or(|left| !still && now.saturating_duration_since(left) < GOES)
         });
         self.open = true;
     }
@@ -252,9 +282,10 @@ fn perch(card: Rect) -> Rect {
 impl Frame<'_> {
     pub(super) fn send_birds(&mut self, birds: &mut Birds, ground: &Ground<'_>, reduced: bool) {
         let now = self.scene.now();
-        birds.follow(ground.picked, ground.arrived, ground.hurry, now);
         let still = reduced || birds.away;
+        birds.follow(ground.picked, ground.arrived, ground.hurry, still, now);
         let p = self.palette;
+        let pixels = self.scene.system_scale * self.scene.ui_scale;
         let tones: [Rgb; TONES] = std::array::from_fn(|at| {
             let lit = at as f32 / (TONES - 1) as f32;
             if lit < 0.75 {
@@ -266,23 +297,20 @@ impl Frame<'_> {
         let part = |since: Instant, whole: Duration| {
             now.saturating_duration_since(since).as_secs_f32() / whole.as_secs_f32()
         };
-        let mut next: Option<u64> = None;
+        let mut flies = false;
         for bird in &mut birds.here {
             let Some(&(_, card, reached)) = ground.cards.iter().find(|(of, ..)| *of == bird.of)
             else {
                 continue;
             };
             bird.came = bird.came.filter(|came| !still && part(*came, COMES) < 1.);
-            if still && bird.left.is_some() {
-                continue;
-            }
             if self.scene.visible(card).h <= 0. {
                 continue;
             }
             let place = perch(card);
             if !reached {
                 let faded = tones.map(|tone| glyph::dim(tone, p.surface, 0.45));
-                paint(self.scene, place, STILL, &faded);
+                paint(self.scene, place, pixels, STILL, &faded);
                 continue;
             }
             let (mut x, mut y) = (0., 0.);
@@ -300,15 +328,10 @@ impl Frame<'_> {
             let shown = if still { STILL } else { pose(bird.round) };
             let inside = card.inset(2., 2.);
             self.scene.clip(inside, |scene| {
-                paint(scene, place.at(x, y, PERCH, PERCH), shown, &tones);
+                paint(scene, place.at(x, y, PERCH, PERCH), pixels, shown, &tones);
             });
             if !still {
-                let wait = if bird.came.is_some() || bird.left.is_some() || ground.hurry {
-                    16
-                } else {
-                    33
-                };
-                next = Some(next.map_or(wait, |other| other.min(wait)));
+                flies = true;
             }
         }
         if ground.arrived {
@@ -319,8 +342,8 @@ impl Frame<'_> {
                 }
             }
         }
-        if let Some(wait) = next {
-            self.scene.request_frame_in(Duration::from_millis(wait));
+        if flies {
+            self.scene.request_frame_in(Duration::from_millis(8));
         }
     }
 }
@@ -334,39 +357,49 @@ mod tests {
         let start = Instant::now();
         let later = |ms| start + Duration::from_millis(ms);
         let mut birds = Birds::default();
-        birds.follow(&[1], false, false, start);
+        birds.follow(&[1], false, false, false, start);
         assert!(
             birds.here[0].came.is_none(),
             "picked before the page opened"
         );
-        birds.follow(&[1, 2], false, false, later(10));
+        birds.follow(&[1, 2], false, false, false, later(10));
         assert_eq!(birds.here[1].came, Some(later(10)));
-        birds.follow(&[2], false, false, later(20));
+        birds.follow(&[2], false, false, false, later(20));
         assert_eq!(birds.here[0].left, Some(later(20)));
-        birds.follow(&[2], true, false, later(30));
-        birds.follow(&[2], true, false, later(1000));
+        birds.follow(&[2], true, false, false, later(30));
+        birds.follow(&[2], true, false, false, later(1000));
         assert!(birds.here.is_empty());
-        birds.follow(&[2], false, false, later(5000));
+        birds.follow(&[2], false, false, false, later(5000));
         assert_eq!(birds.here[0].came, Some(later(5000)));
+        // Without motion it is gone at once, so that the mark of what arrived can stand in its place.
+        birds.follow(&[2], true, false, true, later(5010));
+        assert!(birds.here.is_empty());
     }
 
     #[test]
-    fn the_wings_go_through_every_pose_in_order_and_faster_in_a_hurry() {
-        let mut seen: Vec<usize> = (0..3900).map(|at| pose(at as f32 / 4000.)).collect();
-        seen.dedup();
-        let round: Vec<usize> = (0..2 * POSES).map(|at| at % POSES).collect();
-        assert_eq!(seen, round);
+    fn every_frame_of_a_round_shows_another_pose_and_a_hurry_is_faster() {
+        let frame = 1. / 60. / ROUND.as_secs_f32();
+        for at in 0..(1. / frame) as usize {
+            let (now, next) = (pose(at as f32 * frame), pose((at + 1) as f32 * frame));
+            assert_ne!(now, next, "the wings stand still at {at}");
+        }
         let start = Instant::now();
         let after = |hurry| {
             let mut birds = Birds::default();
             for at in 0..10 {
-                birds.follow(&[1], false, hurry, start + Duration::from_millis(16 * at));
+                birds.follow(
+                    &[1],
+                    false,
+                    hurry,
+                    false,
+                    start + Duration::from_millis(16 * at),
+                );
             }
             birds.here[0].round
         };
-        assert!(after(true) > 2. * after(false));
+        assert!(after(true) > 1.8 * after(false));
         for pose in 0..POSES {
-            assert!(!fold(pose).is_empty());
+            assert!(!fold(pose, 64.).is_empty());
         }
     }
 }

@@ -694,6 +694,8 @@ pub struct Runtime {
     text_serial: u64,
     surface_failures: tokio::sync::broadcast::Sender<crate::surfaces::SurfaceNotice>,
     last_visit: u64,
+    /// An input was handed over before the visit it begins was there.
+    first_input: bool,
     capture: Option<crate::surfaces::SurfaceKey>,
     capture_tail: Option<u64>,
     outbound_visit: Option<OutboundVisit>,
@@ -1119,6 +1121,7 @@ impl Runtime {
                 in_flight: InFlight::default(),
                 surfaces: crate::surfaces::Surfaces::default(),
                 last_visit: 0,
+                first_input: false,
                 capture: None,
                 capture_tail: None,
                 outbound_visit: None,

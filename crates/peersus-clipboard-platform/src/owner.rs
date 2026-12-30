@@ -205,6 +205,8 @@ impl Watching {
                     // The session may be over: [`Self::listen_again`] looks for the next one.
                     self.signals = None;
                     self.lost = Some(Instant::now());
+                    // A picture of that session is not looked for in the next one.
+                    self.unread = None;
                     return newest;
                 }
             }
@@ -235,8 +237,14 @@ impl Watching {
             let text = Self::read(store);
             // The picture that is there when somebody starts to ask is looked at once, so that the first one copied after
             // it is known to be new. A picture is never read again and again only to find it is still the same.
-            if pictures && !std::mem::replace(&mut self.based, true) && text.is_none() {
-                self.picture = Self::read_picture(store).map(|png| picture::identity(&png));
+            if pictures && !self.based {
+                if text.is_none() {
+                    self.picture = Self::read_picture(store).map(|png| picture::identity(&png));
+                }
+                // One that is there and could not be read is not known: it is looked at again.
+                self.based = text.is_some()
+                    || self.picture.is_some()
+                    || store.as_mut().and_then(Store::offers_picture) != Some(true);
             }
             return snapshot(text);
         };

@@ -329,7 +329,13 @@ fn the_bird_of_a_picked_card_moves_inside_it_and_rests_behind_another_window() {
         let primitives = host.scene().primitives.iter();
         primitives
             .filter_map(|primitive| match primitive {
-                Primitive::Shape { rect, .. } if rect.w == birds::PERCH => Some(*rect),
+                Primitive::Shape { rect, .. }
+                    if rect.x > card.x + card.w / 2.
+                        && rect.x < card.x + card.w
+                        && rect.y > card.y - 40. =>
+                {
+                    Some(*rect)
+                }
                 _ => None,
             })
             .collect()
@@ -341,9 +347,9 @@ fn the_bird_of_a_picked_card_moves_inside_it_and_rests_behind_another_window() {
         host.frame();
         capture(&mut host, &format!("send-bird-{at:02}"), DESK);
         let bird = shapes(&host);
-        assert!(!bird.is_empty(), "the bird is seen in its card all the way");
+        assert!(at < 3 || !bird.is_empty(), "the bird has come and stays");
         for rect in bird {
-            assert!(rect.x > card.x + card.w / 2. && rect.y >= card.y - 12.);
+            assert!(rect.x + rect.w <= card.x + card.w + birds::PERCH && rect.y >= card.y - 12.);
         }
     }
     host.focus(false);

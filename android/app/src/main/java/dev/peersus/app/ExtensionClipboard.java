@@ -43,11 +43,14 @@ final class ExtensionClipboard {
         final android.os.CancellationSignal reading = new android.os.CancellationSignal();
         /** The picture's work while it waits for its turn: nothing is held for a request that is over. */
         volatile Runnable waiting;
+        /** Said when that work is taken away before its turn: the picture was never looked at. */
+        volatile Runnable unread;
         Request(long deadline) { this.deadline = deadline; }
         void end() {
             live.set(false);
             Runnable task = waiting;
-            if (task != null) PICTURES.remove(task);
+            Runnable missed = unread;
+            if (task != null && PICTURES.remove(task) && missed != null) missed.run();
             // The app that is asked may take its time to hear it.
             Thread telling = new Thread(reading::cancel, "clipboard-cancel");
             telling.setDaemon(true);
@@ -111,17 +114,18 @@ final class ExtensionClipboard {
     private boolean readPicture(long id, Request request, int operation, boolean changed) {
         ClipboardAccess.Source source = ClipboardAccess.takePicture();
         if (source == null) return false;
-        long stamp = ClipboardAccess.pictureStamp();
+        long stamp = ClipboardAccess.pictureStamp(), before = ClipboardAccess.pictureBefore();
+        request.unread = () -> activity.runOnUiThread(() -> ClipboardAccess.pictureFailed(stamp, before));
         boolean taken = request.later(() -> {
             request.waiting = null;
             byte[] png = request.allowed() ? ClipboardPictures.read(source, request.reading) : null;
             boolean given = png != null && request.allowed();
             // Said before the answer: whoever is told that it failed may look again at once.
-            if (!given) activity.runOnUiThread(() -> ClipboardAccess.pictureFailed(stamp));
+            if (!given) request.unread.run();
             // Whoever took it out of the table answers for it.
             if (pending.remove(id) != null) pictureAnswered(id, given, given ? png : null, changed);
         });
-        if (!taken) { ClipboardAccess.pictureFailed(stamp); return false; }
+        if (!taken) { ClipboardAccess.pictureFailed(stamp, before); return false; }
         // Nobody waits past the deadline, and neither does the thread the next picture needs.
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             if (pending.remove(id) == request) { request.end(); pictureAnswered(id, false, null, false); }
@@ -140,6 +144,7 @@ final class ExtensionClipboard {
             android.net.Uri kept = uri;
             activity.runOnUiThread(() -> {
                 boolean written = kept != null && ClipboardAccess.writePicture(kept, request::allowed);
+                if (written) ClipboardPictures.published(kept);
                 // The picture before is let go only once it is off the clipboard.
                 if (kept != null) new Thread(() -> {
                     if (written) ClipboardPictures.settle(context, kept); else ClipboardPictures.discard(context, kept);

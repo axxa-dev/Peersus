@@ -354,11 +354,12 @@ impl Runtime {
         if began {
             self.capture = Some(key.clone());
         }
-        if visit.is_some()
-            && !events.is_empty()
-            && let Some(visit) = &self.outbound_visit
-        {
-            visit.said.say(heard);
+        if visit.is_some() && !events.is_empty() {
+            match &self.outbound_visit {
+                Some(visit) => visit.said.say(heard),
+                // The visit it begins is not there yet: it counts from when that one is open.
+                None => self.first_input = true,
+            }
         }
         use crate::surfaces::Ending;
         let ending = end.then_some(match visit {

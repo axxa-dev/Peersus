@@ -98,12 +98,17 @@ public final class ClipboardPictures extends ContentProvider {
         new File(folder(context), uri.getLastPathSegment()).delete();
     }
 
+    /** The one put on the clipboard last, said in that order: the clean-up after an earlier one may come late. */
+    private static volatile String current;
+
+    static void published(Uri uri) { current = uri.getLastPathSegment(); }
+
     /** Only what is on the clipboard, or on its way there, is kept: everything else goes. */
     static void settle(Context context, Uri kept) {
         if (kept != null) STAGED.remove(kept.getLastPathSegment());
         File[] files = folder(context).listFiles();
         if (files != null) for (File file : files)
-            if (!STAGED.contains(file.getName()) && (kept == null || !file.getName().equals(kept.getLastPathSegment()))) file.delete();
+            if (!STAGED.contains(file.getName()) && !file.getName().equals(current) && (kept == null || !file.getName().equals(kept.getLastPathSegment()))) file.delete();
     }
 
     private File file(Uri uri) throws FileNotFoundException {

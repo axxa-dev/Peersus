@@ -184,7 +184,8 @@ pub fn connect_as_told() -> io::Result<(RustConnection, usize)> {
 pub fn environment() -> Option<(String, PathBuf)> {
     let told = told();
     let named = |(display, screen): (u16, u16)| {
-        Some((format!(":{display}.{screen}"), authority_file(display)?))
+        let file = bounded(move || authority_file(display)).flatten()?;
+        Some((format!(":{display}.{screen}"), file))
     };
     if let Some(found) = told.and_then(named) {
         return Some(found);

@@ -289,6 +289,7 @@ impl Runtime {
         });
         let connection = connection.clone();
         let serial = self.last_visit;
+        let waits = std::mem::take(&mut self.first_input);
         self.outbound_visit_ends.spawn(async move {
             let started = std::time::Instant::now();
             // Which step of the handshake did not complete is all that tells a device that let the stream go from a
@@ -330,6 +331,9 @@ impl Runtime {
                 // from here: that send belongs to the extension, which has waits of its own before it says anything.
                 return (status == VisitStatus::Failed).then_some((serial, false));
             };
+            if waits {
+                said.say(heard(&connection));
+            }
             let stopped = send.stopped();
             let mut step = "stopped";
             let blocked = tokio::select! {

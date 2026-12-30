@@ -152,7 +152,7 @@ impl State {
         self.recording.is_some()
     }
 
-    fn stop(&mut self) {
+    pub(super) fn stop(&mut self) {
         self.recording = None;
         self.live = None;
     }

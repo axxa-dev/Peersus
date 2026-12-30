@@ -181,8 +181,8 @@ def render(file, lines, anchor, sections):
             tag = "ol" if numbered else "ul"
             first = f' start="{numbered}"' if numbered and numbered != "1" else ""
             # An item of one paragraph is its words alone.
-            made.append(f"<{tag}{first}>" + "".join(
-                f"<li>{re.sub(r'^<p>(.*?)</p>', r'\1', one, count=1, flags=re.S) if one.count('<p>') == 1 else one}</li>" for one in items) + f"</{tag}>")
+            words = [re.sub(r"^<p>(.*?)</p>", r"\1", one, count=1, flags=re.S) if one.count("<p>") == 1 else one for one in items]
+            made.append(f"<{tag}{first}>" + "".join(f"<li>{one}</li>" for one in words) + f"</{tag}>")
         else:
             start = at
             at += 1

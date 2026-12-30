@@ -368,13 +368,10 @@ impl State {
         self.last = Some(self.tab);
     }
 
-    /// Whether any part of the Network group stands within `part` of the page: only then its relays are asked.
-    fn network_within(&self, part: std::ops::Range<f32>) -> bool {
+    /// Whether any part of a group stands within `part` of the page.
+    fn group_within(&self, group: SettingsTab, part: std::ops::Range<f32>) -> bool {
         let shown = &self.groups[..SettingsTab::shown().len()];
-        let Some(at) = shown
-            .iter()
-            .position(|(tab, _)| *tab == SettingsTab::Network)
-        else {
+        let Some(at) = shown.iter().position(|(tab, _)| *tab == group) else {
             return false;
         };
         shown[at].1 < part.end && shown.get(at + 1).is_none_or(|(_, next)| *next > part.start)
@@ -682,6 +679,8 @@ impl Frame<'_> {
         self.settings_groups(view, &mut measured, state, manage);
         let height = measured.y + foot;
         let extent = document.top + height + document.bottom;
+        // A page that became shorter moves what is read by itself when it is fitted.
+        let held = state.scroll.offset();
         if !state
             .scroll
             .fit(document.viewport.h, extent, self.wheel_step())
@@ -705,22 +704,32 @@ impl Frame<'_> {
                 && let Some((_, top)) = groups.iter().find(|(which, _)| *which == tab)
                 && (top - before).abs() >= 0.5
             {
-                let offset = state.scroll.offset();
                 let still = state
                     .landed
-                    .is_some_and(|landed| (landed - offset).abs() < 1.);
-                state.scroll.scroll_to(offset + top - before);
+                    .is_some_and(|landed| (landed - held).abs() < 1.);
+                state.scroll.scroll_to(held + top - before);
                 state.landed = still.then(|| state.scroll.offset());
             }
+            let read = state.tab;
             state.follow_scroll();
+            if state.tab != read && !state.compact {
+                // The sidebar of this frame is painted already.
+                self.scene.request_frame_in(Duration::ZERO);
+            }
             state.began = state
                 .groups
                 .iter()
                 .find(|(tab, _)| *tab == state.tab)
                 .copied();
             let offset = state.scroll.offset();
-            if state.network_within(offset..offset + document.viewport.h) {
+            let shown = offset..offset + document.viewport.h;
+            // The relays are asked only for somebody who sees them.
+            if state.group_within(SettingsTab::Network, shown.clone()) {
                 state.network.seen(state.link.as_ref());
+            }
+            // A binding being recorded out of sight would take the keys meant for what is in sight.
+            if state.recording() && !state.group_within(SettingsTab::Binds, shown) {
+                state.binds.stop();
             }
         }
         // A field that is written in stands above the search control, which floats over the foot of the page.

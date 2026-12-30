@@ -264,11 +264,14 @@ final class ClipboardAccess {
     /** The mark of the picture just taken, for {@link #pictureFailed}; zero when a person asked for it. */
     static long pictureStamp() { return pictureStamp; }
 
+    /** What had been taken before that picture: another read may come before this one fails. */
+    static long pictureBefore() { return pictureBefore; }
+
     /** It could not be read: once more it counts as a new copy the next time somebody looks, if nothing newer was seen. */
-    static void pictureFailed(long stamp) {
+    static void pictureFailed(long stamp, long before) {
         if (stamp == 0 || stamp != consumedTimestamp || stamp == pictureRetried) return;
         pictureRetried = stamp;
-        consumedTimestamp = pictureBefore;
+        consumedTimestamp = before;
         dirty = true;
         cached = null;
     }

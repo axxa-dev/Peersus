@@ -273,7 +273,11 @@ impl Handles {
             Content::Picture(png) => is_png(png),
         };
         match reading.content.filter(within) {
-            Some(content) => self.capture(caller, handle, content, reading.changed),
+            // Asked again: several reads can be under way before the first one is held.
+            Some(content) => {
+                self.may_capture(caller)?;
+                self.capture(caller, handle, content, reading.changed)
+            }
             None => Ok(json!({"available":false})),
         }
     }
@@ -529,6 +533,9 @@ impl Handles {
                 entry.remove();
                 self.active
                     .retain(|active| active.put.as_ref() != Some(&put));
+                self.claims.retain(
+                    |_, claim| !matches!(&claim.flow, Flow::Into { put: other, .. } if *other == put),
+                );
                 true
             }
             _ => false,
@@ -1345,6 +1352,23 @@ mod tests {
                 )
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn aborting_a_replacement_frees_its_promised_connection_and_a_second_read_under_way_is_not_held()
+     {
+        let mut handles = Handles::default();
+        let one = who("one");
+        for n in 0..2 * MOST_OWN_CLAIMS {
+            let bytes = png(b"small").len();
+            let begun = handles
+                .begin(&one, format!("put-{n}"), &json!({"bytes":bytes,"type":PNG}))
+                .unwrap();
+            handles.open(&one, &begun, true).unwrap();
+            handles.abort(&one, &begun).unwrap();
+        }
+        held(&mut handles, &one, "clip-1", "a");
+        assert!(handles.held(&one, "clip-2".into(), reading("b")).is_err());
     }
 
     #[test]
